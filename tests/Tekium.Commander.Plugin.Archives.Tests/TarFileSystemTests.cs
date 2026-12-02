@@ -12,6 +12,7 @@ using Xunit;
 namespace Tekium.Commander.Plugin.Archives.Tests;
 
 /// <summary>An uncompressed tar archive as a read-only folder tree (docs/adr/0019), through the real local adapter.</summary>
+[Collection(ProcessAllocations.Name)]
 public sealed class TarFileSystemTests : IDisposable
 {
     private static readonly DateTimeOffset Written = new(2023, 4, 5, 6, 7, 8, TimeSpan.Zero);

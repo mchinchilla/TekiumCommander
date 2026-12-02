@@ -12,6 +12,7 @@ using Xunit;
 namespace Tekium.Commander.Plugin.Archives.Tests;
 
 /// <summary>A zip archive as a read-only folder tree (docs/adr/0017), read through the real local adapter.</summary>
+[Collection(ProcessAllocations.Name)]
 public sealed class ZipFileSystemTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("tekium-zip-").FullName;
