@@ -4,7 +4,7 @@ namespace Tekium.Commander.Plugin.Archives.Zip;
 /// An archive's tree, built once from its central directory and kept while the archive does not change
 /// (docs/adr/0017). Listing a folder reads names straight from one shared UTF-8 buffer: no allocation per entry.
 /// </summary>
-internal sealed class ZipIndex(long archiveLength, byte[] names, ZipNode[] nodes, int[] children, Dictionary<string, int> byPath, int rejected)
+internal sealed class ZipIndex(long archiveLength, byte[] names, ZipNode[] nodes, int[] children, Dictionary<ZipNodeKey, int> byName, int rejected)
 {
     /// <summary>Node 0: the archive's root folder.</summary>
     public const int Root = 0;
@@ -24,16 +24,22 @@ internal sealed class ZipIndex(long archiveLength, byte[] names, ZipNode[] nodes
 
     public ReadOnlySpan<int> ChildrenOf(int node) => children.AsSpan(nodes[node].FirstChild, nodes[node].ChildCount);
 
-    /// <summary>The node at an inner path ("/", "/a/b"); a trailing slash is ignored. Case-sensitive, like zip names.</summary>
+    /// <summary>
+    /// The node at an inner path ("/", "/a/b"), one segment at a time; empty segments are skipped. Case-sensitive, like
+    /// zip names. Allocates a string per segment: for stat and open, never for listing.
+    /// </summary>
     public bool TryFind(string path, out int node)
     {
-        ReadOnlySpan<char> trimmed = path.AsSpan().TrimEnd('/');
-        if (trimmed.Length == 0)
+        node = Root;
+        foreach (Range segment in path.AsSpan().Split('/'))
         {
-            node = Root;
-            return true;
+            ReadOnlySpan<char> name = path.AsSpan()[segment];
+            if (name.Length > 0 && !byName.TryGetValue(new ZipNodeKey(node, name.ToString()), out node))
+            {
+                return false;
+            }
         }
 
-        return byPath.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(trimmed, out node);
+        return true;
     }
 }

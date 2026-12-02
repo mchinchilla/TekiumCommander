@@ -163,7 +163,7 @@ internal sealed class ZipFileSystem(IFileSystemLookup fileSystems) : IFileSystem
         long dataStart = entry.LocalHeaderOffset + LocalHeaderLength
             + BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(26))
             + BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(28));
-        if (BinaryPrimitives.ReadUInt32LittleEndian(header) != LocalSignature || dataStart + entry.CompressedSize > handle.Length)
+        if (BinaryPrimitives.ReadUInt32LittleEndian(header) != LocalSignature || entry.CompressedSize > handle.Length - dataStart)
         {
             return new Unreadable(path, UnreadableReason.Damaged);
         }

@@ -17,14 +17,24 @@ internal sealed class ZipIndexBuilder
 
     private readonly List<ZipNode> _nodes = [];
     private readonly ArrayBufferWriter<byte> _names = new();
-    private readonly Dictionary<string, int> _byPath = new(StringComparer.Ordinal);
+    private readonly Dictionary<ZipNodeKey, int> _byName = [];
+    private readonly long _archiveTicks;
     private int _rejected;
 
-    public ZipIndexBuilder(long rootLastWriteUtcTicks) =>
-        _nodes.Add(new ZipNode(0, 0, -1, FileEntryKind.Directory, 0, 0, 0, rootLastWriteUtcTicks, 0, 0, 0, null));
-
-    public void Add(in ZipRecord record)
+    /// <param name="archiveLastWriteUtcTicks">The archive file's time: its root's, and any entry's without a valid one.</param>
+    public ZipIndexBuilder(long archiveLastWriteUtcTicks)
     {
+        _archiveTicks = archiveLastWriteUtcTicks;
+        _nodes.Add(new ZipNode(0, 0, -1, FileEntryKind.Directory, 0, 0, 0, archiveLastWriteUtcTicks, 0, 0, 0, null));
+    }
+
+    public void Add(ZipRecord record)
+    {
+        if (record.LastWriteUtcTicks == 0)
+        {
+            record = record with { LastWriteUtcTicks = _archiveTicks };   // never shown, nor copied out, as year 1
+        }
+
         if (!ZipEntryName.TrySplit(record.Name, out List<string> segments, out bool isDirectory))
         {
             _rejected++;
@@ -32,12 +42,11 @@ internal sealed class ZipIndexBuilder
         }
 
         int parent = ZipIndex.Root;
-        string path = string.Empty;
         for (int i = 0; i < segments.Count; i++)
         {
             bool last = i == segments.Count - 1;
-            path = string.Concat(path, "/", segments[i]);
-            if (_byPath.TryGetValue(path, out int existing))
+            var key = new ZipNodeKey(parent, segments[i]);
+            if (_byName.TryGetValue(key, out int existing))
             {
                 ZipNode node = _nodes[existing];
                 if (last)
@@ -70,7 +79,7 @@ internal sealed class ZipIndexBuilder
                 ? new ZipNode(offset, length, parent, Kind(record), record.Size, record.CompressedSize, record.LocalHeaderOffset, record.LastWriteUtcTicks, record.Method, record.Flags, record.Crc, Mode(record))
                 : new ZipNode(offset, length, parent, FileEntryKind.Directory, 0, 0, 0, record.LastWriteUtcTicks, 0, 0, 0, last ? Mode(record) : null);
             parent = _nodes.Count;
-            _byPath.Add(path, parent);
+            _byName.Add(key, parent);
             _nodes.Add(added);
         }
     }
@@ -104,7 +113,7 @@ internal sealed class ZipIndexBuilder
             nodes[i] = _nodes[i] with { FirstChild = firsts[i], ChildCount = firsts[i + 1] - firsts[i] };
         }
 
-        return new ZipIndex(archiveLength, _names.WrittenSpan.ToArray(), nodes, children, _byPath, _rejected);
+        return new ZipIndex(archiveLength, _names.WrittenSpan.ToArray(), nodes, children, _byName, _rejected);
     }
 
     private static FileEntryKind Kind(in ZipRecord record) =>

@@ -19,6 +19,9 @@ internal sealed class RawZip
     /// <summary>Bytes before the archive, as a self-extractor has.</summary>
     public int Prefix { get; init; }
 
+    /// <summary>How much the end record understates the central directory's offset (a damaged or hostile archive).</summary>
+    public long DirectoryOffsetUnderstatedBy { get; init; }
+
     public RawZip Add(
         string name,
         string content,
@@ -27,7 +30,10 @@ internal sealed class RawZip
         ushort? method = null,
         long? declaredSize = null,
         uint? crc = null,
-        byte[]? rawName = null)
+        byte[]? rawName = null,
+        long? centralOffset = null,
+        long? centralCompressedSize = null,
+        ushort dosDate = 0x21)
     {
         byte[] data = Encoding.UTF8.GetBytes(content);
         byte[] stored = deflate ? Deflate(data) : data;
@@ -39,7 +45,10 @@ internal sealed class RawZip
             (ushort)(flags | (rawName is null ? 1 << 11 : 0)),
             method ?? (ushort)(deflate ? 8 : 0),
             crc ?? check.Value,
-            declaredSize ?? data.Length));
+            declaredSize ?? data.Length,
+            centralOffset,
+            centralCompressedSize,
+            dosDate));
         return this;
     }
 
@@ -51,20 +60,22 @@ internal sealed class RawZip
         foreach (Entry entry in _entries)
         {
             long offset = output.Position - Prefix;
-            Write(output, 0x04034b50u, (ushort)45, entry.Flags, entry.Method, (ushort)0, (ushort)0x21, entry.Crc,
+            Write(output, 0x04034b50u, (ushort)45, entry.Flags, entry.Method, (ushort)0, entry.DosDate, entry.Crc,
                 Small(entry.Data.Length), Small(entry.Size), (ushort)entry.Name.Length, (ushort)0);
             output.Write(entry.Name);
             output.Write(entry.Data);
 
-            byte[] extra = Zip64 ? Zip64Extra(entry.Size, entry.Data.Length, offset) : [];
-            Write(central, 0x02014b50u, (ushort)0x031E, (ushort)45, entry.Flags, entry.Method, (ushort)0, (ushort)0x21, entry.Crc,
-                Small(entry.Data.Length), Small(entry.Size), (ushort)entry.Name.Length, (ushort)extra.Length, (ushort)0,
-                (ushort)0, (ushort)0, 0x81A4u << 16, Small(offset));
+            long declaredOffset = entry.CentralOffset ?? offset;
+            long declaredCompressed = entry.CentralCompressedSize ?? entry.Data.Length;
+            byte[] extra = Zip64 ? Zip64Extra(entry.Size, declaredCompressed, declaredOffset) : [];
+            Write(central, 0x02014b50u, (ushort)0x031E, (ushort)45, entry.Flags, entry.Method, (ushort)0, entry.DosDate, entry.Crc,
+                Small(declaredCompressed), Small(entry.Size), (ushort)entry.Name.Length, (ushort)extra.Length, (ushort)0,
+                (ushort)0, (ushort)0, 0x81A4u << 16, Small(declaredOffset));
             central.Write(entry.Name);
             central.Write(extra);
         }
 
-        long directoryOffset = output.Position - Prefix;
+        long directoryOffset = output.Position - Prefix - DirectoryOffsetUnderstatedBy;
         output.Write(central.ToArray());
         long directoryLength = central.Length;
         if (Zip64)
@@ -133,5 +144,6 @@ internal sealed class RawZip
         }
     }
 
-    private readonly record struct Entry(byte[] Name, byte[] Data, ushort Flags, ushort Method, uint Crc, long Size);
+    private readonly record struct Entry(
+        byte[] Name, byte[] Data, ushort Flags, ushort Method, uint Crc, long Size, long? CentralOffset, long? CentralCompressedSize, ushort DosDate);
 }

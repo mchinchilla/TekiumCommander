@@ -10,6 +10,9 @@ namespace Tekium.Commander.Plugin.Archives.Zip;
 /// </summary>
 internal static class ZipEntryName
 {
+    /// <summary>Longer than any path a file system would accept when copied out; also bounds the work per name.</summary>
+    public const int MaxLength = 4096;
+
     /// <summary>
     /// Splits <paramref name="raw"/> into safe segments. Backslashes count as separators (some Windows tools write
     /// them); empty segments ("a//b") collapse.
@@ -22,7 +25,7 @@ internal static class ZipEntryName
     {
         segments = [];
         isDirectory = false;
-        if (raw.Length == 0 || IsSeparator(raw[0]) || (raw.Length >= 2 && raw[1] == ':'))
+        if (raw.Length == 0 || raw.Length > MaxLength || IsSeparator(raw[0]) || (raw.Length >= 2 && raw[1] == ':'))
         {
             return false;   // absolute, or a drive ("C:x" is relative to that drive's current folder: still outside)
         }

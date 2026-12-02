@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
 using System.Text;
 using Tekium.Commander.Abstractions;
@@ -255,7 +256,123 @@ public sealed class ZipFileSystemTests : IDisposable
         Assert.True(allocated < 20_000 * 8, $"listing allocated {allocated} bytes");
     }
 
+    [Fact]
+    public async Task AnOffsetThatWouldOverflowIsDamagedNotAnException()
+    {
+        // The end record understates the directory's offset, so every entry offset shifts by one: from the largest
+        // 64-bit offset, that wraps negative unless checked.
+        new RawZip { Zip64 = true, DirectoryOffsetUnderstatedBy = 1 }.Add("a.txt", "alpha", centralOffset: long.MaxValue).WriteTo(_archive);
+
+        Assert.Equal(UnreadableReason.Damaged, Assert.IsType<Unreadable>((await _zip.ListAsync(At("/"), Token)).Value).Reason);
+    }
+
+    [Fact]
+    public async Task ACompressedSizeBeyondTheArchiveIsDamaged()
+    {
+        new RawZip { Zip64 = true }.Add("a.txt", "alpha", centralCompressedSize: long.MaxValue - 10).WriteTo(_archive);
+
+        Assert.Equal(UnreadableReason.Damaged, Assert.IsType<Unreadable>((await _zip.ListAsync(At("/"), Token)).Value).Reason);
+    }
+
+    [Fact]
+    public async Task AHugeDeepNameIsLeftOutWithoutHoldingItsPaths()
+    {
+        string deep = string.Concat(Enumerable.Repeat("a/", 32_000)) + "x.txt";
+        new RawZip().Add(deep, "x").Add("ok.txt", "ok").WriteTo(_archive);
+        long before = GC.GetTotalAllocatedBytes(precise: true);
+
+        string[] root = await ListAsync("/");
+
+        Assert.Equal(["ok.txt:File:2"], root);
+        Assert.True(GC.GetTotalAllocatedBytes(precise: true) - before < 50_000_000, "indexing one deep name allocated too much");
+    }
+
+    [Fact]
+    public async Task AnEntryWithoutAValidTimeTakesTheArchives()
+    {
+        new RawZip().Add("a.txt", "alpha", dosDate: 0).WriteTo(_archive);
+        long archiveTicks = File.GetLastWriteTimeUtc(_archive).Ticks;
+
+        Assert.Equal(archiveTicks, (await StatAsync("/a.txt")).LastWriteUtcTicks);
+    }
+
+    /// <summary>
+    /// Damage anywhere must come back as results: list every folder, stat and read every entry of archives with bytes
+    /// overwritten at random (fixed seeds), and nothing may throw.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Fixed seeds on purpose: a failure must reproduce.")]
+    public async Task RandomDamageNeverThrows(bool zip64)
+    {
+        string pristine = Path.Combine(_folder, "pristine.zip");
+        new RawZip { Zip64 = zip64 }
+            .Add("a.txt", "alpha")
+            .Add("docs/b.txt", string.Concat(Enumerable.Range(0, 400).Select(i => $"b{i}")), deflate: true)
+            .Add("docs/deep/c.txt", "charlie", deflate: true)
+            .Add("e/", "")
+            .WriteTo(pristine);
+        byte[] original = await File.ReadAllBytesAsync(pristine, Token);
+
+        for (int seed = 0; seed < 300; seed++)
+        {
+            var random = new Random(seed);
+            byte[] damaged = (byte[])original.Clone();
+            for (int flips = random.Next(1, 5); flips > 0; flips--)
+            {
+                damaged[random.Next(damaged.Length)] = (byte)random.Next(256);
+            }
+
+            Overwrite(damaged, seed);
+            await WalkAsync(At("/"), depth: 0);
+        }
+    }
+
     public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    /// <summary>A different time per round, so the index is never reused across rounds.</summary>
+    private void Overwrite(byte[] bytes, int round)
+    {
+        File.WriteAllBytes(_archive, bytes);
+        File.SetLastWriteTimeUtc(_archive, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(round));
+    }
+
+    private async Task WalkAsync(VfsPath folder, int depth)
+    {
+        ListResult listed = await _zip.ListAsync(folder, Token);
+        if (listed.Value is not Listed { Listing: var listing } || depth > 8)
+        {
+            return;
+        }
+
+        using (listing)
+        {
+            for (int i = 0; i < listing.Count && i < 64; i++)
+            {
+                VfsPath child = folder with { Path = folder.Path.TrimEnd('/') + "/" + listing.GetName(i) };
+                await _zip.StatAsync(child, Token);
+                if (listing[i].Kind == FileEntryKind.Directory)
+                {
+                    await WalkAsync(child, depth + 1);
+                }
+                else if (await _zip.OpenReadAsync(child, Token) is { Value: Opened { Handle: var handle } })
+                {
+                    await using (handle)
+                    {
+                        byte[] buffer = new byte[4096];
+                        for (int reads = 0; reads < 1000; reads++)
+                        {
+                            if ((await handle.ReadAsync(buffer, Token)).Value is not BytesRead { Count: > 0 })
+                            {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     private VfsPath At(string inner) => new(ZipFileSystem.SchemeName, inner) { Container = new VfsContainer(VfsPath.Local(_archive)) };
 

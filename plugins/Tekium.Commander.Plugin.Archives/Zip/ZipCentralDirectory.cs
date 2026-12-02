@@ -158,7 +158,7 @@ internal static class ZipCentralDirectory
             int position = 0;
             while (position < length)
             {
-                if (!TryReadEntry(directory.AsSpan(position, length - position), shift, out ZipRecord record, out int consumed))
+                if (!TryReadEntry(directory.AsSpan(position, length - position), shift, offset, out ZipRecord record, out int consumed))
                 {
                     return damaged;
                 }
@@ -175,7 +175,12 @@ internal static class ZipCentralDirectory
         }
     }
 
-    private static bool TryReadEntry(ReadOnlySpan<byte> data, long shift, out ZipRecord record, out int consumed)
+    /// <param name="data">The rest of the central directory.</param>
+    /// <param name="shift">Bytes prepended to the archive.</param>
+    /// <param name="directoryStart">Where the central directory starts: every entry's data lies before it.</param>
+    /// <param name="record">The entry.</param>
+    /// <param name="consumed">Bytes the record took.</param>
+    private static bool TryReadEntry(ReadOnlySpan<byte> data, long shift, long directoryStart, out ZipRecord record, out int consumed)
     {
         record = default;
         consumed = 0;
@@ -258,12 +263,20 @@ internal static class ZipCentralDirectory
             extra = extra[(4 + fieldLength)..];
         }
 
-        if (size < 0 || compressed < 0 || localOffset < 0)
+        // Every entry's header and data lie before the central directory. Compared by subtraction, so a hostile 64-bit
+        // field cannot overflow past the check.
+        if (size < 0 || compressed < 0 || localOffset < 0 || localOffset > directoryStart - shift)
         {
             return false;
         }
 
-        record = new ZipRecord(name, flags, method, crc, compressed, size, localOffset + shift, ticks, madeByHost, external);
+        localOffset += shift;
+        if (compressed > directoryStart - localOffset)
+        {
+            return false;
+        }
+
+        record = new ZipRecord(name, flags, method, crc, compressed, size, localOffset, ticks, madeByHost, external);
         consumed = total;
         return true;
     }

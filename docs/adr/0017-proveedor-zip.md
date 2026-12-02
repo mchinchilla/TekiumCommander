@@ -15,11 +15,15 @@ listado). Un gestor de archivos abre zips de terceros: dañados, con nombres hos
 - **Lector propio del directorio central** (APPNOTE 6.3): registro final, zip64 (localizador, registro final y campo
   extra 0x0001), datos antepuestos (autoextraíbles: todos los desplazamientos corridos lo mismo), nombres UTF-8 con la
   bandera 11 o CP437 sin ella, campo Unicode de Info-ZIP (0x7075) cuando su CRC coincide, horas de NTFS (0x000A) o
-  Unix (0x5455) antes que la hora MS-DOS (local, 2 s). Varias partes: `Unsupported`. Directorio central > 1 GiB:
-  `Unsupported`. Cualquier cosa que no cuadre: `Unreadable(Damaged)`, nunca una excepción.
+  Unix (0x5455) antes que la hora MS-DOS (local, 2 s); una entrada sin hora válida toma la del archivo, para no
+  mostrarse ni copiarse como año 1. Varias partes: `Unsupported`. Directorio central > 1 GiB: `Unsupported`. Cualquier
+  cosa que no cuadre: `Unreadable(Damaged)`, nunca una excepción. En particular, cada entrada debe empezar y terminar
+  antes del directorio central, comparado por resta para que un campo de 64 bits hostil no desborde la comprobación.
 - **Índice**: los nombres en un solo búfer UTF-8 y los hijos de cada carpeta contiguos (orden por conteo). Listar una
   carpeta pasa los bytes al `DirectoryListingBuilder` sin asignar por entrada (prueba: 20 000 entradas, menos de
-  8 bytes por entrada). Construirlo sí asigna por entrada, una vez por versión del archivo.
+  8 bytes por entrada). Construirlo sí asigna por entrada, una vez por versión del archivo. Los nodos se buscan por
+  (carpeta, nombre), no por ruta completa: así el índice ocupa lo que el archivo y no profundidad × largo (un nombre
+  de 64 KB "a/a/a/..." retendría ~2 GB con rutas completas). Nombres de más de 4096 caracteres se rechazan.
 - **Nombres**: se rechazan (no se muestran) los absolutos, con unidad (`C:`), con segmentos `.` o `..` y con caracteres
   de control: copiados afuera podrían caer fuera del destino ("zip slip"). La barra invertida cuenta como separador;
   segmentos vacíos se colapsan. Ante dos entradas con el mismo nombre, o un archivo donde otra entrada quiere una
@@ -35,11 +39,17 @@ listado). Un gestor de archivos abre zips de terceros: dañados, con nombres hos
   es `NotFound`.
 - **Contenedor**: se lee con el proveedor que lo tenga, resuelto en cada llamada (ADR 0016). El manejador abierto para
   leer una entrada pertenece al lector de esa entrada y se cierra con él.
+- El módulo registra `.zip` solo si el esquema `zip` quedó suyo: si no, otro proveedor recibiría sus archivos.
 
 ## Consecuencias
 
 - Pruebas con `ZipArchive` como escritor de referencia y un escritor byte a byte para lo que `ZipArchive` no produce
-  (zip64, CP437, cifrado, tamaños y CRC falsos). Verificado que cada guarda (segmentos `..`, rutas absolutas, CRC,
-  bomba, vigencia, corrimiento) hace fallar su prueba al quitarla.
+  (zip64, CP437, cifrado, tamaños, desplazamientos y CRC falsos). Daño aleatorio con semillas fijas (300 por archivo,
+  clásico y zip64): listar, `stat` y leer todo nunca lanza. Verificado que cada guarda (segmentos `..`, rutas
+  absolutas, CRC, bomba, vigencia, corrimiento, límites de desplazamiento y tamaño, largo de nombre) hace fallar su
+  prueba al quitarla. Las dos rutas del CRC se prueban contra el valor de control estándar en cualquier máquina.
+- El plugin real se carga desde su carpeta con `PluginHost`, lee una entrada comprimida por el catálogo, se descarga y
+  su contexto se recolecta (verificado en rojo reteniendo el proveedor). El motor copia una carpeta del zip al disco
+  con contenido y horas, y rechaza copiar dentro del zip (`NotWritable`).
 - Límites de M4: las entradas rechazadas no se informan en la interfaz (el índice las cuenta); un zip64 *con* datos
   antepuestos no se lee; no se mide aún listar un zip de 100 000 entradas ni la primera entrada a un zip (paso 6).

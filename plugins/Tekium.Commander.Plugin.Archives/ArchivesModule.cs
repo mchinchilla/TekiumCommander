@@ -13,7 +13,11 @@ public sealed class ArchivesModule : ITekiumModule
     public void Register(IModuleRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
-        registry.AddFileSystem(new ZipFileSystem(registry.FileSystems));
-        registry.AddArchiveFormat(new ArchiveFormat(".zip", ZipFileSystem.SchemeName));
+
+        // Only claim .zip with our own provider: if another module has the scheme, its provider would get our files.
+        if (registry.AddFileSystem(new ZipFileSystem(registry.FileSystems)).Value is Registered)
+        {
+            registry.AddArchiveFormat(new ArchiveFormat(".zip", ZipFileSystem.SchemeName));
+        }
     }
 }

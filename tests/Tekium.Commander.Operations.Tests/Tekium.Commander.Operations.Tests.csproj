@@ -12,5 +12,7 @@
     <ProjectReference Include="../Tekium.Commander.Testing/Tekium.Commander.Testing.csproj" />
     <!-- The same contract suite and the acceptance test also run against the real disk. -->
     <ProjectReference Include="../../src/Tekium.Commander.FileSystem/Tekium.Commander.FileSystem.csproj" />
+    <!-- The engine reading out of an archive through the real zip provider. -->
+    <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.Archives/Tekium.Commander.Plugin.Archives.csproj" />
   </ItemGroup>
 </Project>

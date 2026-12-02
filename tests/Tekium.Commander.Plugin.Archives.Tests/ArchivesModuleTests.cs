@@ -17,8 +17,20 @@ public sealed class ArchivesModuleTests
         Assert.Equal([new ArchiveFormat(".zip", "zip")], registry.Formats);
     }
 
+    [Fact]
+    public void DoesNotClaimZipFilesWhenTheSchemeBelongsToAnotherModule()
+    {
+        var registry = new RecordingRegistry { SchemeTaken = true };
+
+        new ArchivesModule().Register(registry);
+
+        Assert.Empty(registry.Formats);
+    }
+
     private sealed class RecordingRegistry : IModuleRegistry
     {
+        public bool SchemeTaken { get; init; }
+
         public List<string> Schemes { get; } = [];
 
         public List<ArchiveFormat> Formats { get; } = [];
@@ -27,6 +39,11 @@ public sealed class ArchivesModuleTests
 
         public RegistrationResult AddFileSystem(IFileSystemProvider provider)
         {
+            if (SchemeTaken)
+            {
+                return new SchemeTaken(provider.Scheme, "other");
+            }
+
             Schemes.Add(provider.Scheme);
             return new Registered();
         }

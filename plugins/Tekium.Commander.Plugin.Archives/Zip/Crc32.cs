@@ -16,26 +16,34 @@ internal struct Crc32
 
     public void Append(ReadOnlySpan<byte> data)
     {
-        uint crc = _state;
-        if (System.Runtime.Intrinsics.Arm.Crc32.Arm64.IsSupported)
+        if (!System.Runtime.Intrinsics.Arm.Crc32.Arm64.IsSupported)
         {
-            while (data.Length >= sizeof(ulong))
-            {
-                crc = System.Runtime.Intrinsics.Arm.Crc32.Arm64.ComputeCrc32(crc, BitConverter.ToUInt64(data));
-                data = data[sizeof(ulong)..];
-            }
-
-            foreach (byte value in data)
-            {
-                crc = System.Runtime.Intrinsics.Arm.Crc32.ComputeCrc32(crc, value);
-            }
+            AppendPortable(data);
+            return;
         }
-        else
+
+        uint crc = _state;
+        while (data.Length >= sizeof(ulong))
         {
-            foreach (byte value in data)
-            {
-                crc = Table[(byte)(crc ^ value)] ^ (crc >> 8);
-            }
+            crc = System.Runtime.Intrinsics.Arm.Crc32.Arm64.ComputeCrc32(crc, BitConverter.ToUInt64(data));
+            data = data[sizeof(ulong)..];
+        }
+
+        foreach (byte value in data)
+        {
+            crc = System.Runtime.Intrinsics.Arm.Crc32.ComputeCrc32(crc, value);
+        }
+
+        _state = crc;
+    }
+
+    /// <summary>The table path, used where there is no CRC instruction; callable on its own so tests run it everywhere.</summary>
+    public void AppendPortable(ReadOnlySpan<byte> data)
+    {
+        uint crc = _state;
+        foreach (byte value in data)
+        {
+            crc = Table[(byte)(crc ^ value)] ^ (crc >> 8);
         }
 
         _state = crc;
