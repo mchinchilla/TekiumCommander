@@ -1,0 +1,50 @@
+using Renci.SshNet.Sftp;
+using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.Files;
+using Tekium.Commander.Abstractions.Listing;
+
+namespace Tekium.Commander.Plugin.Sftp.Files;
+
+/// <summary>A remote file open for reading. Random access too, so an archive on a server opens like a local one.</summary>
+internal sealed class SftpReadHandle(SftpFileStream stream, VfsPath path, long length) : IRandomAccessReadHandle
+{
+    public long Length => length;
+
+    public async ValueTask<ReadResult> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return new BytesRead(await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception exception) when (SftpFailure.IsExpected(exception))
+        {
+            return Failure(SftpFailure.Of(exception));
+        }
+    }
+
+    public ValueTask<ReadResult> ReadAtAsync(long offset, Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        stream.Position = offset;
+        return ReadAsync(buffer, cancellationToken);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await stream.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (SftpFailure.IsExpected(exception))
+        {
+            // Closing a read handle on a dropped connection: nothing was lost, and there is no one to tell.
+        }
+    }
+
+    private ReadResult Failure(SftpFailure failure) => failure.Fault switch
+    {
+        SftpFault.Lost => new Unavailable(path, UnavailableReason.ConnectionLost),
+        SftpFault.Cancelled => new Cancelled(),
+        SftpFault.NotFound or SftpFault.Denied or SftpFault.Failure => new Failed(path, failure.Code),
+        _ => throw new ArgumentOutOfRangeException(nameof(failure), failure.Fault, null),
+    };
+}

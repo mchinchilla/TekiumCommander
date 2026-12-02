@@ -9,7 +9,7 @@ namespace Tekium.Commander.Operations.Tests;
 /// The contract against the real disk, in a temporary folder. On Linux the home trash is redirected inside it; macOS
 /// has no such switch, so its tests use the real trash and always put back what they took.
 /// </summary>
-public sealed class LocalProviderContract : ProviderContract, IDisposable
+public sealed class LocalProviderContract : TrashProviderContract, IDisposable
 {
     private readonly TemporaryFolder _folder = new();
     private readonly IWritableFileSystemProvider _provider;
@@ -28,6 +28,9 @@ public sealed class LocalProviderContract : ProviderContract, IDisposable
 
     private protected override void LinkToFolder(string relative, string targetRelative) =>
         Directory.CreateSymbolicLink(_folder.Combine(relative), _folder.Combine(targetRelative));
+
+    private protected override void LinkToFile(string relative, string targetRelative) =>
+        File.CreateSymbolicLink(_folder.Combine(relative), _folder.Combine(targetRelative));
 
     public void Dispose() => _folder.Dispose();
 }

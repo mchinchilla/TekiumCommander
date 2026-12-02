@@ -1,0 +1,80 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Net.Sockets;
+using Renci.SshNet;
+using Renci.SshNet.Common;
+using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.Files;
+using Tekium.Commander.Plugin.Sftp.Sessions;
+using Xunit;
+
+namespace Tekium.Commander.Operations.Tests;
+
+/// <summary>
+/// One OpenSSH server for a test class. Its connector signs in with the test password and trusts exactly the host key
+/// the server was given, nothing else: the real connector, with known_hosts and questions, is the plugin's own.
+/// </summary>
+[SuppressMessage("Maintainability", "CA1515:Consider making public types internal", Justification = "A class fixture of a public test class must be public.")]
+public sealed class SftpServerFixture : IDisposable
+{
+    private readonly SshTestServer? _server;
+    private readonly string? _problem;
+
+    public SftpServerFixture() => _server = SshTestServer.TryStart(out _problem);
+
+    /// <summary>A server of its own, for a test that kills it.</summary>
+    internal static SshTestServer StartAnother() => SshTestServer.TryStart(out string? problem) ?? throw Skip(problem);
+
+    internal SshTestServer Server => _server ?? throw Skip();
+
+    internal VfsAuthority Authority => AuthorityOf(Server);
+
+    internal SftpConnector Connector => For(Server);
+
+    /// <summary>Signs in to <paramref name="server"/> with the test password, trusting its host key and no other.</summary>
+    internal static SftpConnector For(SshTestServer server) => (authority, cancellationToken) => ConnectAsync(server.HostKeyFingerprint, authority, cancellationToken);
+
+    internal static VfsAuthority AuthorityOf(SshTestServer server) =>
+        VfsAuthority.TryCreate(SshTestServer.User, SshTestServer.Host, server.Port, out VfsAuthority? authority) ? authority : throw new InvalidOperationException();
+
+    public void Dispose() => _server?.Dispose();
+
+    private InvalidOperationException Skip() => Skip(_problem);
+
+    private static InvalidOperationException Skip(string? problem)
+    {
+        Assert.Skip("No SSH test server: " + problem);
+        return new InvalidOperationException();
+    }
+
+    private static async Task<ConnectResult> ConnectAsync(string expected, VfsAuthority authority, CancellationToken cancellationToken)
+    {
+        var info = new ConnectionInfo(authority.Host, authority.Port, authority.User, new PasswordAuthenticationMethod(authority.User, SshTestServer.Password))
+        {
+            Timeout = TimeSpan.FromSeconds(10),
+        };
+#pragma warning disable CA2000 // On success the client passes to the sessions, which dispose it; on failure it is disposed here.
+        var client = new SftpClient(info);
+#pragma warning restore CA2000
+        client.HostKeyReceived += (_, e) => e.CanTrust = e.FingerPrintSHA256 == expected;
+        try
+        {
+            await client.ConnectAsync(cancellationToken).ConfigureAwait(false);
+            return new Connected(client);
+        }
+        catch (SshAuthenticationException)
+        {
+            client.Dispose();
+            return new ConnectRefused(UnavailableReason.AuthenticationFailed);
+        }
+        catch (SshConnectionException)
+        {
+            client.Dispose();
+            return new ConnectRefused(UnavailableReason.HostKeyDeclined);
+        }
+        catch (Exception exception) when (exception is SocketException or SshOperationTimeoutException)
+        {
+            client.Dispose();
+            return new ConnectRefused(UnavailableReason.Unreachable);
+        }
+    }
+}

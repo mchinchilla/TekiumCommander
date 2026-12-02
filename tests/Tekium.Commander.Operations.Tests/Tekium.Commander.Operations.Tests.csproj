@@ -14,5 +14,7 @@
     <ProjectReference Include="../../src/Tekium.Commander.FileSystem/Tekium.Commander.FileSystem.csproj" />
     <!-- The engine reading out of an archive through the real zip provider. -->
     <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.Archives/Tekium.Commander.Plugin.Archives.csproj" />
+    <!-- The contract suite against a real OpenSSH server (docs/adr/0023). -->
+    <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.Sftp/Tekium.Commander.Plugin.Sftp.csproj" />
   </ItemGroup>
 </Project>

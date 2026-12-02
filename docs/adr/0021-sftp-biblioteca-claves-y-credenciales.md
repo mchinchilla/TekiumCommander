@@ -61,3 +61,18 @@ remoto se puede descargar sin fugas como el de archivos comprimidos (ADR 0020).
   autoridad.
 - `LeaveUnservedAsync` solo saca paneles de archivos comprimidos. Un panel en `sftp://` necesita otro destino al
   descargar.
+
+## Hallazgo posterior (ADR 0023)
+
+SSH.NET resuelve con `realpath` del servidor **toda ruta** que recibe, y `realpath` sigue enlaces. Probado contra
+OpenSSH:
+
+- `DeleteFile` sobre un enlace a un archivo **borra el archivo** y deja el enlace;
+- `RenameFile` sobre un enlace mueve el archivo al que apunta;
+- el reemplazo POSIX sobre un enlace reemplaza el archivo al que apunta.
+
+La elección de la biblioteca se mantiene: borrar o mover la **entrada listada** de un enlace (`ISftpFile.Delete`,
+`MoveTo`) actúa sobre el enlace mismo. El proveedor averigua primero si la ruta es un enlace y solo actúa por ruta
+cuando no lo es (ADR 0023, paso 2).
+
+Además, `HostKeyReceived` deja `CanTrust` en `true` por omisión: un cliente sin manejador confía en cualquier clave.

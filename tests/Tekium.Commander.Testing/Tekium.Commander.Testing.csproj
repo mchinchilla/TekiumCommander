@@ -7,7 +7,12 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" />
   </ItemGroup>
+  <!-- The OpenSSH server the SFTP tests run against (docs/adr/0023): built by Docker from these files. -->
   <ItemGroup>
+    <None Include="SshServer/*" CopyToOutputDirectory="PreserveNewest" LinkBase="SshServer" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tekium.Commander.Plugin.Sftp.Tests" />
     <InternalsVisibleTo Include="Tekium.Commander.Operations.Tests" />
     <InternalsVisibleTo Include="Tekium.Commander.App.Tests" />
   </ItemGroup>

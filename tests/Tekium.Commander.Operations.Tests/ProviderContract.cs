@@ -19,6 +19,8 @@ public abstract class ProviderContract
 
     private protected abstract void LinkToFolder(string relative, string targetRelative);
 
+    private protected abstract void LinkToFile(string relative, string targetRelative);
+
     private protected static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -96,6 +98,43 @@ public abstract class ProviderContract
     }
 
     [Fact]
+    public async Task DeletingALinkToAFileKeepsTheFile()
+    {
+        await WriteAsync("target.txt", "keep");
+        LinkToFile("link", "target.txt");
+
+        Assert.Equal(FileEntryKind.SymbolicLink, (await StatAsync("link")).Kind);
+        Assert.IsType<Deleted>((await Provider.DeleteAsync(At("link"), Token)).Value);
+        Assert.IsType<NotFound>((await Provider.StatAsync(At("link"), Token)).Value);
+        Assert.Equal("keep", await ReadAsync("target.txt"));
+    }
+
+    [Fact]
+    public async Task RenamingALinkMovesTheLinkNotTheFile()
+    {
+        await WriteAsync("target.txt", "keep");
+        LinkToFile("link", "target.txt");
+
+        Assert.IsType<Renamed>((await Provider.RenameAsync(At("link"), At("moved"), RenameMode.NoReplace, Token)).Value);
+
+        Assert.Equal(FileEntryKind.SymbolicLink, (await StatAsync("moved")).Kind);
+        Assert.Equal("keep", await ReadAsync("target.txt"));
+    }
+
+    [Fact]
+    public async Task ReplacingALinkReplacesTheLinkNotTheFile()
+    {
+        await WriteAsync("target.txt", "keep");
+        await WriteAsync("new.txt", "new");
+        LinkToFile("link", "target.txt");
+
+        Assert.IsType<Renamed>((await Provider.RenameAsync(At("new.txt"), At("link"), RenameMode.Replace, Token)).Value);
+
+        Assert.Equal(FileEntryKind.File, (await StatAsync("link")).Kind);
+        Assert.Equal(("new", "keep"), (await ReadAsync("link"), await ReadAsync("target.txt")));
+    }
+
+    [Fact]
     public async Task ResolveFollowsLinksAlongThePath()
     {
         await Provider.CreateDirectoryAsync(At("real"), Token);
@@ -110,77 +149,6 @@ public abstract class ProviderContract
         Assert.NotEqual(At("link/inner"), real);
         Assert.Equal((await StatPathAsync(Assert.IsType<Resolved>(plain.Value).Path)).Identity, (await StatPathAsync(real)).Identity);
     }
-
-    [Fact]
-    public async Task TrashTakesAFolderWholeAndRestorePutsItBack()
-    {
-        var trash = Assert.IsAssignableFrom<ITrashFileSystemProvider>(Provider);
-        await Provider.CreateDirectoryAsync(At("d"), Token);
-        await Provider.CreateDirectoryAsync(At("d/sub"), Token);
-        await WriteAsync("d/sub/a.txt", "a");
-
-        TrashedEntry trashed = Assert.IsType<Trashed>((await trash.TrashAsync(At("d"), Token)).Value).Entry;
-
-        Assert.IsType<NotFound>((await Provider.StatAsync(At("d"), Token)).Value);
-        Assert.Equal(At("d"), trashed.Original);
-        Assert.IsType<Restored>((await trash.RestoreAsync(trashed, Token)).Value);
-        Assert.Equal("a", await ReadAsync("d/sub/a.txt"));
-    }
-
-    [Fact]
-    public async Task RestoreNeverReplacesWhatTookThePlace()
-    {
-        var trash = Assert.IsAssignableFrom<ITrashFileSystemProvider>(Provider);
-        await WriteAsync("a.txt", "old");
-        TrashedEntry trashed = Assert.IsType<Trashed>((await trash.TrashAsync(At("a.txt"), Token)).Value).Entry;
-        await WriteAsync("a.txt", "new");
-
-        RestoreResult restored = await trash.RestoreAsync(trashed, Token);
-
-        Assert.IsType<AlreadyExists>(restored.Value);
-        Assert.Equal("new", await ReadAsync("a.txt"));
-        await Provider.DeleteAsync(At("a.txt"), Token);
-        Assert.IsType<Restored>((await trash.RestoreAsync(trashed, Token)).Value);   // leaves the real trash as it was
-        Assert.Equal("old", await ReadAsync("a.txt"));
-    }
-
-    [Fact]
-    public async Task TrashingALinkTakesTheLinkNotWhatItPointsTo()
-    {
-        var trash = Assert.IsAssignableFrom<ITrashFileSystemProvider>(Provider);
-        await Provider.CreateDirectoryAsync(At("real"), Token);
-        await WriteAsync("real/keep.txt", "keep");
-        LinkToFolder("link", "real");
-
-        TrashedEntry trashed = Assert.IsType<Trashed>((await trash.TrashAsync(At("link"), Token)).Value).Entry;
-
-        Assert.Equal("keep", await ReadAsync("real/keep.txt"));
-        Assert.IsType<NotFound>((await Provider.StatAsync(At("link"), Token)).Value);
-        Assert.IsType<Restored>((await trash.RestoreAsync(trashed, Token)).Value);
-        Assert.Equal(FileEntryKind.SymbolicLink, (await StatAsync("link")).Kind);
-    }
-
-    [Fact]
-    public async Task TwoEntriesWithTheSameNameAreBothTrashedAndRestored()
-    {
-        var trash = Assert.IsAssignableFrom<ITrashFileSystemProvider>(Provider);
-        await Provider.CreateDirectoryAsync(At("a"), Token);
-        await Provider.CreateDirectoryAsync(At("b"), Token);
-        await WriteAsync("a/x.txt", "from a");
-        await WriteAsync("b/x.txt", "from b");
-
-        TrashedEntry first = Assert.IsType<Trashed>((await trash.TrashAsync(At("a/x.txt"), Token)).Value).Entry;
-        TrashedEntry second = Assert.IsType<Trashed>((await trash.TrashAsync(At("b/x.txt"), Token)).Value).Entry;
-
-        Assert.NotEqual(first.Token, second.Token);
-        Assert.IsType<Restored>((await trash.RestoreAsync(second, Token)).Value);
-        Assert.IsType<Restored>((await trash.RestoreAsync(first, Token)).Value);
-        Assert.Equal(("from a", "from b"), (await ReadAsync("a/x.txt"), await ReadAsync("b/x.txt")));
-    }
-
-    [Fact]
-    public async Task TrashingWhatIsNotThereIsNotFound() =>
-        Assert.IsType<NotFound>((await Assert.IsAssignableFrom<ITrashFileSystemProvider>(Provider).TrashAsync(At("missing"), Token)).Value);
 
     [Fact]
     public async Task CommitAppliesTheSourceTimeAndMode()

@@ -1,0 +1,153 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Net.Sockets;
+using System.Text;
+
+namespace Tekium.Commander.Testing;
+
+/// <summary>
+/// A real OpenSSH server in a throwaway Docker container (docs/adr/0023): native image, a random port on 127.0.0.1, a
+/// host key generated per server so its fingerprint is known. Without Docker, <see cref="TryStart"/> says why and the
+/// tests that need it are skipped, never passed.
+/// </summary>
+internal sealed class SshTestServer : IDisposable
+{
+    public const string User = "tester";
+    public const string Password = "secret";
+    public const string Home = "/home/tester";
+    private const string Image = "tekium-sftp-test";
+
+    private readonly string _container;
+    private readonly string _keys;
+
+    private SshTestServer(string container, string keys, int port, string fingerprint)
+    {
+        _container = container;
+        _keys = keys;
+        Port = port;
+        HostKeyFingerprint = fingerprint;
+    }
+
+    public static string Host => "127.0.0.1";
+
+    public int Port { get; }
+
+    /// <summary>SHA-256 of the host key, base64 without padding: the form OpenSSH and SSH.NET print.</summary>
+    public string HostKeyFingerprint { get; }
+
+    /// <summary>Starts a server, or returns null with the reason it could not.</summary>
+    public static SshTestServer? TryStart(out string? problem)
+    {
+        string keys = Path.Combine(Path.GetTempPath(), "tekium-ssh-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(keys);
+        string container = "tekium-sftp-" + Guid.NewGuid().ToString("N")[..12];
+        try
+        {
+            if (Run("docker", ["build", "-q", "-t", Image, Path.Combine(AppContext.BaseDirectory, "SshServer")], out string output) != 0)
+            {
+                problem = "docker build failed or Docker is not available: " + output;
+                return null;
+            }
+
+            if (Run("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", Path.Combine(keys, "host")], out output) != 0
+                || Run("ssh-keygen", ["-l", "-E", "sha256", "-f", Path.Combine(keys, "host.pub")], out output) != 0)
+            {
+                problem = "ssh-keygen failed: " + output;
+                return null;
+            }
+
+            // "256 SHA256:<base64> comment (ED25519)"
+            string fingerprint = output.Split(' ')[1]["SHA256:".Length..];
+            if (Run("docker", ["run", "--rm", "-d", "--name", container, "-p", "127.0.0.1::22", "-v", keys + ":/keys:ro", Image], out output) != 0
+                || Run("docker", ["port", container, "22"], out output) != 0)
+            {
+                problem = "docker run failed: " + output;
+                return null;
+            }
+
+            int port = int.Parse(output.Trim().Split('\n')[0].Split(':')[^1], CultureInfo.InvariantCulture);
+            var server = new SshTestServer(container, keys, port, fingerprint);
+            if (!server.WaitForBanner())
+            {
+                server.Dispose();
+                problem = "the SSH server did not answer";
+                return null;
+            }
+
+            problem = null;
+            return server;
+        }
+        catch (System.ComponentModel.Win32Exception missing)
+        {
+            // The executable itself is missing: no Docker or no OpenSSH client on this machine.
+            problem = missing.Message;
+            return null;
+        }
+    }
+
+    /// <summary>Stops the server at once: every open connection drops, as when a network goes away.</summary>
+    public void Kill() => Run("docker", ["kill", _container], out _);
+
+    /// <summary>Runs a command in the server as the test user, for setup the provider has no call for (links).</summary>
+    public void Exec(params string[] command) =>
+        Assert(Run("docker", ["exec", "-u", User, _container, .. command], out string output) == 0, output);
+
+    public void Dispose()
+    {
+        Run("docker", ["rm", "-f", _container], out _);
+        Directory.Delete(_keys, recursive: true);
+    }
+
+    private static void Assert(bool condition, string output)
+    {
+        if (!condition)
+        {
+            throw new InvalidOperationException("Command in the test server failed: " + output);
+        }
+    }
+
+    private bool WaitForBanner()
+    {
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            try
+            {
+                using var client = new TcpClient(Host, Port);
+                using NetworkStream stream = client.GetStream();
+                stream.ReadTimeout = 1000;
+                byte[] buffer = new byte[4];
+                if (stream.ReadAtLeast(buffer, 4, throwOnEndOfStream: false) == 4 && Encoding.ASCII.GetString(buffer) == "SSH-")
+                {
+                    return true;
+                }
+            }
+            catch (IOException)
+            {
+                // Port mapped before sshd listens: the connection is reset. Try again.
+            }
+            catch (SocketException)
+            {
+                // Not listening yet.
+            }
+
+            Thread.Sleep(100);
+        }
+
+        return false;
+    }
+
+    private static int Run(string file, string[] arguments, out string output)
+    {
+        var start = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using Process process = Process.Start(start)!;
+        Task<string> error = process.StandardError.ReadToEndAsync();
+        output = process.StandardOutput.ReadToEnd() + error.GetAwaiter().GetResult();
+        process.WaitForExit();
+        return process.ExitCode;
+    }
+}
