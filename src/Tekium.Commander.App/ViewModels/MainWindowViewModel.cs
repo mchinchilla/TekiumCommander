@@ -1,9 +1,119 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Tekium.Commander.App.Localization;
 
 namespace Tekium.Commander.App.ViewModels;
 
-/// <summary>Root view model. One panel in M1; the second panel and focus switching arrive in M2.</summary>
-internal sealed partial class MainWindowViewModel(PanelViewModel left) : ObservableObject
+/// <summary>Two panels, the active one, and the window-wide settings: language, direction, hidden files.</summary>
+internal sealed partial class MainWindowViewModel : ObservableObject
 {
-    public PanelViewModel Left { get; } = left;
+    private readonly LanguageCatalogs _catalogs;
+
+    public MainWindowViewModel(PanelViewModel left, PanelViewModel right, Strings strings, LanguageCatalogs catalogs)
+    {
+        Left = left;
+        Right = right;
+        Strings = strings;
+        _catalogs = catalogs;
+        Active = left;
+        left.IsActive = true;
+        FlowDirection = DirectionOf(strings.Language);
+    }
+
+    public PanelViewModel Left { get; }
+
+    public PanelViewModel Right { get; }
+
+    public Strings Strings { get; }
+
+    [ObservableProperty]
+    public partial PanelViewModel Active { get; private set; }
+
+    public PanelViewModel Inactive => ReferenceEquals(Active, Left) ? Right : Left;
+
+    [ObservableProperty]
+    public partial FlowDirection FlowDirection { get; private set; }
+
+    /// <summary>Filled after the first frame (<see cref="LoadLanguages"/>): reading lang/ is not on the startup path.</summary>
+    public ObservableCollection<LanguageOption> Languages { get; } = [];
+
+    [ObservableProperty]
+    public partial LanguageOption? SelectedLanguage { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowHidden { get; set; }
+
+    public void Activate(PanelViewModel panel)
+    {
+        if (ReferenceEquals(panel, Active))
+        {
+            return;
+        }
+
+        Active.IsActive = false;
+        Active = panel;
+        panel.IsActive = true;
+        OnPropertyChanged(nameof(Inactive));
+    }
+
+    [RelayCommand]
+    public void SwitchPanel() => Activate(Inactive);
+
+    public void LoadLanguages()
+    {
+        if (Languages.Count > 0)
+        {
+            return;
+        }
+
+        LanguageOption? current = null;
+        foreach (CultureInfo culture in _catalogs.Available())
+        {
+            var option = new LanguageOption(culture);
+            Languages.Add(option);
+            if (IsSameOrParent(culture, Strings.Language) && (current is null || culture.Name.Length > current.Culture.Name.Length))
+            {
+                current = option;
+            }
+        }
+
+        // Selecting what is already shown: the change handler sees the same language and does nothing.
+        SelectedLanguage = current;
+    }
+
+    partial void OnSelectedLanguageChanged(LanguageOption? value)
+    {
+        if (value is null || IsSameOrParent(value.Culture, Strings.Language))
+        {
+            return;
+        }
+
+        Strings.Use(value.Culture, _catalogs.Load(value.Culture));
+        FlowDirection = DirectionOf(value.Culture);
+    }
+
+    partial void OnShowHiddenChanged(bool value)
+    {
+        Left.ShowHidden = value;
+        Right.ShowHidden = value;
+    }
+
+    private static FlowDirection DirectionOf(CultureInfo culture) =>
+        culture.TextInfo.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
+    private static bool IsSameOrParent(CultureInfo candidate, CultureInfo language)
+    {
+        for (CultureInfo current = language; current.Name.Length > 0; current = current.Parent)
+        {
+            if (current.Name == candidate.Name)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

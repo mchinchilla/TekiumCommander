@@ -3,8 +3,9 @@
 Gestor de archivos de doble panel, multiplataforma (macOS, Linux, Windows), en Avalonia y .NET 11.
 Producto de la línea Tekium.
 
-**Estado:** M0 y M1 hechos el 2026-12-01, verificados en macOS (Apple Silicon) y en Linux (contenedor del SDK 11).
-Windows sin verificar hasta que corra la CI. Pendiente de decisión: presupuesto de arranque (§4). Siguiente: M2.
+**Estado:** M0 y M1 hechos el 2026-12-01; M2 el 2026-12-02. Verificado en macOS (Apple Silicon); M0–M1 también en Linux
+(contenedor del SDK 11). Windows sin verificar hasta que corra la CI. Pendiente de decisión: presupuestos de §4
+(primer render de 100 000 entradas en el límite, arranque con 100 000). Siguiente: M3.
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---
@@ -32,6 +33,9 @@ Windows sin verificar hasta que corra la CI. Pendiente de decisión: presupuesto
 | D17 | **`Host` como raíz de composición (Jab) y `ITekiumModule` común a módulos internos y plugins** ([ADR 0005](docs/adr/0005-raiz-de-composicion-y-modulos.md)) | Cumple la invariante 5 con DI de tiempo de compilación, y ejercita el camino de los plugins desde M1 |
 | D18 | **`FileEntry` sin nombre; listado por bloques en UTF-8; `getattrlistbulk` en macOS** ([ADR 0006](docs/adr/0006-listado-por-bloques-y-lector-bulk.md)) | Los presupuestos de §4 son inalcanzables con un `string` y un `stat` por entrada |
 | D19 | **Versión del contrato; un caso nuevo en una union pública es incompatible** ([ADR 0007](docs/adr/0007-versionado-del-contrato.md)) | Las unions exhaustivas rompen a los plugins compilados contra la versión anterior |
+| D20 | **Rutas: reglas del SO para `file`, `/` para todo otro esquema** ([ADR 0008](docs/adr/0008-semantica-de-rutas-por-esquema.md)) | Unidades y UNC en Windows; los plugins ven una sola forma |
+| D21 | **Vista ordenada con claves ICU en paralelo; formato regional del SO, separado del idioma** ([ADR 0009](docs/adr/0009-orden-filtro-y-cultura.md)) | Orden natural por cultura de 100 000 nombres en ~30 ms; cambiar de idioma no reordena |
+| D22 | **`msgctxt` como clave, miembros generados en `Strings`, catálogo validado por clave** ([ADR 0010](docs/adr/0010-contrato-de-localizacion.md)) | Bindings compilados sin claves en cadena; un `.po` roto degrada una clave, no la app |
 
 ### Descartado explícitamente
 MediatR / CQRS (no hay escrituras que separar de lecturas) · Event sourcing · Repositorios sobre el filesystem · Fody · `DllImport` con marshalling clásico · `ReflectionBinding` en XAML · `.resx` con satellite assemblies · `ResourceManager`.
@@ -168,14 +172,18 @@ src/
   Tekium.Commander.Plugins/        # host: AssemblyLoadContext colectible, descubrimiento, aislamiento
   Tekium.Commander.App/            # Avalonia: vistas, viewmodels, temas, atajos (biblioteca)
   Tekium.Commander.Host/           # ejecutable y raíz de composición (Jab); único que ve adaptadores
+  Tekium.Commander.Localization.Generator/  # source generator: lang/en.po → miembros de Strings (netstandard2.0)
+lang/
+  en.po                            # fuente de verdad de las claves
+  es.po
 plugins/
   Tekium.Commander.Plugin.Archive/
   Tekium.Commander.Plugin.Sftp/
 tests/
   Directory.Build.props              # importa el raíz; solo suprime CS1591
-  Tekium.Commander.Architecture.Tests/ # grafo de proyectos de §2, leído de los .csproj (desde M0)
+  Tekium.Commander.Architecture.Tests/ # grafo de proyectos de §2 (desde M0) + guarda de XAML: literales y RTL (desde M2)
   Tekium.Commander.Abstractions.Tests/ # listado por bloques, contrato
-  Tekium.Commander.App.Tests/          # view models sin UI + virtualización en Avalonia headless
+  Tekium.Commander.App.Tests/          # view models, catálogos, y ventana real en Avalonia headless (teclado, RTL, capturas)
   Tekium.Commander.Core.Tests/
   Tekium.Commander.FileSystem.Tests/   # por SO, con filesystem en memoria + temp reales
   Tekium.Commander.Benchmarks/         # BenchmarkDotNet, con presupuestos que fallan el build
@@ -244,17 +252,18 @@ El 90 % del rendimiento percibido está en listar un directorio grande. El resto
 
 ### Presupuestos (fallan el build si se exceden)
 
-| Escenario | Presupuesto | Medido en M1 (macOS, Apple Silicon, R2R) | Cómo |
+| Escenario | Presupuesto | Medido (macOS, Apple Silicon, R2R) | Cómo |
 |---|---|---|---|
-| Listar 100 000 entradas (local, SSD) | < 200 ms hasta primer render | macOS: 94 ms el listado, ~160 ms navegar → frame. Linux (contenedor): 139 ms el listado | Benchmarks (aserción) + `FirstRenderProbe` |
+| Listar 100 000 entradas (local, SSD) | < 200 ms hasta primer render | M1: 94 ms el listado, ~160 ms navegar → frame; Linux (contenedor) 139 ms el listado. **M2** (con orden y filtro; el listado de M1 mide hoy 120 ms en la misma máquina): listar + ordenar 147 ms en el benchmark (presupuesto derivado 140 ms, **no cumple**); navegar → frame 190–222 ms en la app (**en el límite**; listar 130–140, ordenar 22–46, frame ~30) | Benchmarks (aserción `List100k` y `ListAndSort100k`) + `FirstRenderProbe` |
 | Asignaciones al listar 100 000 entradas | < 8 MB | macOS 5,17 MB / Linux 4,93 MB en frío; 2,5 KB en caliente | Benchmarks (aserción, proceso nuevo) |
-| Arranque en frío hasta panel usable | < 400 ms | home (61 entradas): ~260 ms. Directorio de 100 000: 365–490 ms según carga. Primera ejecución tras publicar: 1,0–1,9 s (causa no determinada) | `FirstRenderProbe` (manual) |
+| Arranque en frío hasta panel usable | < 400 ms | M1: home ~260 ms; 100 000 entradas 365–490 ms; primera ejecución tras publicar 1,0–1,9 s (causa no determinada). **M2** (dos paneles, cargados uno tras otro): home ~315 ms; 100 000 entradas 435–504 ms | `FirstRenderProbe` (manual) |
 | Copia de 1 GB en un archivo | ≥ 85 % del throughput de `cp` nativo | M3 | — |
 
 Los dos primeros son aserciones en `tests/Tekium.Commander.Benchmarks` (código de salida 1). El de primer render y el
-de arranque se miden en la app real: `TEKIUM_EXIT_AFTER_FIRST_RENDER=1 TekiumCommander <ruta>`. El arranque no cumple
-hoy en dos casos (abrir directamente un directorio de 100 000 entradas, y la primera ejecución de un binario recién
-publicado); no hay decisión tomada sobre cómo tratarlos.
+de arranque se miden en la app real: `TEKIUM_EXIT_AFTER_FIRST_RENDER=1 TekiumCommander <ruta>`. Sin decisión tomada:
+el arranque no cumple en dos casos (abrir directamente un directorio de 100 000 entradas, y la primera ejecución de un
+binario recién publicado); y listar + ordenar 100 000 queda justo en el límite. El orden ya está medido y acotado
+(~30 ms, ADR 0009), así que la palanca restante es el listado.
 
 ---
 
@@ -264,7 +273,7 @@ publicado); no hay decisión tomada sobre cómo tratarlos.
 |---|---|---|
 | **M0 — Andamiaje** ✅ | Solución, `Directory.Build.props`, CPM, CI, ventana Avalonia vacía con bindings compilados | `dotnet build` limpio con `TreatWarningsAsErrors` |
 | **M1 — Enumeración** ✅ | `IFileSystemProvider` local, `FileEntry` struct, panel virtualizado, benchmark con presupuesto | 100 000 entradas listadas dentro del presupuesto |
-| **M2 — Navegación + i18n** | Dos paneles, teclado completo (Tab, F-keys, barra de ruta), orden y filtro, historial. Motor de localización, `en` + `es`, cambio en caliente | Usable para navegar sin ratón; alternar idioma sin reiniciar |
+| **M2 — Navegación + i18n** ✅ | Dos paneles, teclado completo (Tab, F-keys, barra de ruta), orden y filtro, historial. Motor de localización, `en` + `es`, cambio en caliente | Usable para navegar sin ratón; alternar idioma sin reiniciar |
 | **M3 — Operaciones** | Cola de comandos: copiar, mover, borrar, crear carpeta. Conflictos, progreso, cancelación, undo | Copia masiva con conflictos resuelta sin perder ningún archivo |
 | **M4 — VFS plugins** | Host ALC colectible + plugin de archivos ZIP/TAR | Entrar a un `.zip` como si fuera carpeta; descargar el plugin sin fugas |
 | **M5 — Remoto** | Plugin SFTP | Copiar entre local y remoto con la misma cola |
@@ -288,7 +297,9 @@ resuelve ningún motor de base de datos.
 - **TDD estricto en `Core`**: resolución de rutas, matching de wildcards, política de conflictos, máquina de estados de la transferencia. Es código puro y determinista; ahí el test primero rinde.
 - **`FileSystem`**: no TDD. Un filesystem en memoria como implementación del puerto para los casos lógicos, más una suite pequeña de integración ejecutada **en los tres SO en CI**. Los casos obligatorios: enlaces simbólicos y hard links, rutas > 260 caracteres en Windows, nombres que solo difieren en mayúsculas en APFS, archivos abiertos por otro proceso, permisos denegados a media operación, unidad desconectada durante una copia.
 - **Benchmarks**: BenchmarkDotNet en CI con los presupuestos de la sección 4 como aserciones.
-- **UI**: sin tests de UI automatizados al inicio. La lógica vive en los ViewModels y esos sí se testean sin Avalonia.
+- **UI**: la lógica vive en los ViewModels y se testea sin Avalonia. Desde M2, además, la ventana real corre en Avalonia
+  headless: teclado (Tab, Enter, Backspace, Alt+flechas), RTL y cambio de idioma en caliente. Con
+  `TEKIUM_SNAPSHOT_DIR=<dir>` guarda capturas PNG del frame.
 
 ---
 
@@ -311,8 +322,9 @@ app muestra conteos por todos lados (seleccionados, copiados, restantes, conflic
 `string.Format` a mano para cantidades.
 
 ### Cambio en caliente
-`ILocalizer` expone un indexador observable y notifica `Item[]` al cambiar de cultura; las vistas enlazan contra él con
-bindings compilados. No se capturan strings en constructores de ViewModel.
+`Strings` (generado) es observable: al cambiar de idioma notifica el objeto completo y los bindings compilados se
+reevalúan; los textos con argumentos o plurales los recalculan los view models con `LanguageChanged`. No se capturan
+strings en constructores de ViewModel. Reemplaza al `ILocalizer` con indexador que se planeó: ver ADR 0010.
 
 ### RTL
 Todo layout usa `FlowDirection` y márgenes lógicos. **Prohibido** `HorizontalAlignment="Left"`/`"Right"` y márgenes
@@ -323,7 +335,8 @@ Atajos de teclado (F5 es copiar en todos los idiomas: es memoria muscular de Tot
 esquemas del VFS (`file`, `zip`, `sftp`), claves de configuración, logs.
 
 ### Cultura y formato
-`CultureInfo` del SO por defecto, anulable en configuración. Afecta orden de nombres (ver §3: nunca
+Formato regional del SO (`CurrentCulture`) para orden, números y fechas; el idioma de la interfaz va aparte (ADR 0009).
+Anulable en configuración más adelante. Afecta orden de nombres (ver §3: nunca
 `InvariantGlobalization`), fechas, separadores y tamaños. Ojo: Windows etiqueta 1024 bytes como KB y macOS usa 1000 —
 seguir la convención del SO anfitrión, no una global.
 

@@ -1,0 +1,24 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Brand tokens, PLAN.md §9. -->
+  <Color x:Key="TcAccent">#22D3EE</Color>
+  <Color x:Key="TcAccentDeep">#0E8FA8</Color>
+  <Color x:Key="TcTarget">#8B5CF6</Color>
+  <Color x:Key="TcTargetDeep">#7C3AED</Color>
+  <Color x:Key="TcInk">#16171D</Color>
+  <Color x:Key="TcSurface">#1C1D24</Color>
+  <Color x:Key="TcPaper">#F7F8FA</Color>
+  <SolidColorBrush x:Key="TcInkBrush" Color="{StaticResource TcInk}" />
+  <SolidColorBrush x:Key="TcSurfaceBrush" Color="{StaticResource TcSurface}" />
+  <SolidColorBrush x:Key="TcAccentBrush" Color="{StaticResource TcAccent}" />
+  <SolidColorBrush x:Key="TcWarningBrush" Color="#F59E0B" />
+  <FontFamily x:Key="TcMonoFont">JetBrains Mono, SF Mono, Menlo, Cascadia Mono, Consolas, DejaVu Sans Mono, monospace</FontFamily>
+  <!-- Glyphs: shapes, not text. -->
+  <StreamGeometry x:Key="TcFolderGlyph">M2,4 L9,4 L11,6 L22,6 L22,20 L2,20 Z</StreamGeometry>
+  <StreamGeometry x:Key="TcSortUpGlyph">M2,9 L6,3 L10,9 Z</StreamGeometry>
+  <StreamGeometry x:Key="TcSortDownGlyph">M2,3 L10,3 L6,9 Z</StreamGeometry>
+  <StreamGeometry x:Key="TcParentGlyph">M12,3 L20,12 L15,12 L15,21 L9,21 L9,12 L4,12 Z</StreamGeometry>
+  <SolidColorBrush x:Key="TcTargetBrush" Color="{StaticResource TcTarget}" />
+  <SolidColorBrush x:Key="TcMutedBrush" Color="#8A8D99" />
+  <StreamGeometry x:Key="TcWarningGlyph">M12,2 L23,21 L1,21 Z M11,9 L13,9 L13,15 L11,15 Z M11,17 L13,17 L13,19 L11,19 Z</StreamGeometry>
+</ResourceDictionary>

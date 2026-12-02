@@ -21,6 +21,11 @@
     <PackageReference Include="Jab" PrivateAssets="all" />
   </ItemGroup>
 
+  <!-- Language catalogs ship as plain files: translators replace or add them without rebuilding. -->
+  <ItemGroup>
+    <None Include="../../lang/*.po" Link="lang/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" />
     <ProjectReference Include="../Tekium.Commander.Core/Tekium.Commander.Core.csproj" />

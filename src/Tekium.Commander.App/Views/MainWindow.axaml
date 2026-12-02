@@ -1,39 +1,59 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Tekium.Commander.App.ViewModels"
-        xmlns:panels="using:Tekium.Commander.App.Panels"
+        xmlns:views="using:Tekium.Commander.App.Views"
         x:Class="Tekium.Commander.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         x:CompileBindings="True"
         Title="TekiumCommander"
-        Width="1200" Height="760"
-        MinWidth="640" MinHeight="400"
+        Width="1280" Height="800"
+        MinWidth="720" MinHeight="420"
+        FlowDirection="{Binding FlowDirection}"
         Background="{StaticResource TcInkBrush}">
   <!-- Title: product name, accepted exception to invariant 8 (brand, not translatable text). -->
-  <!-- M1: a single panel, no column headers or status text until the catalog arrives in M2. -->
-  <DockPanel DataContext="{Binding Left}" x:DataType="vm:PanelViewModel">
-    <Border DockPanel.Dock="Top" Background="{StaticResource TcSurfaceBrush}" Padding="10,6">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-        <TextBlock Text="{Binding Location}" FontFamily="{StaticResource TcMonoFont}"
-                   TextTrimming="PrefixCharacterEllipsis" VerticalAlignment="Center" />
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasProblem}">
-          <PathIcon Data="{StaticResource TcWarningGlyph}" Foreground="{StaticResource TcWarningBrush}" Width="14" Height="14" />
-          <TextBlock Text="{Binding ErrorCode}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" />
-        </StackPanel>
-      </Grid>
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{StaticResource TcSurfaceBrush}" Padding="8,4">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <CheckBox Content="{Binding Strings.ToolbarShowHidden}" IsChecked="{Binding ShowHidden}" Focusable="False" />
+        <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" MinWidth="140"
+                  ToolTip.Tip="{Binding Strings.ToolbarLanguage}" Focusable="False">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:LanguageOption">
+              <TextBlock Text="{Binding DisplayName}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
     </Border>
-    <ListBox Classes="files" ItemsSource="{Binding Rows}" Background="Transparent" SelectionMode="Single">
-      <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="panels:FileRow">
-          <Grid ColumnDefinitions="16,*,120,150" ColumnSpacing="10" Opacity="{Binding Opacity}">
-            <PathIcon Data="{StaticResource TcFolderGlyph}" Foreground="{StaticResource TcAccentBrush}"
-                      Width="14" Height="12" IsVisible="{Binding IsDirectory}" />
-            <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="2" Text="{Binding SizeText}" TextAlignment="End" FontFamily="{StaticResource TcMonoFont}" />
-            <TextBlock Grid.Column="3" Text="{Binding ModifiedText}" TextAlignment="End" />
-          </Grid>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
+
+    <!-- Function keys: F3-F8 arrive with the operations in M3; the bar shows them disabled until then. -->
+    <UniformGrid DockPanel.Dock="Bottom" Rows="1" Margin="4">
+      <Button Classes="fkey" IsEnabled="False" Focusable="False">
+        <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F3" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysView}" /></StackPanel>
+      </Button>
+      <Button Classes="fkey" IsEnabled="False" Focusable="False">
+        <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F4" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysEdit}" /></StackPanel>
+      </Button>
+      <Button Classes="fkey" IsEnabled="False" Focusable="False">
+        <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F5" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysCopy}" /></StackPanel>
+      </Button>
+      <Button Classes="fkey" IsEnabled="False" Focusable="False">
+        <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F6" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysMove}" /></StackPanel>
+      </Button>
+      <Button Classes="fkey" IsEnabled="False" Focusable="False">
+        <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F7" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysNewFolder}" /></StackPanel>
+      </Button>
+      <Button Classes="fkey" IsEnabled="False" Focusable="False">
+        <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F8" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysDelete}" /></StackPanel>
+      </Button>
+      <Button Classes="fkey" Name="QuitButton" Focusable="False">
+        <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F10" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysQuit}" /></StackPanel>
+      </Button>
+    </UniformGrid>
+
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="4" Margin="4,4,4,0">
+      <views:FilePanel Name="LeftPanel" DataContext="{Binding Left}" />
+      <views:FilePanel Name="RightPanel" Grid.Column="1" DataContext="{Binding Right}" />
+    </Grid>
   </DockPanel>
 </Window>

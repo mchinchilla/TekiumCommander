@@ -23,6 +23,13 @@
     <ProjectReference Include="../Tekium.Commander.Plugins/Tekium.Commander.Plugins.csproj" />
   </ItemGroup>
 
+  <!-- Localization (D10): lang/en.po is the source of truth; the generator turns each key into a member of Strings. -->
+  <ItemGroup>
+    <ProjectReference Include="../Tekium.Commander.Localization.Generator/Tekium.Commander.Localization.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <AdditionalFiles Include="../../lang/en.po" Link="lang/en.po" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- The Host project builds the TekiumCommander assembly. -->
     <InternalsVisibleTo Include="TekiumCommander" />

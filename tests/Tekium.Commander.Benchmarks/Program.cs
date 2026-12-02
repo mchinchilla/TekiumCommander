@@ -1,4 +1,5 @@
 using BenchmarkDotNet.Configs;
+using BenchmarkDotNet.Filters;
 using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Reports;
 using BenchmarkDotNet.Running;
@@ -33,6 +34,14 @@ if (coldAllocated > Budgets.List100kAllocatedBytes)
 //    (one iteration) to check the plumbing, not the numbers.
 Job job = args.Contains("--quick") ? Job.Dry : Job.Default;
 IConfig config = DefaultConfig.Instance.AddJob(job.WithToolchain(InProcessEmitToolchain.Instance));
+
+// `--only <name>` runs a single benchmark, to measure it without the others' heap and pool state.
+int only = Array.IndexOf(args, "--only");
+if (only >= 0 && only + 1 < args.Length)
+{
+    string wanted = args[only + 1];
+    config = config.AddFilter(new NameFilter(name => name.EndsWith(wanted, StringComparison.Ordinal)));
+}
 Summary summary = BenchmarkRunner.Run<ListingBenchmarks>(config);
 foreach (BenchmarkReport report in summary.Reports)
 {
@@ -42,11 +51,13 @@ foreach (BenchmarkReport report in summary.Reports)
         continue;
     }
 
+    string name = report.BenchmarkCase.Descriptor.WorkloadMethod.Name;
+    TimeSpan budget = name == nameof(ListingBenchmarks.ListAndSort100k) ? Budgets.ListAndSort100k : Budgets.List100k;
     var mean = TimeSpan.FromTicks((long)(report.ResultStatistics.Mean / 100));
-    Console.WriteLine($"budget: {report.BenchmarkCase.Descriptor.WorkloadMethod.Name} mean {mean.TotalMilliseconds:F1} ms (budget {Budgets.List100k.TotalMilliseconds:F0} ms)");
-    if (mean > Budgets.List100k)
+    Console.WriteLine($"budget: {name} mean {mean.TotalMilliseconds:F1} ms (budget {budget.TotalMilliseconds:F0} ms)");
+    if (mean > budget)
     {
-        failures.Add($"mean {mean.TotalMilliseconds:F1} ms > {Budgets.List100k.TotalMilliseconds} ms");
+        failures.Add($"{name} mean {mean.TotalMilliseconds:F1} ms > {budget.TotalMilliseconds} ms");
     }
 }
 

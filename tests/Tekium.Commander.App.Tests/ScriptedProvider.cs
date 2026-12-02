@@ -13,6 +13,9 @@ internal sealed class ScriptedProvider : IFileSystemProvider
 
     public FileSystemCapabilities Capabilities => FileSystemCapabilities.None;
 
+    /// <summary>Paths asked for, in order.</summary>
+    public List<VfsPath> Requests { get; } = [];
+
     public void Answer(ListResult result) => _answers.Enqueue(Task.FromResult(result));
 
     public TaskCompletionSource<ListResult> AnswerLater()
@@ -22,6 +25,9 @@ internal sealed class ScriptedProvider : IFileSystemProvider
         return pending;
     }
 
-    public async ValueTask<ListResult> ListAsync(VfsPath path, CancellationToken cancellationToken) =>
-        await _answers.Dequeue();
+    public async ValueTask<ListResult> ListAsync(VfsPath path, CancellationToken cancellationToken)
+    {
+        Requests.Add(path);
+        return await _answers.Dequeue();
+    }
 }

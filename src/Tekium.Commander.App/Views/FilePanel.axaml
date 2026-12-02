@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tekium.Commander.App.ViewModels"
+             xmlns:panels="using:Tekium.Commander.App.Panels"
+             x:Class="Tekium.Commander.App.Views.FilePanel"
+             x:DataType="vm:PanelViewModel"
+             x:CompileBindings="True">
+  <!-- Direction-neutral (invariant 10): columns follow FlowDirection; paths stay left-to-right in any language. -->
+  <Border Classes="panel" Classes.active="{Binding IsActive}">
+    <DockPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,160" ColumnSpacing="6" Margin="6">
+        <TextBox Name="LocationBox" Text="{Binding Location}" FontFamily="{StaticResource TcMonoFont}"
+                 FlowDirection="LeftToRight" />
+        <TextBox Grid.Column="1" Text="{Binding FilterText}" Watermark="{Binding Strings.PanelFilterPlaceholder}" />
+      </Grid>
+
+      <Border DockPanel.Dock="Bottom" Background="{StaticResource TcSurfaceBrush}" Padding="8,4">
+        <StackPanel Spacing="2">
+          <TextBlock Text="{Binding Summary}" Foreground="{StaticResource TcMutedBrush}" />
+          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasProblem}">
+            <PathIcon Data="{StaticResource TcWarningGlyph}" Foreground="{StaticResource TcWarningBrush}" Width="14" Height="14" />
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="16,*,56,96,140" ColumnSpacing="10" Margin="8,0">
+        <Button Grid.Column="1" Classes="header" Command="{Binding SortByNameCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <TextBlock Text="{Binding Strings.PanelColumnName}" />
+            <PathIcon Data="{StaticResource TcSortUpGlyph}" Width="8" Height="8" IsVisible="{Binding NameHeader.IsAscending}" />
+            <PathIcon Data="{StaticResource TcSortDownGlyph}" Width="8" Height="8" IsVisible="{Binding NameHeader.IsDescending}" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="2" Classes="header" Command="{Binding SortByExtensionCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <TextBlock Text="{Binding Strings.PanelColumnExtension}" />
+            <PathIcon Data="{StaticResource TcSortUpGlyph}" Width="8" Height="8" IsVisible="{Binding ExtensionHeader.IsAscending}" />
+            <PathIcon Data="{StaticResource TcSortDownGlyph}" Width="8" Height="8" IsVisible="{Binding ExtensionHeader.IsDescending}" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="3" Classes="header" Command="{Binding SortBySizeCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <TextBlock Text="{Binding Strings.PanelColumnSize}" />
+            <PathIcon Data="{StaticResource TcSortUpGlyph}" Width="8" Height="8" IsVisible="{Binding SizeHeader.IsAscending}" />
+            <PathIcon Data="{StaticResource TcSortDownGlyph}" Width="8" Height="8" IsVisible="{Binding SizeHeader.IsDescending}" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="4" Classes="header" Command="{Binding SortByModifiedCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <TextBlock Text="{Binding Strings.PanelColumnModified}" />
+            <PathIcon Data="{StaticResource TcSortUpGlyph}" Width="8" Height="8" IsVisible="{Binding ModifiedHeader.IsAscending}" />
+            <PathIcon Data="{StaticResource TcSortDownGlyph}" Width="8" Height="8" IsVisible="{Binding ModifiedHeader.IsDescending}" />
+          </StackPanel>
+        </Button>
+      </Grid>
+
+      <ListBox Name="RowsList" Classes="files" ItemsSource="{Binding Rows}" SelectedIndex="{Binding SelectedIndex}"
+               Background="Transparent" SelectionMode="Single">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="panels:FileRow">
+            <Grid ColumnDefinitions="16,*,56,96,140" ColumnSpacing="10" Opacity="{Binding Opacity}">
+              <PathIcon Data="{StaticResource TcFolderGlyph}" Foreground="{StaticResource TcAccentBrush}"
+                        Width="14" Height="12" IsVisible="{Binding ShowFolderGlyph}" />
+              <PathIcon Data="{StaticResource TcParentGlyph}" Foreground="{StaticResource TcMutedBrush}"
+                        Width="12" Height="12" IsVisible="{Binding IsParent}" />
+              <TextBlock Grid.Column="1" Text="{Binding Stem}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="2" Text="{Binding Extension}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TcMutedBrush}" />
+              <!-- Sizes and dates are data: they keep left-to-right order inside a right-to-left layout. -->
+              <TextBlock Grid.Column="3" Text="{Binding SizeText}" TextAlignment="End" FontFamily="{StaticResource TcMonoFont}" FlowDirection="LeftToRight" />
+              <TextBlock Grid.Column="4" Text="{Binding ModifiedText}" TextAlignment="End" FlowDirection="LeftToRight" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+  </Border>
+</UserControl>

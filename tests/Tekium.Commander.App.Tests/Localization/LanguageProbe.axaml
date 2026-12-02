@@ -1,0 +1,8 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:Tekium.Commander.App.Localization"
+             x:Class="Tekium.Commander.App.Tests.Localization.LanguageProbe"
+             x:DataType="loc:Strings"
+             x:CompileBindings="True">
+  <TextBlock Name="Header" Text="{Binding PanelColumnName}" />
+</UserControl>

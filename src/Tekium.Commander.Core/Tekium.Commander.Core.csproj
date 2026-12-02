@@ -9,5 +9,6 @@
     <InternalsVisibleTo Include="TekiumCommander" />
     <InternalsVisibleTo Include="Tekium.Commander.Core.Tests" />
     <InternalsVisibleTo Include="Tekium.Commander.App.Tests" />
+    <InternalsVisibleTo Include="Tekium.Commander.Benchmarks" />
   </ItemGroup>
 </Project>

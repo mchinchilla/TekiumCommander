@@ -1,0 +1,146 @@
+# TekiumCommander — español.
+msgid ""
+msgstr ""
+"Project-Id-Version: TekiumCommander\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#. Panel column header
+msgctxt "panel.column.name"
+msgid "Name"
+msgstr "Nombre"
+
+#. Panel column header: file extension, keep it short
+msgctxt "panel.column.extension"
+msgid "Ext"
+msgstr "Ext"
+
+#. Panel column header
+msgctxt "panel.column.size"
+msgid "Size"
+msgstr "Tamaño"
+
+#. Panel column header: last modification date
+msgctxt "panel.column.modified"
+msgid "Modified"
+msgstr "Modificado"
+
+#. Watermark of the quick filter box (accepts *.cs or plain text)
+msgctxt "panel.filter.placeholder"
+msgid "Filter"
+msgstr "Filtrar"
+
+msgctxt "panel.error.not_found"
+msgid "This folder does not exist."
+msgstr "Esta carpeta no existe."
+
+msgctxt "panel.error.not_a_directory"
+msgid "This is a file, not a folder."
+msgstr "Esto es un archivo, no una carpeta."
+
+msgctxt "panel.error.denied"
+msgid "You do not have permission to open this folder."
+msgstr "No tienes permiso para abrir esta carpeta."
+
+#. {0}: native error code
+msgctxt "panel.error.failed"
+msgid "The system could not read this folder (error {0})."
+msgstr "El sistema no pudo leer esta carpeta (error {0})."
+
+#. {0}: native error code
+msgctxt "panel.error.incomplete"
+msgid "Only part of this folder could be read (error {0})."
+msgstr "Solo se pudo leer una parte de esta carpeta (error {0})."
+
+#. {0}: location scheme such as zip or sftp, never translated
+msgctxt "panel.error.no_provider"
+msgid "No installed module can open “{0}” locations."
+msgstr "Ningún módulo instalado puede abrir ubicaciones “{0}”."
+
+msgctxt "status.folders"
+msgid "{0} folder"
+msgid_plural "{0} folders"
+msgstr[0] "{0} carpeta"
+msgstr[1] "{0} carpetas"
+
+msgctxt "status.files"
+msgid "{0} file"
+msgid_plural "{0} files"
+msgstr[0] "{0} archivo"
+msgstr[1] "{0} archivos"
+
+#. Joins the folder and file counts: {0} folders part, {1} files part
+msgctxt "status.summary"
+msgid "{0}, {1}"
+msgstr "{0}, {1}"
+
+msgctxt "size.bytes"
+msgid "{0} byte"
+msgid_plural "{0} bytes"
+msgstr[0] "{0} byte"
+msgstr[1] "{0} bytes"
+
+#. {0}: number. Unit symbol for kilobytes
+msgctxt "size.kilobytes"
+msgid "{0} KB"
+msgstr "{0} KB"
+
+msgctxt "size.megabytes"
+msgid "{0} MB"
+msgstr "{0} MB"
+
+msgctxt "size.gigabytes"
+msgid "{0} GB"
+msgstr "{0} GB"
+
+msgctxt "size.terabytes"
+msgid "{0} TB"
+msgstr "{0} TB"
+
+#. Function key bar (F3)
+msgctxt "fkeys.view"
+msgid "View"
+msgstr "Ver"
+
+#. Function key bar (F4)
+msgctxt "fkeys.edit"
+msgid "Edit"
+msgstr "Editar"
+
+#. Function key bar (F5)
+msgctxt "fkeys.copy"
+msgid "Copy"
+msgstr "Copiar"
+
+#. Function key bar (F6)
+msgctxt "fkeys.move"
+msgid "Move"
+msgstr "Mover"
+
+#. Function key bar (F7)
+msgctxt "fkeys.new_folder"
+msgid "New folder"
+msgstr "Nueva carpeta"
+
+#. Function key bar (F8)
+msgctxt "fkeys.delete"
+msgid "Delete"
+msgstr "Eliminar"
+
+#. Function key bar (F10)
+msgctxt "fkeys.quit"
+msgid "Quit"
+msgstr "Salir"
+
+#. Toolbar toggle
+msgctxt "toolbar.show_hidden"
+msgid "Hidden files"
+msgstr "Archivos ocultos"
+
+#. Tooltip of the language selector
+msgctxt "toolbar.language"
+msgid "Language"
+msgstr "Idioma"

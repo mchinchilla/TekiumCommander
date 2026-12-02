@@ -1,0 +1,77 @@
+using System.Diagnostics;
+using Avalonia.Threading;
+using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.Modules;
+using Tekium.Commander.App.Localization;
+using Tekium.Commander.App.Panels;
+using Tekium.Commander.App.Startup;
+using Tekium.Commander.App.Tests.Localization;
+using Tekium.Commander.App.ViewModels;
+using Tekium.Commander.App.Views;
+using Tekium.Commander.Core.Modules;
+
+namespace Tekium.Commander.App.Tests;
+
+/// <summary>The real main window over a scripted provider. Use on the headless UI thread only.</summary>
+internal sealed class WindowHarness : IDisposable
+{
+    private readonly PanelViewModel _left;
+    private readonly PanelViewModel _right;
+
+    public WindowHarness(ScriptedProvider provider, VfsPath start, LanguageCatalogs? languages = null)
+    {
+        var catalog = new ModuleCatalog();
+        catalog.Load(new SingleProviderModule(provider));
+        RowFormat format = Formats.Invariant();
+        _left = new PanelViewModel(catalog, format);
+        _right = new PanelViewModel(catalog, format);
+        ViewModel = new MainWindowViewModel(_left, _right, format.Strings, languages ?? RepositoryCatalogs.Open());
+        Window = new MainWindow(ViewModel, new StartupOptions(start, Stopwatch.GetTimestamp(), StartupTrace.Off))
+        {
+            Width = 1280,
+            Height = 800,
+        };
+    }
+
+    public MainWindowViewModel ViewModel { get; }
+
+    public MainWindow Window { get; }
+
+    /// <summary>Pumps the UI thread until <paramref name="condition"/> holds; listing and sorting run on the pool.</summary>
+    public static async Task Until(Func<bool> condition)
+    {
+        long deadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 10;
+        while (!condition())
+        {
+            if (Stopwatch.GetTimestamp() > deadline)
+            {
+                throw new TimeoutException("UI condition not reached in 10 s.");
+            }
+
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(5);
+        }
+
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    public async Task ShowAsync()
+    {
+        Window.Show();
+        await Until(() => ViewModel.Left.Rows.Count > 0 && ViewModel.Right.Rows.Count > 0);
+    }
+
+    public void Dispose()
+    {
+        Window.Close();
+        _left.Dispose();
+        _right.Dispose();
+    }
+
+    private sealed class SingleProviderModule(ScriptedProvider provider) : ITekiumModule
+    {
+        public string Id => "test";
+
+        public void Register(IModuleRegistry registry) => registry.AddFileSystem(provider);
+    }
+}

@@ -5,6 +5,8 @@
     <File Path="Directory.Packages.props" />
     <File Path="global.json" />
     <File Path="PLAN.md" />
+    <File Path="lang/en.po" />
+    <File Path="lang/es.po" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" />
@@ -12,6 +14,7 @@
     <Project Path="src/Tekium.Commander.Core/Tekium.Commander.Core.csproj" />
     <Project Path="src/Tekium.Commander.FileSystem/Tekium.Commander.FileSystem.csproj" />
     <Project Path="src/Tekium.Commander.Host/Tekium.Commander.Host.csproj" />
+    <Project Path="src/Tekium.Commander.Localization.Generator/Tekium.Commander.Localization.Generator.csproj" />
     <Project Path="src/Tekium.Commander.Operations/Tekium.Commander.Operations.csproj" />
     <Project Path="src/Tekium.Commander.Plugins/Tekium.Commander.Plugins.csproj" />
   </Folder>

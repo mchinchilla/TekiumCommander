@@ -18,6 +18,26 @@ internal static class Listings
         return builder.Build(Here);
     }
 
+    /// <summary>Folders first in the given order, then files; every entry has size = its position.</summary>
+    public static DirectoryListing With(VfsPath path, params string[] names)
+    {
+        using var builder = new DirectoryListingBuilder();
+        for (int i = 0; i < names.Length; i++)
+        {
+            string name = names[i];
+            bool folder = name.EndsWith('/', StringComparison.Ordinal) && name.Length > 1;
+            FileEntryAttributes attributes = name.StartsWith('.', StringComparison.Ordinal) ? FileEntryAttributes.Hidden : FileEntryAttributes.None;
+            builder.Add(
+                folder ? name.AsSpan(0, name.Length - 1) : name.AsSpan(),
+                folder ? FileEntryKind.Directory : FileEntryKind.File,
+                attributes,
+                i,
+                DateTime.UnixEpoch.Ticks);
+        }
+
+        return builder.Build(path);
+    }
+
     public static bool IsDisposed(DirectoryListing listing)
     {
         if (listing.Count == 0)

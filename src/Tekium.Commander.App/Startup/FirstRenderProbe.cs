@@ -7,40 +7,53 @@ using Tekium.Commander.App.ViewModels;
 namespace Tekium.Commander.App.Startup;
 
 /// <summary>
-/// Measures the PLAN.md §4 budgets in the real app. Two numbers:
+/// Startup sequencing plus the PLAN.md §4 measurements in the real app. Two numbers when tracing:
 /// <list type="bullet">
-/// <item><c>main->first-render</c>: process start to the first frame showing rows (cold-start budget).</item>
-/// <item><c>navigate->render</c>: listing the same directory again with the window already up, to the frame showing
-/// it. This is the listing budget; the first frame of a new window has a fixed cost of its own.</item>
+/// <item><c>main->first-render</c>: process start to the first frame showing the first panel's rows (cold start).</item>
+/// <item><c>navigate->render</c>: listing the same directory again with the window up, to the frame showing it.</item>
 /// </list>
-/// Waits two animation frames so the frame with the rows has been rendered. Log lines are never translated.
+/// Log lines are never translated.
 /// </summary>
 internal static class FirstRenderProbe
 {
-    public static void Report(TopLevel topLevel, StartupOptions options, PanelViewModel panel)
+    /// <summary>Completes once the current content has been rendered (two animation frames).</summary>
+    public static Task FirstFrameAsync(TopLevel topLevel, StartupOptions options, PanelViewModel panel)
+    {
+        var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        AfterRender(topLevel, () =>
+        {
+            if (options.Trace.Print)
+            {
+                Print($"startup: main->first-render {Since(options.StartedAt):F1} ms; rows {panel.Rows.Count}; realized {panel.Rows.MaterializedCount}");
+            }
+
+            rendered.SetResult();
+            return Task.CompletedTask;
+        });
+        return rendered.Task;
+    }
+
+    /// <summary>When tracing: lists the panel's directory again, measures to the frame, and exits if asked.</summary>
+    public static async Task MeasureNavigationAsync(TopLevel topLevel, StartupOptions options, PanelViewModel panel)
     {
         if (!options.Trace.Print)
         {
             return;
         }
 
-        AfterRender(topLevel, async () =>
+        long navigatedAt = Stopwatch.GetTimestamp();
+        await panel.LoadAsync(options.InitialPath);
+        LoadTiming load = panel.LastLoad;
+        AfterRender(topLevel, () =>
         {
-            Print($"startup: main->first-render {Since(options.StartedAt):F1} ms; rows {panel.Rows.Count}; realized {panel.Rows.MaterializedCount}");
-
-            long navigatedAt = Stopwatch.GetTimestamp();
-            await panel.LoadAsync(options.InitialPath);
-            AfterRender(topLevel, () =>
+            Print($"startup: navigate->render {Since(navigatedAt):F1} ms (list {load.ListMilliseconds:F1}, sort {load.SortMilliseconds:F1}, present {load.PresentMilliseconds:F1}); rows {panel.Rows.Count}; realized {panel.Rows.MaterializedCount}");
+            if (options.Trace.ExitAfterFirstRender
+                && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
-                Print($"startup: navigate->render {Since(navigatedAt):F1} ms; rows {panel.Rows.Count}; realized {panel.Rows.MaterializedCount}");
-                if (options.Trace.ExitAfterFirstRender
-                    && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-                {
-                    desktop.Shutdown();
-                }
+                desktop.Shutdown();
+            }
 
-                return Task.CompletedTask;
-            });
+            return Task.CompletedTask;
         });
     }
 

@@ -44,6 +44,7 @@ No instalar `dotnet-aspnetcore`, `dotnet-blazor`, `dotnet-maui`, `dotnet-winform
 8. **Ningún literal visible al usuario en código o XAML.** Todo texto sale del catálogo, por su clave generada.
    Única excepción aceptada: el nombre de producto `TekiumCommander` (título de ventana), que es marca.
    `en` es la fuente de verdad; al agregar una clave se actualiza `lang/en.po` en el mismo commit.
+   La clave es el `msgctxt`; el generador crea el miembro en `Strings` (ADR 0010). El guarda de XAML lo verifica.
 9. **Toda cantidad va por pluralización CLDR**, nunca `if (n == 1)` ni `string.Format` a mano. Hay idiomas con 3, 4 y 6 formas plurales.
 10. **Layouts neutros en dirección.** Prohibido `HorizontalAlignment="Left"`/`"Right"` y márgenes asimétricos hardcodeados:
     va `FlowDirection` y márgenes lógicos, para que RTL no obligue a rehacer vistas.
@@ -60,7 +61,9 @@ No instalar `dotnet-aspnetcore`, `dotnet-blazor`, `dotnet-maui`, `dotnet-winform
 dotnet build                                            # debe quedar limpio, warnings = errores
 dotnet test                                             # suite completa
 dotnet test tests/Tekium.Commander.Core.Tests           # núcleo puro, rápido
-dotnet run -c Release --project tests/Tekium.Commander.Benchmarks
+dotnet run -c Release --project tests/Tekium.Commander.Benchmarks             # todos, con presupuestos
+dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only List100k   # uno solo, aislado
+TEKIUM_SNAPSHOT_DIR=<dir> dotnet test tests/Tekium.Commander.App.Tests      # además guarda capturas PNG de la ventana
 dotnet run --project src/Tekium.Commander.Host [ruta]   # la app; Host es el ejecutable
 dotnet publish src/Tekium.Commander.Host -c Release     # R2R composite, NO AOT
 TEKIUM_EXIT_AFTER_FIRST_RENDER=1 <publish>/TekiumCommander <ruta>   # mide arranque y navegación → frame

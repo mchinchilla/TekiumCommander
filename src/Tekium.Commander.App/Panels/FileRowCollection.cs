@@ -1,24 +1,31 @@
 using System.Collections;
 using Tekium.Commander.Abstractions.Listing;
+using Tekium.Commander.Core.Listing;
 
 namespace Tekium.Commander.App.Panels;
 
 /// <summary>
-/// Flat, indexed items source over a <see cref="DirectoryListing"/> (PLAN.md §4.5). Implements non-generic
-/// <see cref="IList"/> so Avalonia uses it as is instead of copying it; rows are created on first access and cached,
-/// which gives them stable identity for selection. A 100 000-entry directory realizes only the visible rows.
-/// Read-only: the panel replaces the whole collection when the directory changes.
+/// Flat, indexed items source over a <see cref="SortedView"/> of a <see cref="DirectoryListing"/> (PLAN.md §4.5),
+/// with an optional ".." row first. Implements non-generic <see cref="IList"/> so Avalonia uses it as is instead of
+/// copying it; rows are created on first access and cached, which gives them stable identity for selection.
+/// A 100 000-entry directory realizes only the visible rows. Read-only: the panel replaces the whole collection.
 /// </summary>
 internal sealed class FileRowCollection : IList, IReadOnlyList<FileRow>
 {
     private readonly DirectoryListing? _listing;
+    private readonly SortedView? _view;
+    private readonly RowFormat? _format;
+    private readonly int _offset;
     private readonly FileRow?[] _rows;
 
-    public FileRowCollection(DirectoryListing listing)
+    public FileRowCollection(DirectoryListing? listing, SortedView? view, bool withParent, RowFormat format)
     {
-        ArgumentNullException.ThrowIfNull(listing);
+        ArgumentNullException.ThrowIfNull(format);
         _listing = listing;
-        _rows = new FileRow?[listing.Count];
+        _view = view;
+        _format = format;
+        _offset = withParent ? 1 : 0;
+        _rows = new FileRow?[_offset + (view?.Count ?? 0)];
     }
 
     private FileRowCollection()
@@ -29,6 +36,8 @@ internal sealed class FileRowCollection : IList, IReadOnlyList<FileRow>
     public static FileRowCollection Empty { get; } = new();
 
     public int Count => _rows.Length;
+
+    public bool HasParentRow => _offset == 1;
 
     /// <summary>Rows created so far. Exposed to verify virtualization.</summary>
     public int MaterializedCount { get; private set; }
@@ -48,7 +57,9 @@ internal sealed class FileRowCollection : IList, IReadOnlyList<FileRow>
             FileRow? row = _rows[index];
             if (row is null)
             {
-                row = new FileRow(_listing!, index);
+                row = index < _offset
+                    ? FileRow.Parent(index)
+                    : FileRow.FromListing(index, _listing!, _view!.ListingIndex(index - _offset), _format!);
                 _rows[index] = row;
                 MaterializedCount++;
             }
@@ -63,8 +74,15 @@ internal sealed class FileRowCollection : IList, IReadOnlyList<FileRow>
         set => throw new NotSupportedException();
     }
 
+    /// <summary>Row showing <paramref name="name"/>, or -1.</summary>
+    public int IndexOfName(string name)
+    {
+        int index = _view?.IndexOfName(name) ?? -1;
+        return index < 0 ? -1 : index + _offset;
+    }
+
     public int IndexOf(object? value) =>
-        value is FileRow row && row.Index < _rows.Length && ReferenceEquals(_rows[row.Index], row) ? row.Index : -1;
+        value is FileRow row && row.RowIndex < _rows.Length && ReferenceEquals(_rows[row.RowIndex], row) ? row.RowIndex : -1;
 
     public bool Contains(object? value) => IndexOf(value) >= 0;
 

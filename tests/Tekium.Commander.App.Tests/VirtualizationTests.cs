@@ -1,8 +1,10 @@
+using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Headless;
 using Avalonia.Threading;
 using Tekium.Commander.App.Panels;
+using Tekium.Commander.Core.Listing;
 using Xunit;
 
 namespace Tekium.Commander.App.Tests;
@@ -20,7 +22,8 @@ public sealed class VirtualizationTests
             () =>
             {
                 using var listing = Listings.Of(100_000);
-                var rows = new FileRowCollection(listing);
+                using var view = SortedView.Create(listing, SortSpec.ByName, ViewFilter.Default, CultureInfo.InvariantCulture.CompareInfo);
+                var rows = new FileRowCollection(listing, view, false, Formats.Invariant());
                 var list = new ListBox
                 {
                     ItemsSource = rows,

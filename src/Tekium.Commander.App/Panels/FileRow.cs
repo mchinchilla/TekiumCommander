@@ -1,4 +1,3 @@
-using System.Globalization;
 using Tekium.Commander.Abstractions.Listing;
 
 namespace Tekium.Commander.App.Panels;
@@ -9,23 +8,38 @@ namespace Tekium.Commander.App.Panels;
 /// </summary>
 internal sealed class FileRow
 {
-    public FileRow(DirectoryListing listing, int index)
+    /// <summary>Name of the synthetic row that goes up one level. A path token, never translated (invariant 11).</summary>
+    public const string ParentName = "..";
+
+    private FileRow(int rowIndex, string name, string stem, string extension, bool isParent, bool isDirectory, bool isHidden, string sizeText, string modifiedText)
     {
-        ref readonly FileEntry entry = ref listing[index];
-        Index = index;
-        Name = listing.GetName(index);
-        IsDirectory = entry.IsDirectory;
-        IsHidden = (entry.Attributes & FileEntryAttributes.Hidden) != 0;
-        // Culture formatting only: units and labels need the catalog (M2) and the OS 1000/1024 convention.
-        SizeText = IsDirectory ? string.Empty : entry.Size.ToString("N0", CultureInfo.CurrentCulture);
-        ModifiedText = entry.LastWriteTimeUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+        RowIndex = rowIndex;
+        Name = name;
+        Stem = stem;
+        Extension = extension;
+        IsParent = isParent;
+        IsDirectory = isDirectory;
+        IsHidden = isHidden;
+        SizeText = sizeText;
+        ModifiedText = modifiedText;
     }
 
-    public int Index { get; }
+    /// <summary>Position in the panel, ".." included.</summary>
+    public int RowIndex { get; }
 
+    /// <summary>Full name, as on disk.</summary>
     public string Name { get; }
 
+    /// <summary>Name without the extension column part; the full name for folders.</summary>
+    public string Stem { get; }
+
+    public string Extension { get; }
+
+    public bool IsParent { get; }
+
     public bool IsDirectory { get; }
+
+    public bool ShowFolderGlyph => IsDirectory && !IsParent;
 
     public bool IsHidden { get; }
 
@@ -34,4 +48,26 @@ internal sealed class FileRow
     public string SizeText { get; }
 
     public string ModifiedText { get; }
+
+    public static FileRow Parent(int rowIndex) =>
+        new(rowIndex, ParentName, ParentName, string.Empty, true, true, false, string.Empty, string.Empty);
+
+    public static FileRow FromListing(int rowIndex, DirectoryListing listing, int listingIndex, RowFormat format)
+    {
+        ref readonly FileEntry entry = ref listing[listingIndex];
+        string name = listing.GetName(listingIndex);
+        bool directory = entry.IsDirectory;
+        int dot = directory ? -1 : name.AsSpan().LastIndexOf('.');
+        bool split = dot > 0 && dot < name.Length - 1;
+        return new FileRow(
+            rowIndex,
+            name,
+            split ? name[..dot] : name,
+            split ? name[(dot + 1)..] : string.Empty,
+            false,
+            directory,
+            (entry.Attributes & FileEntryAttributes.Hidden) != 0,
+            directory ? string.Empty : format.Size(entry.Size),
+            format.Date(entry.LastWriteTimeUtc));
+    }
 }

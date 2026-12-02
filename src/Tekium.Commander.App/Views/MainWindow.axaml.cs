@@ -1,9 +1,17 @@
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Tekium.Commander.App.Startup;
 using Tekium.Commander.App.ViewModels;
 
 namespace Tekium.Commander.App.Views;
 
+/// <summary>
+/// Window-level keyboard map, handled in the tunnel phase so Tab reaches us before Avalonia's focus navigation.
+/// Wired in M2: Tab, Enter, Backspace, Alt+Left/Right, F10. F3-F8 arrive with the operations in M3.
+/// Shortcuts are never translated (invariant 11).
+/// </summary>
 internal sealed partial class MainWindow : Window
 {
     private readonly MainWindowViewModel? _viewModel;
@@ -18,8 +26,14 @@ internal sealed partial class MainWindow : Window
         _viewModel = viewModel;
         _options = options;
         DataContext = viewModel;
+        AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
+        LeftPanel.Activated += (_, _) => viewModel.Activate(viewModel.Left);
+        RightPanel.Activated += (_, _) => viewModel.Activate(viewModel.Right);
+        QuitButton.Click += (_, _) => Close();
         Opened += OnOpened;
     }
+
+    private FilePanel ActiveView => ReferenceEquals(_viewModel?.Active, _viewModel?.Right) ? RightPanel : LeftPanel;
 
     private async void OnOpened(object? sender, EventArgs e)
     {
@@ -29,7 +43,55 @@ internal sealed partial class MainWindow : Window
             return;
         }
 
+        // One panel at a time: listing both at once makes them compete for the cores, and the first frame waits for
+        // the slower one. The left panel renders first; the right one fills in right after.
         await _viewModel.Left.LoadAsync(_options.InitialPath);
-        FirstRenderProbe.Report(this, _options, _viewModel.Left);
+        LeftPanel.FocusRows();
+        await FirstRenderProbe.FirstFrameAsync(this, _options, _viewModel.Left);
+        await _viewModel.Right.LoadAsync(_options.InitialPath);
+        await FirstRenderProbe.MeasureNavigationAsync(this, _options, _viewModel.Left);
+        Dispatcher.UIThread.Post(_viewModel.LoadLanguages, DispatcherPriority.Background);
+    }
+
+    private async void OnKeyDownTunnel(object? sender, KeyEventArgs e)
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        bool inTextBox = e.Source is TextBox;
+        PanelViewModel active = _viewModel.Active;
+        switch (e.Key)
+        {
+            case Key.Tab when e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift:
+                e.Handled = true;
+                _viewModel.SwitchPanel();
+                ActiveView.FocusRows();
+                break;
+            case Key.Enter when !inTextBox && e.KeyModifiers == KeyModifiers.None:
+                e.Handled = true;
+                await active.OpenSelectedAsync();
+                break;
+            case Key.Back when !inTextBox && e.KeyModifiers == KeyModifiers.None:
+                e.Handled = true;
+                await active.UpAsync();
+                break;
+            // In a text box Alt+arrows move by word (macOS); history only from the rows.
+            case Key.Left when !inTextBox && e.KeyModifiers == KeyModifiers.Alt:
+                e.Handled = true;
+                await active.BackAsync();
+                break;
+            case Key.Right when !inTextBox && e.KeyModifiers == KeyModifiers.Alt:
+                e.Handled = true;
+                await active.ForwardAsync();
+                break;
+            case Key.F10 when e.KeyModifiers == KeyModifiers.None:
+                e.Handled = true;
+                Close();
+                break;
+            default:
+                break;
+        }
     }
 }
