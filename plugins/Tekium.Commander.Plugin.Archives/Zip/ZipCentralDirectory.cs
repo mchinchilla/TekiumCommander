@@ -38,7 +38,7 @@ internal static class ZipCentralDirectory
     /// <param name="root">The archive's root path, for results.</param>
     /// <param name="lastWriteUtcTicks">The archive file's own time, shown for its root.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    public static async ValueTask<ZipParseResult> ReadAsync(IRandomAccessReadHandle handle, VfsPath root, long lastWriteUtcTicks, CancellationToken cancellationToken)
+    public static async ValueTask<ArchiveParseResult<ZipEntryData>> ReadAsync(IRandomAccessReadHandle handle, VfsPath root, long lastWriteUtcTicks, CancellationToken cancellationToken)
     {
         long length = handle.Length;
         Unreadable damaged = new(root, UnreadableReason.Damaged);
@@ -136,7 +136,7 @@ internal static class ZipCentralDirectory
         }
     }
 
-    private static async ValueTask<ZipParseResult> ReadEntriesAsync(
+    private static async ValueTask<ArchiveParseResult<ZipEntryData>> ReadEntriesAsync(
         IRandomAccessReadHandle handle, VfsPath root, long offset, int length, long shift, long lastWriteUtcTicks, CancellationToken cancellationToken)
     {
         Unreadable damaged = new(root, UnreadableReason.Damaged);
@@ -154,7 +154,7 @@ internal static class ZipCentralDirectory
                 return new Cancelled();
             }
 
-            var builder = new ZipIndexBuilder(lastWriteUtcTicks);
+            var builder = new ArchiveIndexBuilder<ZipEntryData>(lastWriteUtcTicks, DuplicateRule.FirstWins);
             int position = 0;
             while (position < length)
             {
@@ -163,11 +163,11 @@ internal static class ZipCentralDirectory
                     return damaged;
                 }
 
-                builder.Add(record);
+                builder.Add(record.Name, record.Kind, record.Size, record.LastWriteUtcTicks, record.UnixMode, record.Data);
                 position += consumed;
             }
 
-            return new Parsed(builder.Build(handle.Length));
+            return new ArchiveParsed<ZipEntryData>(builder.Build(handle.Length));
         }
         finally
         {
@@ -327,7 +327,7 @@ internal static class ZipCentralDirectory
     }
 
     /// <summary>Null when <paramref name="read"/> filled <paramref name="expected"/> bytes.</summary>
-    private static ZipParseResult? Failure(ReadResult read, Unreadable damaged, int expected) => read switch
+    private static ArchiveParseResult<ZipEntryData>? Failure(ReadResult read, Unreadable damaged, int expected) => read switch
     {
         BytesRead bytes => bytes.Count == expected ? null : damaged,
         Unreadable unreadable => unreadable,

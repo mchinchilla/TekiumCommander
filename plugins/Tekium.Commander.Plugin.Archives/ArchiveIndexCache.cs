@@ -1,18 +1,20 @@
 using System.Diagnostics.CodeAnalysis;
 using Tekium.Commander.Abstractions;
 
-namespace Tekium.Commander.Plugin.Archives.Zip;
+namespace Tekium.Commander.Plugin.Archives;
 
 /// <summary>
 /// The indexes of the last few archives opened, each valid only while its file's stamp is unchanged (docs/adr/0017).
 /// Lives inside the provider, so unloading the plugin drops it; holds only paths and the plugin's own types.
 /// </summary>
-internal sealed class ZipIndexCache(int capacity)
+/// <typeparam name="T">The format's per-entry data.</typeparam>
+internal sealed class ArchiveIndexCache<T>(int capacity)
+    where T : struct
 {
     private readonly Lock _gate = new();
-    private readonly List<(VfsPath File, ArchiveStamp Stamp, ZipIndex Index)> _entries = [];
+    private readonly List<(VfsPath File, ArchiveStamp Stamp, ArchiveIndex<T> Index)> _entries = [];
 
-    public bool TryGet(VfsPath file, ArchiveStamp stamp, [NotNullWhen(true)] out ZipIndex? index)
+    public bool TryGet(VfsPath file, ArchiveStamp stamp, [NotNullWhen(true)] out ArchiveIndex<T>? index)
     {
         lock (_gate)
         {
@@ -36,7 +38,7 @@ internal sealed class ZipIndexCache(int capacity)
         return false;
     }
 
-    public void Store(VfsPath file, ArchiveStamp stamp, ZipIndex index)
+    public void Store(VfsPath file, ArchiveStamp stamp, ArchiveIndex<T> index)
     {
         lock (_gate)
         {

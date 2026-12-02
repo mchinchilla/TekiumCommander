@@ -25,12 +25,12 @@ internal sealed class ZipEntryReader : IReadHandle
     private long _produced;
     private bool _ended;
 
-    public ZipEntryReader(IRandomAccessReadHandle archive, VfsPath path, in ZipNode entry, long dataStart)
+    public ZipEntryReader(IRandomAccessReadHandle archive, VfsPath path, long size, in ZipEntryData entry, long dataStart)
     {
         _archive = archive;
         _path = path;
         _dataStart = dataStart;
-        _size = entry.Size;
+        _size = size;
         _expectedCrc = entry.Crc;
         if (entry.Method != Stored)
         {

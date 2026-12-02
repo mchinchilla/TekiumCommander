@@ -1,14 +1,14 @@
 using System.Text;
 using Tekium.Commander.Abstractions.Listing;
 
-namespace Tekium.Commander.Plugin.Archives.Zip;
+namespace Tekium.Commander.Plugin.Archives;
 
 /// <summary>
 /// What an entry name in an archive may be. Names become folder and file names when copied out, so anything that could
 /// land outside the target ("zip slip") is refused: absolute paths, drive letters, "." and ".." segments, control
 /// characters (docs/adr/0017).
 /// </summary>
-internal static class ZipEntryName
+internal static class ArchiveEntryName
 {
     /// <summary>Longer than any path a file system would accept when copied out; also bounds the work per name.</summary>
     public const int MaxLength = 4096;

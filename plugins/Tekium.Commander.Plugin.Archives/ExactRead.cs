@@ -1,6 +1,6 @@
 using Tekium.Commander.Abstractions.Files;
 
-namespace Tekium.Commander.Plugin.Archives.Zip;
+namespace Tekium.Commander.Plugin.Archives;
 
 /// <summary>Fills a buffer from a positional reader, which may return fewer bytes than asked.</summary>
 internal static class ExactRead

@@ -1,6 +1,6 @@
 using Tekium.Commander.Abstractions.Files;
 
-namespace Tekium.Commander.Plugin.Archives.Zip;
+namespace Tekium.Commander.Plugin.Archives;
 
 /// <summary>
 /// A byte range of the archive as a stream, for <see cref="System.IO.Compression.DeflateStream"/>. Asynchronous only.
