@@ -14,17 +14,12 @@ internal static class Repository
     public static ProjectFile[] AllSources() =>
         [.. Directory.EnumerateFiles(Path.Combine(Root, "src"), "*.csproj", SearchOption.AllDirectories).Select(ProjectFile.Load)];
 
-    /// <summary>Every project under <c>plugins/</c>. Empty until M4.</summary>
-    public static ProjectFile[] Plugins()
-    {
-        string directory = Path.Combine(Root, "plugins");
-        if (!Directory.Exists(directory))
-        {
-            return [];
-        }
-
-        return [.. Directory.EnumerateFiles(directory, "*.csproj", SearchOption.AllDirectories).Select(ProjectFile.Load)];
-    }
+    /// <summary>Every plugin project: the shipped ones under <c>plugins/</c> and the test ones under <c>tests/plugins/</c>.</summary>
+    public static ProjectFile[] Plugins() =>
+        [.. new[] { Path.Combine(Root, "plugins"), Path.Combine(Root, "tests", "plugins") }
+            .Where(Directory.Exists)
+            .SelectMany(directory => Directory.EnumerateFiles(directory, "*.csproj", SearchOption.AllDirectories))
+            .Select(ProjectFile.Load)];
 
 
     private static string FindRoot()

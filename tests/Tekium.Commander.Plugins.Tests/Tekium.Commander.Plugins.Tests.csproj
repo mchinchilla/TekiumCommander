@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The plugin host against real plugins built into their own folders (docs/adr/0015). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Tekium.Commander.Plugins/Tekium.Commander.Plugins.csproj" />
+    <!-- Built first, never referenced: its types must only ever exist in its own load context. -->
+    <ProjectReference Include="../plugins/Tekium.Commander.Plugin.Probe/Tekium.Commander.Plugin.Probe.csproj"
+                      ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+  <!-- Lay the probe out as the app would find it: plugins/<name>/ next to the executable. -->
+  <Target Name="CopyProbePlugin" AfterTargets="Build">
+    <ItemGroup>
+      <ProbeOutput Include="../plugins/Tekium.Commander.Plugin.Probe/bin/$(Configuration)/$(TargetFramework)/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ProbeOutput)" DestinationFolder="$(OutDir)plugins/probe/" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

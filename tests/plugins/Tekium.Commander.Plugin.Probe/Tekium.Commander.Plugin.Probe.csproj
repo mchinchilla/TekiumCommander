@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The smallest plugin there is, for the plugin host's tests: one scheme, one entry. Built like a real plugin and
+       loaded from its own folder, never referenced (docs/adr/0015). -->
+  <PropertyGroup>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <IsPackable>false</IsPackable>
+    <!-- CS1591: a test double; its members are the contract's, documented there. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The contract comes from the host, never copied next to the plugin (invariant 6). -->
+    <ProjectReference Include="../../../src/Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="tekium-plugin.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -6,6 +6,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Tekium.Commander.App" />
     <InternalsVisibleTo Include="Tekium.Commander.Operations" />
+    <InternalsVisibleTo Include="Tekium.Commander.Plugins" />
+    <InternalsVisibleTo Include="Tekium.Commander.Plugins.Tests" />
     <InternalsVisibleTo Include="Tekium.Commander.Operations.Tests" />
     <!-- The Host project builds the TekiumCommander assembly. -->
     <InternalsVisibleTo Include="TekiumCommander" />

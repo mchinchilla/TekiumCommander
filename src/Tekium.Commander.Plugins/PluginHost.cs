@@ -1,0 +1,187 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.Modules;
+using Tekium.Commander.Core.Modules;
+
+namespace Tekium.Commander.Plugins;
+
+/// <summary>
+/// Loads plugins from their folders into collectible contexts and feeds their modules to the same catalog as the
+/// built-in ones (docs/adr/0005, 0015). Every outcome is a result: a bad or buggy plugin never takes the host down.
+/// </summary>
+internal sealed class PluginHost(ModuleCatalog catalog)
+{
+    /// <summary>The manifest's file name, in each plugin's folder.</summary>
+    public const string ManifestName = "tekium-plugin.json";
+
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, Loaded> _loaded = new(StringComparer.Ordinal);
+
+    /// <summary>Ids of the loaded plugins.</summary>
+    public IReadOnlyList<string> LoadedIds
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _loaded.Keys];
+            }
+        }
+    }
+
+    /// <summary>Loads every plugin folder directly under <paramref name="directory"/>, in name order.</summary>
+    /// <returns>One result per folder; none when the directory does not exist.</returns>
+    public List<PluginLoadResult> LoadAll(string directory)
+    {
+        List<PluginLoadResult> results = [];
+        if (!Directory.Exists(directory))
+        {
+            return results;
+        }
+
+        string[] folders = Directory.GetDirectories(directory);
+        Array.Sort(folders, StringComparer.Ordinal);
+        foreach (string folder in folders)
+        {
+            results.Add(Load(folder));
+        }
+
+        return results;
+    }
+
+    /// <summary>Loads the plugin in <paramref name="folder"/>.</summary>
+    public PluginLoadResult Load(string folder)
+    {
+        string manifestPath = Path.Combine(folder, ManifestName);
+        if (!File.Exists(manifestPath))
+        {
+            return new PluginInvalid(folder, PluginProblem.MissingManifest);
+        }
+
+        if (Read(manifestPath) is not { Id: { Length: > 0 } id, Assembly: { Length: > 0 } assemblyName, Module: { Length: > 0 } moduleType } manifest)
+        {
+            return new PluginInvalid(folder, PluginProblem.MalformedManifest);
+        }
+
+        if (!ContractCompatibility.Accepts(ContractVersion.Major, ContractVersion.Minor, manifest.ContractMajor, manifest.ContractMinor))
+        {
+            return new PluginIncompatible(id, manifest.ContractMajor, manifest.ContractMinor);
+        }
+
+        // Only a file name: a manifest must not point outside its own folder.
+        string assemblyPath = Path.Combine(folder, Path.GetFileName(assemblyName));
+        if (!File.Exists(assemblyPath))
+        {
+            return new PluginInvalid(folder, PluginProblem.MissingAssembly);
+        }
+
+        lock (_gate)
+        {
+            if (_loaded.ContainsKey(id) || catalog.ModuleIds.Contains(id))
+            {
+                return new PluginInvalid(folder, PluginProblem.DuplicateId);
+            }
+
+            var context = new PluginLoadContext(Path.GetFullPath(assemblyPath));
+            if (Start(context, Path.GetFullPath(assemblyPath), moduleType, id) is { } failure)
+            {
+                context.Unload();
+                return failure;
+            }
+
+            _loaded.Add(id, new Loaded(context));
+            return new PluginLoaded(id);
+        }
+    }
+
+    /// <summary>
+    /// Removes the plugin's module from the catalog and unloads its context. The caller must first let go of anything
+    /// the plugin gave it (a panel inside one of its paths, an open handle); the returned reference tells whether it did.
+    /// </summary>
+    public PluginUnloadResult Unload(string id)
+    {
+        lock (_gate)
+        {
+            if (!_loaded.Remove(id, out Loaded? loaded))
+            {
+                return new PluginNotLoaded(id);
+            }
+
+            catalog.Unload(id);
+            return new PluginUnloading(Release(loaded));
+        }
+    }
+
+    /// <summary>Kept out of line so no local of the caller roots the context after it returns.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference Release(Loaded loaded)
+    {
+        var reference = new WeakReference(loaded.Context, trackResurrection: false);
+        loaded.Context.Unload();
+        return reference;
+    }
+
+    /// <summary>The plugin's own code runs here: creating its module and letting it register.</summary>
+    /// <returns>Null when it loaded; otherwise why not.</returns>
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "Plugin boundary: whatever a plugin's code throws is its bug, reported as PluginFailed so the host keeps running (docs/adr/0015).")]
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Plugins are loaded by name at run time; the host is not trimmed (PLAN.md §3).")]
+    [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Same: the module type is only known from the manifest.")]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private PluginFailed? Start(PluginLoadContext context, string assemblyPath, string moduleType, string id)
+    {
+        bool registered = false;
+        try
+        {
+            Type? type = context.LoadFromAssemblyPath(assemblyPath).GetType(moduleType, throwOnError: false);
+            if (type is null || !typeof(ITekiumModule).IsAssignableFrom(type))
+            {
+                return new PluginFailed(id, $"no module type '{moduleType}'");
+            }
+
+            if (Activator.CreateInstance(type) is not ITekiumModule module || module.Id != id)
+            {
+                return new PluginFailed(id, "the module's id does not match the manifest");
+            }
+
+            registered = true;
+            catalog.Load(module);
+            return null;
+        }
+        catch (Exception exception)
+        {
+            if (registered)
+            {
+                catalog.Unload(id);
+            }
+
+            return new PluginFailed(id, exception.GetType().Name + ": " + exception.Message);
+        }
+    }
+
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "Only JsonException and I/O are expected here, and both mean the same: not a loadable manifest.")]
+    private static PluginManifest? Read(string path)
+    {
+        try
+        {
+            using FileStream stream = File.OpenRead(path);
+            return JsonSerializer.Deserialize(stream, PluginManifestJson.Default.PluginManifest);
+        }
+        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private sealed class Loaded(PluginLoadContext context)
+    {
+        public PluginLoadContext Context { get; } = context;
+    }
+}

@@ -57,6 +57,25 @@ public sealed class ProjectGraphTests
     }
 
     [Fact]
+    public void PluginsReferenceOnlyTheContract()
+    {
+        // A plugin sees the host only through the contract; anything else would load a second copy into its context.
+        ProjectFile[] plugins = Repository.Plugins();
+        Assert.NotEmpty(plugins);
+        foreach (ProjectFile plugin in plugins)
+        {
+            Assert.All(plugin.ProjectReferences, name => Assert.Equal(Abstractions, name));
+        }
+    }
+
+    [Fact]
+    public void ThePluginHostReferencesOnlyTheContractAndCore()
+    {
+        ProjectFile project = Repository.Source("Tekium.Commander.Plugins");
+        Assert.All(project.ProjectReferences, name => Assert.Contains(name, new[] { Abstractions, "Tekium.Commander.Core" }));
+    }
+
+    [Fact]
     public void PluginsReferenceTheContractWithoutCopyingIt()
     {
         foreach (ProjectFile plugin in Repository.Plugins())

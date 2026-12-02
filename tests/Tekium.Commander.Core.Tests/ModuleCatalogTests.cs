@@ -64,4 +64,89 @@ public sealed class ModuleCatalogTests
 
         Assert.Equal(["a", "b"], catalog.ModuleIds);
     }
+
+    [Fact]
+    public void UnloadingAModuleRemovesOnlyWhatItRegistered()
+    {
+        var catalog = new ModuleCatalog();
+        catalog.Load(new FakeModule("archive", new FakeProvider("zip")));
+        catalog.Load(new FakeModule("remote", new FakeProvider("sftp")));
+
+        Assert.True(catalog.Unload("archive"));
+
+        Assert.False(catalog.TryGetFileSystem("zip", out _));
+        Assert.True(catalog.TryGetFileSystem("sftp", out _));
+        Assert.Equal(["remote"], catalog.ModuleIds);
+    }
+
+    [Fact]
+    public void AnUnloadedSchemeCanBeRegisteredAgain()
+    {
+        var catalog = new ModuleCatalog();
+        catalog.Load(new FakeModule("old", new FakeProvider("zip")));
+        catalog.Unload("old");
+        var reloaded = new FakeProvider("zip");
+        var module = new FakeModule("new", reloaded);
+
+        catalog.Load(module);
+
+        Assert.IsType<Registered>(module.Results[0].Value);
+        Assert.True(catalog.TryGetFileSystem("zip", out IFileSystemProvider? found));
+        Assert.Same(reloaded, found);
+    }
+
+    [Fact]
+    public void UnloadingTheLoserOfASchemeKeepsTheWinner()
+    {
+        var winner = new FakeProvider("zip");
+        var catalog = new ModuleCatalog();
+        catalog.Load(new FakeModule("first", winner));
+        catalog.Load(new FakeModule("second", new FakeProvider("zip")));
+
+        catalog.Unload("second");
+
+        Assert.True(catalog.TryGetFileSystem("zip", out IFileSystemProvider? found));
+        Assert.Same(winner, found);
+    }
+
+    [Fact]
+    public void UnloadingAModuleThatIsNotLoadedChangesNothing()
+    {
+        var catalog = new ModuleCatalog();
+        catalog.Load(new FakeModule("a", new FakeProvider("zip")));
+
+        Assert.False(catalog.Unload("b"));
+        Assert.True(catalog.TryGetFileSystem("zip", out _));
+    }
+
+    [Fact]
+    public async Task ReadersSeeAConsistentCatalogWhileModulesLoadAndUnload()
+    {
+        // Operations resolve providers on the pool while the UI thread loads or unloads plugins.
+        var catalog = new ModuleCatalog();
+        catalog.Load(new FakeModule("local", new FakeProvider("file")));
+        using var stop = new CancellationTokenSource();
+        int misses = 0;
+        Task reader = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                if (!catalog.TryGetFileSystem("file", out _))
+                {
+                    Interlocked.Increment(ref misses);
+                }
+            }
+        }, TestContext.Current.CancellationToken);
+
+        for (int i = 0; i < 2000; i++)
+        {
+            catalog.Load(new FakeModule("p" + i, new FakeProvider("s" + i)));
+            catalog.Unload("p" + i);
+        }
+
+        await stop.CancelAsync();
+        await reader;
+        Assert.Equal(0, misses);
+        Assert.Equal(["local"], catalog.ModuleIds);
+    }
 }

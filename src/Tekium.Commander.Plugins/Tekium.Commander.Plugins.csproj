@@ -1,5 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- Plugin host (docs/adr/0015): one collectible AssemblyLoadContext per plugin, discovered from a folder, fed to the
+       same ModuleCatalog as the built-in modules. Outside the no-reflection projects: loading a plugin is reflection. -->
   <ItemGroup>
     <ProjectReference Include="../Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" />
+    <ProjectReference Include="../Tekium.Commander.Core/Tekium.Commander.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TekiumCommander" />
+    <InternalsVisibleTo Include="Tekium.Commander.App" />
+    <InternalsVisibleTo Include="Tekium.Commander.Plugins.Tests" />
+    <InternalsVisibleTo Include="Tekium.Commander.App.Tests" />
   </ItemGroup>
 </Project>

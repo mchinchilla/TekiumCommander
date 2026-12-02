@@ -8,10 +8,15 @@ namespace Tekium.Commander.Core.Modules;
 /// Loads modules and resolves what they contribute. Built-in modules and plugins go through the same path.
 /// Scheme clashes are an expected outcome (<see cref="SchemeTaken"/>): the first registration wins.
 /// </summary>
+/// <remarks>
+/// Copy-on-write: lookups run on any thread (operations resolve providers on the pool) without a lock, against an
+/// immutable snapshot; loading and unloading build a new one under a lock and publish it whole.
+/// </remarks>
 internal sealed class ModuleCatalog
 {
-    private readonly Dictionary<string, Registration> _fileSystems = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<string> _moduleIds = [];
+    private readonly Lock _gate = new();
+    private volatile Dictionary<string, Registration> _fileSystems = new(StringComparer.OrdinalIgnoreCase);
+    private volatile string[] _moduleIds = [];
 
     /// <summary>Ids of the loaded modules, in load order.</summary>
     public IReadOnlyList<string> ModuleIds => _moduleIds;
@@ -21,8 +26,40 @@ internal sealed class ModuleCatalog
     public void Load(ITekiumModule module)
     {
         ArgumentNullException.ThrowIfNull(module);
-        _moduleIds.Add(module.Id);
+        lock (_gate)
+        {
+            _moduleIds = [.. _moduleIds, module.Id];
+        }
+
         module.Register(new Scope(this, module.Id));
+    }
+
+    /// <summary>Removes a module and everything it registered, so a plugin can be unloaded.</summary>
+    /// <param name="moduleId">The module's id.</param>
+    /// <returns>Whether it was loaded.</returns>
+    public bool Unload(string moduleId)
+    {
+        lock (_gate)
+        {
+            int index = Array.IndexOf(_moduleIds, moduleId);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            var fileSystems = new Dictionary<string, Registration>(_fileSystems, StringComparer.OrdinalIgnoreCase);
+            foreach ((string scheme, Registration registration) in _fileSystems)
+            {
+                if (registration.OwnerModuleId == moduleId)
+                {
+                    fileSystems.Remove(scheme);
+                }
+            }
+
+            _fileSystems = fileSystems;
+            _moduleIds = [.. _moduleIds[..index], .. _moduleIds[(index + 1)..]];
+            return true;
+        }
     }
 
     /// <summary>Provider registered for <paramref name="scheme"/>, if any.</summary>
@@ -44,13 +81,19 @@ internal sealed class ModuleCatalog
     private RegistrationResult AddFileSystem(string moduleId, IFileSystemProvider provider)
     {
         ArgumentNullException.ThrowIfNull(provider);
-        if (_fileSystems.TryGetValue(provider.Scheme, out Registration existing))
+        lock (_gate)
         {
-            return new SchemeTaken(provider.Scheme, existing.OwnerModuleId);
-        }
+            if (_fileSystems.TryGetValue(provider.Scheme, out Registration existing))
+            {
+                return new SchemeTaken(provider.Scheme, existing.OwnerModuleId);
+            }
 
-        _fileSystems.Add(provider.Scheme, new Registration(provider, moduleId));
-        return new Registered();
+            _fileSystems = new Dictionary<string, Registration>(_fileSystems, StringComparer.OrdinalIgnoreCase)
+            {
+                [provider.Scheme] = new Registration(provider, moduleId),
+            };
+            return new Registered();
+        }
     }
 
     private readonly record struct Registration(IFileSystemProvider Provider, string OwnerModuleId);
