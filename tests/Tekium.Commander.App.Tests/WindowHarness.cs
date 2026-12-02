@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using Avalonia.Threading;
 using Tekium.Commander.Abstractions;
-using Tekium.Commander.Abstractions.Modules;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
 using Tekium.Commander.App.Startup;
@@ -66,12 +65,5 @@ internal sealed class WindowHarness : IDisposable
         Window.Close();
         _left.Dispose();
         _right.Dispose();
-    }
-
-    private sealed class SingleProviderModule(ScriptedProvider provider) : ITekiumModule
-    {
-        public string Id => "test";
-
-        public void Register(IModuleRegistry registry) => registry.AddFileSystem(provider);
     }
 }

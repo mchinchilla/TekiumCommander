@@ -25,7 +25,7 @@ public sealed class NamesFirstTests : IDisposable
     }
 
     [Fact]
-    public async Task LargeDirectoryShowsNamesFirstThenTheFullListing()
+    public Task LargeDirectoryShowsNamesFirstThenTheFullListing() => UiThread.Run(async () =>
     {
         DirectoryListing names = Listings.Names(Large);
         _provider.AnswerNames(new Listed(names));
@@ -45,10 +45,10 @@ public sealed class NamesFirstTests : IDisposable
         Assert.NotEqual(string.Empty, _panel.Rows[2].SizeText);
         Assert.True(Listings.IsDisposed(names));
         Assert.IsType<PanelReady>(_panel.State.Value);
-    }
+    });
 
     [Fact]
-    public async Task SmallDirectoryGoesStraightToTheFullListing()
+    public Task SmallDirectoryGoesStraightToTheFullListing() => UiThread.Run(async () =>
     {
         DirectoryListing names = Listings.Names(5);
         _provider.AnswerNames(new Listed(names));
@@ -60,10 +60,10 @@ public sealed class NamesFirstTests : IDisposable
         Assert.NotEqual(string.Empty, _panel.Rows[2].SizeText);
         Assert.True(Listings.IsDisposed(names));
         Assert.True(_panel.Completed.IsCompleted);
-    }
+    });
 
     [Fact]
-    public async Task OrderThatNeedsMetadataGoesStraightToTheFullListing()
+    public Task OrderThatNeedsMetadataGoesStraightToTheFullListing() => UiThread.Run(async () =>
     {
         _provider.Answer(new Listed(Listings.Of(1)));
         await _panel.LoadAsync(Listings.Here);
@@ -75,10 +75,10 @@ public sealed class NamesFirstTests : IDisposable
 
         Assert.False(_panel.LastLoad.Provisional);
         Assert.NotEqual(string.Empty, _panel.Rows[2].SizeText);
-    }
+    });
 
     [Fact]
-    public async Task CursorStaysOnTheSameNameWhenTheFullListingArrives()
+    public Task CursorStaysOnTheSameNameWhenTheFullListingArrives() => UiThread.Run(async () =>
     {
         _provider.AnswerNames(new Listed(Listings.Names(Large)));
         TaskCompletionSource<ListResult> full = _provider.AnswerLater();
@@ -90,14 +90,16 @@ public sealed class NamesFirstTests : IDisposable
         await _panel.Completed;
 
         Assert.Equal(name, _panel.Rows[_panel.SelectedIndex].Name);
-    }
+    });
 
     [Fact]
-    public async Task NavigatingAwayDropsTheFullListingThatArrivesLate()
+    public Task NavigatingAwayDropsTheFullListingThatArrivesLate() => UiThread.Run(async () =>
     {
         _provider.AnswerNames(new Listed(Listings.Names(Large)));
         TaskCompletionSource<ListResult> full = _provider.AnswerLater();
         await _panel.LoadAsync(Listings.Here);
+        // The full listing is asked for from the pool: let it take its answer before scripting Beta's.
+        await _provider.WaitForRequestsAsync(1);
 
         _provider.Answer(new Listed(Listings.With(Beta, "inner.txt")));
         await _panel.LoadAsync(Beta);
@@ -108,10 +110,10 @@ public sealed class NamesFirstTests : IDisposable
 
         Assert.Equal(Beta.Path, _panel.Location);
         Assert.Equal("inner.txt", _panel.Rows[1].Name);
-    }
+    });
 
     [Fact]
-    public async Task FilterTypedDuringTheFirstLookAppliesToTheFullListing()
+    public Task FilterTypedDuringTheFirstLookAppliesToTheFullListing() => UiThread.Run(async () =>
     {
         _provider.AnswerNames(new Listed(Listings.Names(Large)));
         TaskCompletionSource<ListResult> full = _provider.AnswerLater();
@@ -127,7 +129,7 @@ public sealed class NamesFirstTests : IDisposable
         Assert.Equal(2, _panel.Rows.Count);
         Assert.Equal("file-000001.txt", _panel.Rows[1].Name);
         Assert.NotEqual(string.Empty, _panel.Rows[1].SizeText);
-    }
+    });
 
     public void Dispose() => _panel.Dispose();
 

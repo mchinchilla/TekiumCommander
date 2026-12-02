@@ -25,7 +25,7 @@ public sealed class PanelViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task ListedShowsParentRowThenEntries()
+    public Task ListedShowsParentRowThenEntries() => UiThread.Run(async () =>
     {
         _provider.Answer(new Listed(Listings.Of(3)));
 
@@ -39,10 +39,10 @@ public sealed class PanelViewModelTests : IDisposable
         Assert.Equal(0, _panel.SelectedIndex);
         Assert.False(_panel.HasProblem);
         Assert.Equal("0 folders, 3 files", _panel.Summary);
-    }
+    });
 
     [Fact]
-    public async Task LoadAdoptsTheEarlyLoadOfTheSamePath()
+    public Task LoadAdoptsTheEarlyLoadOfTheSamePath() => UiThread.Run(async () =>
     {
         _provider.Answer(new Listed(Listings.Of(3)));
 
@@ -52,15 +52,15 @@ public sealed class PanelViewModelTests : IDisposable
         Assert.Equal([Listings.Here], _provider.Requests);
         Assert.Equal(4, _panel.Rows.Count);
         Assert.IsType<PanelReady>(_panel.State.Value);
-    }
+    });
 
     [Fact]
-    public async Task LoadOfAnotherPathDiscardsTheEarlyLoad()
+    public Task LoadOfAnotherPathDiscardsTheEarlyLoad() => UiThread.Run(async () =>
     {
         // The early job runs on the pool: hold its answer until the second load has asked, so the order is fixed.
         TaskCompletionSource<ListResult> early = _provider.AnswerLater();
         _panel.LoadEarly(Listings.Here);
-        await WaitForRequestsAsync(1);
+        await _provider.WaitForRequestsAsync(1);
         _provider.Answer(new Listed(Listings.Of(1)));
 
         Task load = _panel.LoadAsync(Beta);
@@ -70,19 +70,10 @@ public sealed class PanelViewModelTests : IDisposable
         Assert.Equal([Listings.Here, Beta], _provider.Requests);
         Assert.Equal("/here/beta", _panel.Location);
         Assert.Equal(2, _panel.Rows.Count);
-    }
-
-    private async Task WaitForRequestsAsync(int count)
-    {
-        for (int waited = 0; Volatile.Read(ref _provider.RequestCount) < count; waited++)
-        {
-            Assert.True(waited < 5000, "the early load never reached the provider");
-            await Task.Delay(1, TestContext.Current.CancellationToken);
-        }
-    }
+    });
 
     [Fact]
-    public async Task RootHasNoParentRow()
+    public Task RootHasNoParentRow() => UiThread.Run(async () =>
     {
         VfsPath root = VfsPath.Local(OperatingSystem.IsWindows() ? @"C:\" : "/");
         _provider.Answer(new Listed(Listings.Of(2)));
@@ -91,10 +82,10 @@ public sealed class PanelViewModelTests : IDisposable
 
         Assert.Equal(2, _panel.Rows.Count);
         Assert.False(_panel.Rows[0].IsParent);
-    }
+    });
 
     [Fact]
-    public async Task IncompleteShowsWhatWasReadAndSaysSo()
+    public Task IncompleteShowsWhatWasReadAndSaysSo() => UiThread.Run(async () =>
     {
         _provider.Answer(new Incomplete(Listings.Of(2), 5));
 
@@ -104,13 +95,13 @@ public sealed class PanelViewModelTests : IDisposable
         Assert.Equal(3, _panel.Rows.Count);
         Assert.Equal(_panel.Strings.PanelErrorIncomplete(5), _panel.Message);
         Assert.True(_panel.HasProblem);
-    }
+    });
 
     public static TheoryData<string> Errors => ["notfound", "notdir", "denied", "failed"];
 
     [Theory]
     [MemberData(nameof(Errors))]
-    public async Task EachErrorHasItsOwnMessageAndEmptiesThePanel(string kind)
+    public Task EachErrorHasItsOwnMessageAndEmptiesThePanel(string kind) => UiThread.Run(async () =>
     {
         ListResult result = kind switch
         {
@@ -135,19 +126,19 @@ public sealed class PanelViewModelTests : IDisposable
         Assert.Equal(expected, _panel.Message);
         Assert.Empty(_panel.Rows);
         Assert.Equal(string.Empty, _panel.Summary);
-    }
+    });
 
     [Fact]
-    public async Task UnknownSchemeNamesTheScheme()
+    public Task UnknownSchemeNamesTheScheme() => UiThread.Run(async () =>
     {
         await _panel.LoadAsync(new VfsPath("sftp", "/x"));
 
         Assert.IsType<PanelNoProvider>(_panel.State.Value);
         Assert.Contains("sftp", _panel.Message, StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task EnterOpensAFolderAndBackspaceReturnsWithTheCursorOnIt()
+    public Task EnterOpensAFolderAndBackspaceReturnsWithTheCursorOnIt() => UiThread.Run(async () =>
     {
         _provider.Answer(new Listed(Listings.With(Listings.Here, "alpha/", "beta/", "gamma/", "z.txt")));
         await _panel.LoadAsync(Listings.Here);
@@ -162,10 +153,10 @@ public sealed class PanelViewModelTests : IDisposable
 
         Assert.Equal([Listings.Here, Beta, Listings.Here], _provider.Requests);
         Assert.Equal("beta", _panel.Rows[_panel.SelectedIndex].Name);
-    }
+    });
 
     [Fact]
-    public async Task EnterOnParentRowGoesUp()
+    public Task EnterOnParentRowGoesUp() => UiThread.Run(async () =>
     {
         _provider.Answer(new Listed(Listings.With(Beta, "inner.txt")));
         await _panel.LoadAsync(Beta);
@@ -176,10 +167,10 @@ public sealed class PanelViewModelTests : IDisposable
 
         Assert.Equal(Listings.Here.Path, _panel.Location);
         Assert.Equal("beta", _panel.Rows[_panel.SelectedIndex].Name);
-    }
+    });
 
     [Fact]
-    public async Task BackAndForwardWalkTheHistory()
+    public Task BackAndForwardWalkTheHistory() => UiThread.Run(async () =>
     {
         _provider.Answer(new Listed(Listings.With(Listings.Here, "beta/")));
         await _panel.LoadAsync(Listings.Here);
@@ -196,10 +187,10 @@ public sealed class PanelViewModelTests : IDisposable
 
         await _panel.ForwardAsync();
         Assert.Equal(4, _provider.Requests.Count);
-    }
+    });
 
     [Fact]
-    public async Task SameHeaderTwiceFlipsTheDirection()
+    public Task SameHeaderTwiceFlipsTheDirection() => UiThread.Run(async () =>
     {
         _provider.Answer(new Listed(Listings.With(Listings.Here, "small.txt", "large.txt", "dir/")));
         await _panel.LoadAsync(Listings.Here);
@@ -212,10 +203,10 @@ public sealed class PanelViewModelTests : IDisposable
         await _panel.SortBySizeAsync();
         Assert.True(_panel.SizeHeader.IsDescending);
         Assert.Equal(["..", "dir", "large.txt", "small.txt"], Names());
-    }
+    });
 
     [Fact]
-    public async Task ResortKeepsTheCursorOnTheSameEntry()
+    public Task ResortKeepsTheCursorOnTheSameEntry() => UiThread.Run(async () =>
     {
         _provider.Answer(new Listed(Listings.With(Listings.Here, "a.txt", "b.txt", "c.txt")));
         await _panel.LoadAsync(Listings.Here);
@@ -225,10 +216,10 @@ public sealed class PanelViewModelTests : IDisposable
 
         Assert.Equal("a.txt", _panel.Rows[_panel.SelectedIndex].Name);
         Assert.Equal(_panel.Rows.Count - 1, _panel.SelectedIndex);
-    }
+    });
 
     [Fact]
-    public async Task FilterAndHiddenToggleApplyToFilesOnly()
+    public Task FilterAndHiddenToggleApplyToFilesOnly() => UiThread.Run(async () =>
     {
         _provider.Answer(new Listed(Listings.With(Listings.Here, "src/", ".git/", "a.cs", "b.md", ".env")));
         await _panel.LoadAsync(Listings.Here);
@@ -242,10 +233,10 @@ public sealed class PanelViewModelTests : IDisposable
         _panel.ShowHidden = true;
         await _panel.Settled;
         Assert.Equal(["..", ".git", "src", ".env", "a.cs", "b.md"], Names());
-    }
+    });
 
     [Fact]
-    public async Task LanguageSwitchRelabelsWithoutReloading()
+    public Task LanguageSwitchRelabelsWithoutReloading() => UiThread.Run(async () =>
     {
         _provider.Answer(new NotFound(Listings.Here));
         await _panel.LoadAsync(Listings.Here);
@@ -260,10 +251,10 @@ public sealed class PanelViewModelTests : IDisposable
         Assert.Equal("Esta carpeta no existe.", _panel.Message);
         Assert.Contains(nameof(PanelViewModel.Message), changed);
         Assert.Single(_provider.Requests);
-    }
+    });
 
     [Fact]
-    public async Task NewListingDisposesThePreviousOne()
+    public Task NewListingDisposesThePreviousOne() => UiThread.Run(async () =>
     {
         DirectoryListing first = Listings.Of(1);
         _provider.Answer(new Listed(first));
@@ -274,13 +265,14 @@ public sealed class PanelViewModelTests : IDisposable
 
         Assert.True(Listings.IsDisposed(first));
         Assert.Equal(3, _panel.Rows.Count);
-    }
+    });
 
     [Fact]
-    public async Task SupersededListingIsDroppedAndDisposed()
+    public Task SupersededListingIsDroppedAndDisposed() => UiThread.Run(async () =>
     {
         TaskCompletionSource<ListResult> slow = _provider.AnswerLater();
         Task firstLoad = _panel.LoadAsync(Listings.Here);
+        await _provider.WaitForRequestsAsync(1);
         _provider.Answer(new Listed(Listings.Of(2)));
         await _panel.LoadAsync(Listings.Here);
 
@@ -290,10 +282,10 @@ public sealed class PanelViewModelTests : IDisposable
 
         Assert.Equal(3, _panel.Rows.Count);
         Assert.True(Listings.IsDisposed(late));
-    }
+    });
 
     [Fact]
-    public async Task DisposeReleasesTheListing()
+    public Task DisposeReleasesTheListing() => UiThread.Run(async () =>
     {
         DirectoryListing listing = Listings.Of(1);
         _provider.Answer(new Listed(listing));
@@ -303,7 +295,7 @@ public sealed class PanelViewModelTests : IDisposable
 
         Assert.True(Listings.IsDisposed(listing));
         Assert.Empty(_panel.Rows);
-    }
+    });
 
     public void Dispose() => _panel.Dispose();
 

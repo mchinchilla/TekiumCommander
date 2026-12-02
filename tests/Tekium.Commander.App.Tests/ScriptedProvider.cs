@@ -1,10 +1,15 @@
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Listing;
+using Xunit;
 
 namespace Tekium.Commander.App.Tests;
 
-/// <summary>Answers each <see cref="ListAsync"/> with the next scripted task, so tests control timing and outcome.</summary>
+/// <summary>
+/// Answers each <see cref="ListAsync"/> with the next scripted task, so tests control timing and outcome. The panel asks
+/// from the pool: a test that has two loads in flight waits (<see cref="WaitForRequestsAsync"/>) for the first to take
+/// its answer before scripting the second, or the second may take the first one's.
+/// </summary>
 internal sealed class ScriptedProvider : IFileSystemProvider
 {
     private readonly Queue<Task<ListResult>> _answers = new();
@@ -20,7 +25,13 @@ internal sealed class ScriptedProvider : IFileSystemProvider
     /// <summary>Same as <c>Requests.Count</c>, readable from another thread (early loads ask from the pool).</summary>
     public int RequestCount;
 
-    public void Answer(ListResult result) => _answers.Enqueue(Task.FromResult(result));
+    public void Answer(ListResult result)
+    {
+        lock (_answers)
+        {
+            _answers.Enqueue(Task.FromResult(result));
+        }
+    }
 
     /// <summary>Scripts the next <see cref="ListNamesAsync"/>; without one it behaves as the default (full listing).</summary>
     public void AnswerNames(ListResult result) => _nameAnswers.Enqueue(result);
@@ -31,7 +42,11 @@ internal sealed class ScriptedProvider : IFileSystemProvider
     public TaskCompletionSource<ListResult> AnswerLater()
     {
         var pending = new TaskCompletionSource<ListResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _answers.Enqueue(pending.Task);
+        lock (_answers)
+        {
+            _answers.Enqueue(pending.Task);
+        }
+
         return pending;
     }
 
@@ -48,8 +63,24 @@ internal sealed class ScriptedProvider : IFileSystemProvider
 
     public async ValueTask<ListResult> ListAsync(VfsPath path, CancellationToken cancellationToken)
     {
-        Requests.Add(path);
+        Task<ListResult> answer;
+        lock (_answers)
+        {
+            Requests.Add(path);
+            answer = _answers.Dequeue();
+        }
+
         Interlocked.Increment(ref RequestCount);
-        return await _answers.Dequeue();
+        return await answer;
+    }
+
+    /// <summary>Waits until <see cref="ListAsync"/> has been asked <paramref name="count"/> times in all.</summary>
+    public async Task WaitForRequestsAsync(int count)
+    {
+        for (int waited = 0; Volatile.Read(ref RequestCount) < count; waited++)
+        {
+            Assert.True(waited < 5000, $"the provider was asked {Volatile.Read(ref RequestCount)} times, not {count}");
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
     }
 }
