@@ -68,6 +68,7 @@ TEKIUM_SNAPSHOT_DIR=<dir> dotnet test tests/Tekium.Commander.App.Tests      # ad
 dotnet run --project src/Tekium.Commander.Host [ruta]   # la app; Host es el ejecutable
 dotnet publish src/Tekium.Commander.Host -c Release     # R2R composite, NO AOT
 TEKIUM_EXIT_AFTER_FIRST_RENDER=1 <publish>/TekiumCommander <ruta>   # mide arranque y navegación → frame
+TEKIUM_TRACE_ARCHIVE=<zip> TEKIUM_EXIT_AFTER_FIRST_RENDER=1 <publish>/TekiumCommander <carpeta>   # + carga de plugins y Enter sobre el zip
 ```
 
 Los benchmarks tienen presupuestos (ver `PLAN.md` §4) y fallan el build si se exceden. No subirlos para que pase: investigar la regresión.

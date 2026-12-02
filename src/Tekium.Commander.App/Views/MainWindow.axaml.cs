@@ -17,17 +17,22 @@ internal sealed partial class MainWindow : Window
 {
     private readonly MainWindowViewModel? _viewModel;
     private readonly StartupOptions? _options;
+    private readonly PluginStartup? _plugins;
     private bool _closeConfirmed;
     private bool _closeAsked;
 
     /// <summary>Required by the XAML compiler and the previewer. The app always uses the injected constructor.</summary>
     public MainWindow() => InitializeComponent();
 
-    public MainWindow(MainWindowViewModel viewModel, StartupOptions options)
+    /// <param name="viewModel">The window's view model.</param>
+    /// <param name="options">What the host decided at startup.</param>
+    /// <param name="plugins">Plugins to load once both panels are shown; none in tests.</param>
+    public MainWindow(MainWindowViewModel viewModel, StartupOptions options, PluginStartup? plugins = null)
         : this()
     {
         _viewModel = viewModel;
         _options = options;
+        _plugins = plugins;
         DataContext = viewModel;
         viewModel.Operations.Prompts = new WindowPrompts(this, viewModel.Format);
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
@@ -58,7 +63,16 @@ internal sealed partial class MainWindow : Window
         await _viewModel.Left.Completed;
         await _viewModel.Right.LoadAsync(_options.InitialPath);
         await _viewModel.Right.Completed;
+        // Plugins only now: their code never delays the first frame. Until they are in, Enter on an archive does
+        // nothing, as on any file (docs/adr/0018).
+        if (_plugins is not null)
+        {
+            await FirstRenderProbe.MeasurePluginsAsync(_options, _plugins);
+        }
+
         await FirstRenderProbe.MeasureNavigationAsync(this, _options, _viewModel.Left);
+        await FirstRenderProbe.MeasureArchiveAsync(this, _options, _viewModel.Right);
+        FirstRenderProbe.ExitIfAsked(_options);
         Dispatcher.UIThread.Post(_viewModel.LoadLanguages, DispatcherPriority.Background);
     }
 

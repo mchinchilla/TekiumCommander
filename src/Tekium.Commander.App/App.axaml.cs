@@ -7,7 +7,7 @@ using Tekium.Commander.App.Views;
 
 namespace Tekium.Commander.App;
 
-internal sealed partial class App(MainWindowViewModel mainWindow, StartupOptions options) : Application
+internal sealed partial class App(MainWindowViewModel mainWindow, StartupOptions options, PluginStartup? plugins = null) : Application
 {
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -15,7 +15,7 @@ internal sealed partial class App(MainWindowViewModel mainWindow, StartupOptions
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow(mainWindow, options);
+            desktop.MainWindow = new MainWindow(mainWindow, options, plugins);
         }
 
         base.OnFrameworkInitializationCompleted();

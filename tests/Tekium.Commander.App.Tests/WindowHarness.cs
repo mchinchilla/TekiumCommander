@@ -11,6 +11,7 @@ using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.App.Views;
 using Tekium.Commander.Core.Modules;
 using Tekium.Commander.Operations;
+using Tekium.Commander.Plugins;
 
 namespace Tekium.Commander.App.Tests;
 
@@ -23,10 +24,12 @@ internal sealed class WindowHarness : IDisposable
     /// <param name="provider">The file system the panels start on.</param>
     /// <param name="start">Where they start.</param>
     /// <param name="languages">Catalogs; the repository's by default.</param>
+    /// <param name="plugins">A folder of plugins the window loads once open, as the app does; none by default.</param>
     /// <param name="modules">More modules, loaded after the provider's (a plugin's module, referenced directly).</param>
-    public WindowHarness(IFileSystemProvider provider, VfsPath start, LanguageCatalogs? languages = null, params ITekiumModule[] modules)
+    public WindowHarness(IFileSystemProvider provider, VfsPath start, LanguageCatalogs? languages = null, string? plugins = null, params ITekiumModule[] modules)
     {
         var catalog = new ModuleCatalog();
+        Catalog = catalog;
         catalog.Load(new SingleProviderModule(provider));
         foreach (ITekiumModule module in modules)
         {
@@ -39,7 +42,8 @@ internal sealed class WindowHarness : IDisposable
         Queue = new OperationQueue(catalog, TimeProvider.System);
         Operations = new OperationsViewModel(Queue, catalog, format.Strings);
         ViewModel = new MainWindowViewModel(_left, _right, Operations, format, languages ?? RepositoryCatalogs.Open());
-        Window = new MainWindow(ViewModel, new StartupOptions(start, Stopwatch.GetTimestamp(), StartupTrace.Off))
+        PluginStartup? startup = plugins is null ? null : new PluginStartup(new PluginHost(catalog), plugins);
+        Window = new MainWindow(ViewModel, new StartupOptions(start, Stopwatch.GetTimestamp(), StartupTrace.Off), startup)
         {
             Width = 1280,
             Height = 800,
@@ -47,6 +51,8 @@ internal sealed class WindowHarness : IDisposable
     }
 
     public MainWindowViewModel ViewModel { get; }
+
+    public ModuleCatalog Catalog { get; }
 
     public OperationQueue Queue { get; }
 

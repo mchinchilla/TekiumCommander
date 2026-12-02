@@ -18,4 +18,11 @@
     <ProjectReference Include="../../src/Tekium.Commander.FileSystem/Tekium.Commander.FileSystem.csproj" />
     <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.Archives/Tekium.Commander.Plugin.Archives.csproj" />
   </ItemGroup>
+  <!-- The same plugin also laid out as the app finds it, plugins/archives/, for the window to load on its own. -->
+  <Target Name="CopyArchivesPlugin" AfterTargets="Build">
+    <ItemGroup>
+      <ArchivesOutput Include="../../plugins/Tekium.Commander.Plugin.Archives/bin/$(Configuration)/$(TargetFramework)/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ArchivesOutput)" DestinationFolder="$(OutDir)plugins/archives/" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

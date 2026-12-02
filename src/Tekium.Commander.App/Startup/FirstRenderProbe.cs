@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Tekium.Commander.Abstractions;
 using Tekium.Commander.App.ViewModels;
 
 namespace Tekium.Commander.App.Startup;
@@ -12,6 +13,9 @@ namespace Tekium.Commander.App.Startup;
 /// <item><c>main->first-render</c>: process start to the first frame showing the first panel's rows (cold start).</item>
 /// <item><c>navigate->render</c>: listing the same directory again with the window up, to the frame showing it.</item>
 /// <item><c>navigate->complete</c>: when that frame was a names-only first look, to the frame with the full listing.</item>
+/// <item><c>plugins</c>: loading the plugins, after the first frame (docs/adr/0018).</item>
+/// <item><c>archive enter->render</c>: Enter on an archive to the frame showing its root, first (plugin code not yet
+/// run, index built) and again (index cached).</item>
 /// </list>
 /// Log lines are never translated.
 /// </summary>
@@ -34,7 +38,7 @@ internal static class FirstRenderProbe
         return rendered.Task;
     }
 
-    /// <summary>When tracing: lists the panel's directory again, measures to the frame, and exits if asked.</summary>
+    /// <summary>When tracing: lists the panel's directory again and measures to the frame.</summary>
     public static async Task MeasureNavigationAsync(TopLevel topLevel, StartupOptions options, PanelViewModel panel)
     {
         if (!options.Trace.Print)
@@ -62,14 +66,75 @@ internal static class FirstRenderProbe
                 Print($"startup: navigate->complete {Since(navigatedAt):F1} ms; rows {panel.Rows.Count}");
             }
 
-            if (options.Trace.ExitAfterFirstRender
-                && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            {
-                desktop.Shutdown();
-            }
-
             return Task.CompletedTask;
         });
+    }
+
+    /// <summary>When tracing: how long loading the plugins took, after the first frame.</summary>
+    public static async Task MeasurePluginsAsync(StartupOptions options, PluginStartup plugins)
+    {
+        long startedAt = Stopwatch.GetTimestamp();
+        int loaded = await plugins.LoadAsync();
+        if (options.Trace.Print)
+        {
+            Print($"startup: plugins {loaded} loaded in {Since(startedAt):F1} ms");
+        }
+    }
+
+    /// <summary>
+    /// When tracing with an archive: Enter on it in <paramref name="panel"/> to the frame showing its root, twice,
+    /// through the same path a key press takes.
+    /// </summary>
+    public static async Task MeasureArchiveAsync(TopLevel topLevel, StartupOptions options, PanelViewModel panel)
+    {
+        if (!options.Trace.Print || options.Trace.Archive is not { } archive || Path.GetDirectoryName(archive) is not { } folder)
+        {
+            return;
+        }
+
+        string name = Path.GetFileName(archive);
+        for (int round = 0; round < 2; round++)
+        {
+            string pass = round == 0 ? "first" : "again";
+            await panel.LoadAsync(VfsPath.Local(folder));
+            await panel.Completed;
+            panel.SelectedIndex = IndexOf(panel, name);
+            long enteredAt = Stopwatch.GetTimestamp();
+            await panel.OpenSelectedAsync();
+            await panel.Completed;
+            var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            AfterRender(topLevel, () =>
+            {
+                string where = panel.Path.Container is null ? "not opened" : $"rows {panel.Rows.Count}";
+                Print($"startup: archive enter->render {Since(enteredAt):F1} ms, {pass}; {where}");
+                shown.SetResult();
+                return Task.CompletedTask;
+            });
+            await shown.Task;
+        }
+    }
+
+    /// <summary>Quits when asked to, once every measurement ran.</summary>
+    public static void ExitIfAsked(StartupOptions options)
+    {
+        if (options.Trace.ExitAfterFirstRender
+            && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            desktop.Shutdown();
+        }
+    }
+
+    private static int IndexOf(PanelViewModel panel, string name)
+    {
+        for (int i = 0; i < panel.Rows.Count; i++)
+        {
+            if (panel.Rows[i].Name == name)
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     private static void AfterRender(TopLevel topLevel, Func<Task> action) =>

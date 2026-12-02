@@ -140,11 +140,30 @@ public sealed class ArchivePanelTests : IDisposable
         Assert.Equal(before, new FileInfo(_archive).Length);
     });
 
+    [Fact]
+    public Task TheWindowLoadsThePluginsAfterOpeningAndEnterThenOpensAZip() => UiThread.Run(async () =>
+    {
+        string plugins = Path.Combine(AppContext.BaseDirectory, "plugins");
+        using var harness = new WindowHarness(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), VfsPath.Local(_folder), plugins: plugins);
+        Assert.False(harness.Catalog.TryGetArchiveScheme("a.zip", out _));   // nothing before the window is up
+
+        await harness.ShowAsync();
+        await WindowHarness.Until(() => harness.Catalog.TryGetArchiveScheme("a.zip", out _));
+        PanelViewModel left = harness.ViewModel.Left;
+        await left.Completed;
+        Select(left, "a.zip");
+        Press(harness.Window, PhysicalKey.Enter);
+        await WindowHarness.Until(() => Names(left).Contains("readme.txt"));
+
+        Assert.Equal(["..", "docs", "readme.txt"], Names(left));
+        Assert.Contains("tekium.archives", harness.Catalog.ModuleIds);
+    });
+
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     private async Task<WindowHarness> OpenAsync()
     {
-        var harness = new WindowHarness(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), VfsPath.Local(_folder), null, new ArchivesModule());
+        var harness = new WindowHarness(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), VfsPath.Local(_folder), modules: [new ArchivesModule()]);
         await harness.ShowAsync();
         await harness.ViewModel.Left.Completed;
         await harness.ViewModel.Right.Completed;

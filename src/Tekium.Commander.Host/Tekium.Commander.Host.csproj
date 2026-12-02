@@ -35,5 +35,36 @@
     <ProjectReference Include="../Tekium.Commander.Core/Tekium.Commander.Core.csproj" />
     <ProjectReference Include="../Tekium.Commander.App/Tekium.Commander.App.csproj" />
     <ProjectReference Include="../Tekium.Commander.FileSystem/Tekium.Commander.FileSystem.csproj" />
+    <ProjectReference Include="../Tekium.Commander.Plugins/Tekium.Commander.Plugins.csproj" />
   </ItemGroup>
+
+  <!-- Plugins ship as folders under plugins/ (docs/adr/0015, 0018): built for ordering only, never referenced. Build
+       copies their output; publish takes that same output (IL, outside the composite: docs/adr/0018). -->
+  <ItemGroup>
+    <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.Archives/Tekium.Commander.Plugin.Archives.csproj" Folder="archives" />
+    <ProjectReference Include="@(TekiumPlugin)" ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+
+  <!-- One batch per plugin. -->
+  <Target Name="CopyPlugins" AfterTargets="Build" Outputs="%(TekiumPlugin.Identity)">
+    <MSBuild Projects="@(TekiumPlugin)" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" PropertyName="_TekiumPluginPath" />
+    </MSBuild>
+    <PropertyGroup>
+      <_TekiumPluginFolder>@(TekiumPlugin->'%(Folder)')</_TekiumPluginFolder>
+      <_TekiumPluginOutput>$([System.IO.Path]::GetDirectoryName($(_TekiumPluginPath)))</_TekiumPluginOutput>
+    </PropertyGroup>
+    <ItemGroup>
+      <_TekiumPluginFile Remove="@(_TekiumPluginFile)" />
+      <_TekiumPluginFile Include="$(_TekiumPluginOutput)/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_TekiumPluginFile)" DestinationFolder="$(OutDir)plugins/$(_TekiumPluginFolder)/" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="PublishPlugins" AfterTargets="Publish">
+    <ItemGroup>
+      <_TekiumPluginsBuilt Include="$(OutDir)plugins/**/*" Exclude="$(OutDir)plugins/**/*.xml;$(OutDir)plugins/**/*.runtimeconfig.dev.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_TekiumPluginsBuilt)" DestinationFiles="@(_TekiumPluginsBuilt->'$(PublishDir)plugins/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

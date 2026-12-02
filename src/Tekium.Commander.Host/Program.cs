@@ -30,7 +30,7 @@ internal static class Program
     }
 
     private static AppBuilder BuildAvaloniaApp(Composition composition, StartupOptions options) =>
-        AppBuilder.Configure(() => new App.App(composition.GetService<MainWindowViewModel>(), options))
+        AppBuilder.Configure(() => new App.App(composition.GetService<MainWindowViewModel>(), options, composition.GetService<PluginStartup>()))
             .UsePlatformDetect()
             .WithInterFont()
             .LogToTrace();
