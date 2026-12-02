@@ -1,0 +1,93 @@
+# TekiumCommander — instrucciones para Claude Code
+
+Gestor de archivos de doble panel en Avalonia / .NET 11, multiplataforma.
+Lee `PLAN.md` antes de proponer cambios de arquitectura; las decisiones ya tomadas están ahí con su razón.
+
+## Setup de sesión (una sola vez por máquina)
+
+Este proyecto usa los skills oficiales de .NET: <https://github.com/dotnet/skills>
+
+```
+/plugin marketplace add dotnet/skills
+/plugin install dotnet@dotnet-agent-skills
+/plugin install dotnet11@dotnet-agent-skills
+/plugin install dotnet-test@dotnet-agent-skills
+/plugin install dotnet-msbuild@dotnet-agent-skills
+/plugin install dotnet-nuget@dotnet-agent-skills
+/plugin install dotnet-diag@dotnet-agent-skills
+```
+
+Reiniciar Claude Code para que carguen. `/skills` lista lo disponible, `/agents` los agentes.
+Actualizar con `/plugin update <plugin>@dotnet-agent-skills`.
+
+Por qué esos seis: `dotnet` (LSP de C#, lo básico), `dotnet11` (unions y runtime-async, que este proyecto usa de lleno),
+`dotnet-test`, `dotnet-msbuild` (el build tiene reglas estrictas y los fallos hay que diagnosticarlos bien),
+`dotnet-nuget` (CPM) y `dotnet-diag` (este proyecto se juzga por rendimiento).
+No instalar `dotnet-aspnetcore`, `dotnet-blazor`, `dotnet-maui`, `dotnet-winforms` ni `dotnet-data`: no aplican.
+
+## Invariantes — violarlas es un bug, no una preferencia
+
+1. **Cero reflection** en `Abstractions`, `Core`, `FileSystem` y `Operations`. Todo por source generator:
+   bindings compilados de Avalonia, CommunityToolkit.Mvvm, DI de tiempo de compilación (Jab o Pure.DI),
+   `JsonSerializerContext`, `LibraryImport` para P/Invoke.
+   Esos cuatro proyectos llevan `IsAotCompatible=true`: si un analizador se queja, el código está mal, no el analizador.
+2. **`x:CompileBindings="True"` en toda vista.** Un `ReflectionBinding` es un error de revisión.
+3. **Excepciones solo para bugs.** Todo resultado esperado de I/O (bloqueado, denegado, conflicto, no encontrado)
+   viaja en una union de `Abstractions`. Un `catch` que traga una excepción de I/O para devolver `false` se rechaza.
+4. **Nada de LINQ ni asignaciones por ítem** en rutas calientes: enumeración, orden, filtro, cálculo de columnas.
+   Usar `FileSystemEnumerator<T>`, structs, spans, `ArrayPool`.
+5. **`App` no referencia ningún adaptador concreto.** Todo entra por DI contra `IFileSystemProvider`.
+   Solo `Host` (raíz de composición) referencia adaptadores; los módulos se registran por `ITekiumModule`.
+6. **El contrato de plugins vive en un solo ensamblado compartido** entre host y plugin. Nunca duplicarlo:
+   dos copias del mismo tipo producen `InvalidCastException` en el ALC.
+7. **Sin `InvariantGlobalization`.** La ordenación de nombres depende de la cultura.
+8. **Ningún literal visible al usuario en código o XAML.** Todo texto sale del catálogo, por su clave generada.
+   Única excepción aceptada: el nombre de producto `TekiumCommander` (título de ventana), que es marca.
+   `en` es la fuente de verdad; al agregar una clave se actualiza `lang/en.po` en el mismo commit.
+9. **Toda cantidad va por pluralización CLDR**, nunca `if (n == 1)` ni `string.Format` a mano. Hay idiomas con 3, 4 y 6 formas plurales.
+10. **Layouts neutros en dirección.** Prohibido `HorizontalAlignment="Left"`/`"Right"` y márgenes asimétricos hardcodeados:
+    va `FlowDirection` y márgenes lógicos, para que RTL no obligue a rehacer vistas.
+11. **No se traducen** atajos de teclado, rutas, esquemas del VFS, claves de configuración ni logs.
+12. `TreatWarningsAsErrors` está activo a propósito. No se silencia un warning sin un comentario que explique por qué.
+13. **Runtime-async siempre activo** (`Features=runtime-async=on` en `Directory.Build.props`). No se desactiva por proyecto
+    ni se escriben máquinas de estado o awaiters a mano. Ver `docs/adr/0003`.
+14. **Unions de C# 15 para todo valor "uno de N"**, con la sintaxis `union X(A, B, ...)` y casos como tipos propios.
+    Nunca rama `_` en un `switch` sobre una union. Ver `docs/adr/0004`.
+
+## Comandos
+
+```bash
+dotnet build                                            # debe quedar limpio, warnings = errores
+dotnet test                                             # suite completa
+dotnet test tests/Tekium.Commander.Core.Tests           # núcleo puro, rápido
+dotnet run -c Release --project tests/Tekium.Commander.Benchmarks
+dotnet run --project src/Tekium.Commander.Host [ruta]   # la app; Host es el ejecutable
+dotnet publish src/Tekium.Commander.Host -c Release     # R2R composite, NO AOT
+TEKIUM_EXIT_AFTER_FIRST_RENDER=1 <publish>/TekiumCommander <ruta>   # mide arranque y navegación → frame
+```
+
+Los benchmarks tienen presupuestos (ver `PLAN.md` §4) y fallan el build si se exceden. No subirlos para que pase: investigar la regresión.
+
+## Flujo de trabajo esperado
+
+- **TDD en `Core`**: test primero, siempre. Es código puro y determinista.
+- **`FileSystem`**: no TDD. Filesystem en memoria para la lógica, integración real para el comportamiento del SO.
+- Cada decisión de arquitectura nueva va a `docs/adr/NNNN-titulo.md` y se resume en la tabla de `PLAN.md` §1.
+- Antes de agregar una dependencia: ¿tiene source generators o usa reflection en runtime? Si es lo segundo, buscar otra.
+
+## Estilo
+
+- `readonly record struct` para datos de alta frecuencia (`FileEntry`), `sealed class` por defecto para el resto.
+- `internal` por defecto; público solo lo que el contrato de plugins expone.
+- Nombres y comentarios en inglés en el código; documentación del repositorio en español.
+- Los catálogos de idioma viven en `lang/<cultura>.po`. Agregar un idioma no debe requerir recompilar ni tocar código.
+- Un archivo por tipo. Nada de clases `Helper` o `Utils`.
+
+## Fuera de alcance
+
+Editor de texto, visor de imágenes, terminal integrada, sincronización de carpetas: después de M6, como plugins, no en el núcleo.
+
+**Búsqueda indexada: no implementar hasta M7.** `IFileIndex` existe como puerto desde el inicio y nada más.
+Hasta M7 la búsqueda es recorrido directo. Cuando llegue M7, el motor se elige midiendo contra SQLite FTS5, no por
+preferencia. **Nunca cachear listados de directorio en disco**: el kernel ya los cachea y una caché desactualizada en un
+gestor de archivos es un bug de corrección, no un trade-off de rendimiento.

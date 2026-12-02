@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Composition root (docs/adr/0005): the only project that sees concrete adapters. Kept thin on purpose. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>TekiumCommander</AssemblyName>
+    <RootNamespace>Tekium.Commander.Host</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Publishing: ReadyToRun composite + plugins, NOT Native AOT (D7). Composite requires self-contained;
+       with no explicit runtime identifier, publish targets the current machine. Per-OS packaging comes in M6. -->
+  <PropertyGroup>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishReadyToRunComposite>true</PublishReadyToRunComposite>
+    <SelfContained>true</SelfContained>
+    <UseCurrentRuntimeIdentifier>true</UseCurrentRuntimeIdentifier>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Jab" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" />
+    <ProjectReference Include="../Tekium.Commander.Core/Tekium.Commander.Core.csproj" />
+    <ProjectReference Include="../Tekium.Commander.App/Tekium.Commander.App.csproj" />
+    <ProjectReference Include="../Tekium.Commander.FileSystem/Tekium.Commander.FileSystem.csproj" />
+  </ItemGroup>
+</Project>

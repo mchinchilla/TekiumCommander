@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Performance budgets of PLAN.md §4 as assertions: a non-zero exit code fails CI.
+       Not a test project: `dotnet test` must not pick it up. How to run: see CLAUDE.md, Comandos. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Tekium.Commander.FileSystem/Tekium.Commander.FileSystem.csproj" />
+  </ItemGroup>
+</Project>

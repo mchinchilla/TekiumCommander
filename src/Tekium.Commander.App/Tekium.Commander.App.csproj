@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- UI library: views, view models, themes. The executable is Tekium.Commander.Host (docs/adr/0005). -->
+  <PropertyGroup>
+    <!-- Invariant 2: every binding is compiled. A ReflectionBinding is a review error. -->
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- CA2007: view and view-model code must resume on the UI thread after await; ConfigureAwait(false) here
+         would be the bug. Libraries (Core, FileSystem, Operations, Plugins) keep the rule. -->
+    <NoWarn>$(NoWarn);CA2007</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+
+  <!-- Invariant 5: App never references a concrete adapter (FileSystem, plugins). They arrive through the Host. -->
+  <ItemGroup>
+    <ProjectReference Include="../Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" />
+    <ProjectReference Include="../Tekium.Commander.Core/Tekium.Commander.Core.csproj" />
+    <ProjectReference Include="../Tekium.Commander.Operations/Tekium.Commander.Operations.csproj" />
+    <ProjectReference Include="../Tekium.Commander.Plugins/Tekium.Commander.Plugins.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The Host project builds the TekiumCommander assembly. -->
+    <InternalsVisibleTo Include="TekiumCommander" />
+    <InternalsVisibleTo Include="Tekium.Commander.App.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="TekiumCommander">
+  <title>TekiumCommander (monocromo)</title>
+  <g fill="currentColor" stroke="currentColor" stroke-width="22" stroke-linejoin="round">
+    <path d="M 108 124 L 200 124 L 252 256 L 200 388 L 108 388 Z"/>
+    <path d="M 312 124 L 404 124 L 404 388 L 312 388 L 364 256 Z"/>
+  </g>
+</svg>

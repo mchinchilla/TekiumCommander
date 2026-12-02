@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Guards the project graph of PLAN.md §2 by reading the .csproj files themselves.
+       Assembly metadata is not enough: an unused reference is dropped from it, so a forbidden
+       ProjectReference would go unnoticed until someone used a type from it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+  </ItemGroup>
+</Project>

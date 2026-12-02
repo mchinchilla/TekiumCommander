@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Required by LibraryImport: the generated marshalling stubs use pointers. Hand-written code stays safe (spans). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" />
+  </ItemGroup>
+  <!-- Internal by default (CLAUDE.md). Only the composition root and the tests see the adapter. -->
+  <ItemGroup>
+    <!-- The Host project builds the TekiumCommander assembly. -->
+    <InternalsVisibleTo Include="TekiumCommander" />
+    <InternalsVisibleTo Include="Tekium.Commander.FileSystem.Tests" />
+    <InternalsVisibleTo Include="Tekium.Commander.Benchmarks" />
+  </ItemGroup>
+</Project>

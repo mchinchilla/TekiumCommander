@@ -1,0 +1,29 @@
+<Project>
+  <!-- Common settings for every project. See PLAN.md §3. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>15.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AnalysisLevel>latest-all</AnalysisLevel>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Runtime-async (.NET 11): async methods are compiled as runtime-managed async,
+         without compiler-generated state machines. Not on by default in SDK 11.0.100. See docs/adr/0003. -->
+    <Features>$(Features);runtime-async=on</Features>
+    <!-- Never InvariantGlobalization: file name ordering depends on culture (CLAUDE.md invariant 7). -->
+  </PropertyGroup>
+
+  <!-- Reflection-free projects (invariant 1): trim/AOT analyzers turn any reflection into a build error.
+       We do not publish AOT (D7); the analyzers are the enforcement mechanism. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Tekium.Commander.Abstractions'
+                         or '$(MSBuildProjectName)' == 'Tekium.Commander.Core'
+                         or '$(MSBuildProjectName)' == 'Tekium.Commander.FileSystem'
+                         or '$(MSBuildProjectName)' == 'Tekium.Commander.Operations'">
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="140" viewBox="0 0 620 140" role="img" aria-label="Tekium Commander">
+  <title>Tekium Commander</title>
+  <defs>
+    <linearGradient id="tcGradL" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#7C3AED"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(16 16) scale(0.2109375)">
+    <rect x="0" y="0" width="512" height="512" rx="104" fill="url(#tcGradL)"/>
+    <g fill="#F7F8FA" stroke="#F7F8FA" stroke-width="22" stroke-linejoin="round">
+      <path d="M 108 124 L 200 124 L 252 256 L 200 388 L 108 388 Z"/>
+      <path d="M 312 124 L 404 124 L 404 388 L 312 388 L 364 256 Z"/>
+    </g>
+  </g>
+  <text x="144" y="86" font-family="Space Grotesk, Inter, sans-serif" font-size="48" letter-spacing="-1">
+    <tspan font-weight="300" fill="#9EA3B0">Tekium</tspan><tspan font-weight="700" fill="#F4F4F6"> Commander</tspan>
+  </text>
+</svg>

@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Shared contract between host and plugins. References nothing (PLAN.md §2). -->
+</Project>

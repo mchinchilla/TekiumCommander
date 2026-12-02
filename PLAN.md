@@ -1,0 +1,374 @@
+# TekiumCommander — Plan de proyecto
+
+Gestor de archivos de doble panel, multiplataforma (macOS, Linux, Windows), en Avalonia y .NET 11.
+Producto de la línea Tekium.
+
+**Estado:** M0 y M1 hechos el 2026-12-01, verificados en macOS (Apple Silicon) y en Linux (contenedor del SDK 11).
+Windows sin verificar hasta que corra la CI. Pendiente de decisión: presupuesto de arranque (§4). Siguiente: M2.
+**Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
+
+---
+
+## 1. Decisiones tomadas
+
+| # | Decisión | Razón |
+|---|---|---|
+| D1 | Nombre: **TekiumCommander** (`Tekium.Commander` como raíz de namespace) | Continuidad con la familia Tekium; el nombre dice qué es sin explicación |
+| D2 | **No DDD** | No hay dominio de negocio. Un `FileEntry` no tiene invariantes que defender. La complejidad real es I/O, concurrencia y UI |
+| D3 | **Puertos y adaptadores**, con el VFS como puerto central | El panel nunca debe saber si muestra disco local, un ZIP o un SFTP. Es *la* decisión del proyecto |
+| D4 | **Unions (C# 15) para resultados esperados**, excepciones solo para bugs | Archivo bloqueado, permiso denegado, colisión de nombre son resultados normales, no excepciones |
+| D5 | **MVVM estricto** con source generators del CommunityToolkit | Nativo de Avalonia; el ViewModel depende del puerto, nunca de `System.IO` |
+| D6 | **Command pattern + cola de operaciones** | Da progreso, pausa, cancelación, reintento y undo sin diseñarlos por separado |
+| D7 | **ReadyToRun + plugins**, no Native AOT | AOT no puede cargar plugins (sin `AssemblyLoadContext`). R2R arranca casi igual de rápido y el Dynamic PGO gana en estado sostenido, que es como vive una app de escritorio |
+| D8 | **Cero reflection** en núcleo y adaptadores | Todo por source generator: bindings, MVVM, DI, JSON, P/Invoke |
+| D9 | TDD en el núcleo puro; tests de integración por SO para el I/O real | Los bugs que duelen son de plataforma (symlinks, rutas largas, case-insensitive en APFS) y no se descubren escribiendo el test primero |
+| D10 | **i18n con clave compile-time y catálogo runtime**: source generator sobre `.po`, textos cargados de disco | Cero reflection y sin satellite assemblies; agregar un idioma es soltar un archivo, sin recompilar |
+| D11 | **Cambio de idioma en caliente** y layouts preparados para RTL desde M2 | Retrofitear cualquiera de las dos con 40 vistas hechas cuesta diez veces más que prohibirlo hoy |
+| D12 | **Búsqueda indexada detrás de `IFileIndex`, diferida a M7**, con TekiumDb y SQLite FTS5 medidos en paralelo | El puerto cuesta cero hoy. Sin línea base conocida no hay forma de saber si el motor propio va rápido, y acoplar dos productos nuevos sin diagnóstico separado es riesgo apilado |
+| D13 | **Runtime-async activado en toda la solución** desde M0 ([ADR 0003](docs/adr/0003-runtime-async.md)) | Sin máquinas de estado del compilador: menos asignaciones por `await` en la ruta de I/O. No viene activado por defecto en el SDK 11.0.100 |
+| D14 | **Unions como lista de tipos de caso** ([ADR 0004](docs/adr/0004-sintaxis-de-unions.md)) | Es la sintaxis que compila el SDK 11; se usan en todo resultado esperado y en todo valor "uno de N" del núcleo |
+| D15 | **`.slnx` + SDK fijado en `global.json`** ([ADR 0001](docs/adr/0001-formato-solucion-y-sdk.md)) | Formato por defecto del SDK 11; evita compilar con un SDK 10 por accidente |
+| D16 | **xUnit v3 sobre Microsoft.Testing.Platform** ([ADR 0002](docs/adr/0002-xunit-v3-sobre-mtp.md)) | Runner nativo de `dotnet test` en .NET 11, sin VSTest |
+| D17 | **`Host` como raíz de composición (Jab) y `ITekiumModule` común a módulos internos y plugins** ([ADR 0005](docs/adr/0005-raiz-de-composicion-y-modulos.md)) | Cumple la invariante 5 con DI de tiempo de compilación, y ejercita el camino de los plugins desde M1 |
+| D18 | **`FileEntry` sin nombre; listado por bloques en UTF-8; `getattrlistbulk` en macOS** ([ADR 0006](docs/adr/0006-listado-por-bloques-y-lector-bulk.md)) | Los presupuestos de §4 son inalcanzables con un `string` y un `stat` por entrada |
+| D19 | **Versión del contrato; un caso nuevo en una union pública es incompatible** ([ADR 0007](docs/adr/0007-versionado-del-contrato.md)) | Las unions exhaustivas rompen a los plugins compilados contra la versión anterior |
+
+### Descartado explícitamente
+MediatR / CQRS (no hay escrituras que separar de lecturas) · Event sourcing · Repositorios sobre el filesystem · Fody · `DllImport` con marshalling clásico · `ReflectionBinding` en XAML · `.resx` con satellite assemblies · `ResourceManager`.
+
+---
+
+## 2. Arquitectura
+
+```
+                       ┌──────────────────────────┐
+                       │  Tekium.Commander.Host   │  ejecutable, raíz de composición (Jab)
+                       └────────────┬─────────────┘  único que ve adaptadores (FileSystem)
+                                    │
+                       ┌────────────▼─────────────┐
+                       │  Tekium.Commander.App    │  Avalonia, MVVM, bindings compilados
+                       └────────────┬─────────────┘
+                                    │
+                ┌───────────────────┼───────────────────┐
+                │                   │                   │
+     ┌──────────▼────────┐ ┌────────▼─────────┐ ┌───────▼──────────┐
+     │ ...Operations     │ │ ...Core          │ │ ...Plugins       │  host ALC colectible
+     │ cola de comandos  │ │ núcleo puro      │ │                  │
+     └──────────┬────────┘ └──────────────────┘ └───────┬──────────┘
+                │                                       │
+                └───────────────┬───────────────────────┘
+                                │
+                   ┌────────────▼─────────────┐
+                   │ ...Abstractions          │  IFileSystemProvider + unions
+                   │ (contrato compartido)    │  ← lo cargan host y plugins
+                   └────────────┬─────────────┘
+                                │
+        ┌───────────────────────┼───────────────────────┐
+        │                       │                       │
+ ┌──────▼───────┐      ┌────────▼────────┐     ┌────────▼────────┐
+ │ FileSystem   │      │ Plugin.Archive  │     │ Plugin.Sftp     │
+ │ local (OS)   │      │ zip / tar       │     │                 │
+ └──────────────┘      └─────────────────┘     └─────────────────┘
+```
+
+### Búsqueda indexada — puerto ahora, motor en M7
+
+`IFileIndex` se define junto al VFS; **no se implementa hasta M7**. Hasta entonces la búsqueda es recorrido directo.
+
+```csharp
+public interface IFileIndex
+{
+    ValueTask<IndexState> StateAsync(CancellationToken ct);
+    IAsyncEnumerable<VfsPath> SearchAsync(IndexQuery q, CancellationToken ct);   // VfsPath: FileEntry no es autocontenido (ADR 0006)
+    ValueTask ApplyAsync(ReadOnlyMemory<FsChange> changes, CancellationToken ct);
+}
+```
+
+Candidato preferido: **TekiumDb**. B+Tree copy-on-write con MVCC es casi ideal para un índice que un hilo indexador
+escribe mientras la UI lee sin bloquearse, y el cifrado en reposo no es peso muerto sino requisito: un índice con todos
+los nombres de archivo del disco es un artefacto de privacidad serio.
+
+**Condiciones que debe cumplir para quedarse con el puesto (se evalúan en M7, no antes):**
+
+1. **Índice de subcadena** (trigramas o suffix array). La búsqueda de nombres es por subcadena y glob (`*.cs`,
+   `informe`), no por prefijo ni por rango: un B+Tree solo da prefijo. Los índices de fecha y UUID v7 no aplican aquí.
+2. **API sin reflection**, por source generator o mapeo manual, para no romper la invariante 1.
+3. Gana o empata contra **SQLite FTS5** en la misma carga.
+
+Las tres son aprobado/reprobado. **Si alguna falla, TekiumDb se descarta sin discusión** y TekiumCommander sigue con la
+línea base; el resultado se vuelve un caso de rendimiento documentado para el propio motor. Esta app se juzga por
+velocidad: ninguna consideración de reutilizar producto propio pesa contra una medición.
+
+El índice HNSW no aplica: nadie busca archivos por similitud semántica. Búsqueda semántica de *contenido* sería otro
+producto, fuera de alcance.
+
+**Regla de oro:** `Abstractions` no referencia nada. `Core` solo referencia `Abstractions`. `App` no referencia ningún adaptador concreto — los recibe por DI.
+Solo `Host`, la raíz de composición y el ejecutable, referencia adaptadores (ADR 0005). Los tres casos los verifica
+`Architecture.Tests`.
+
+### El puerto central
+
+```csharp
+public interface IFileSystemProvider
+{
+    string Scheme { get; }                       // "file", "zip", "sftp"
+    FileSystemCapabilities Capabilities { get; }  // escritura, rename, atributos, enlaces
+    ValueTask<ListResult> ListAsync(VfsPath path, CancellationToken ct);
+    // M3: CopyAsync y OpenReadAsync. El puerto crece con los hitos; nunca métodos que lancen NotSupportedException.
+}
+
+public union ListResult(Listed, Incomplete, NotFound, NotADirectory, Denied, Failed, Cancelled);
+```
+
+Quien recibe `Listed`/`Incomplete` es dueño del `DirectoryListing` y lo desecha (ADR 0006). La cancelación es un caso
+(`Cancelled`), no una excepción.
+
+Los módulos (internos y plugins) aportan proveedores por el mismo contrato:
+
+```csharp
+public interface ITekiumModule { string Id { get; } void Register(IModuleRegistry registry); }
+public union RegistrationResult(Registered, SchemeTaken);
+```
+
+`FileSystemCapabilities` evita el antipatrón de métodos que lanzan `NotSupportedException`: la UI pregunta antes de ofrecer la acción.
+
+### Resultados como unions
+
+```csharp
+// Cada caso es un tipo propio (readonly record struct, un archivo por tipo); la union los enumera.
+public readonly record struct Ok(long BytesCopied);
+public readonly record struct Skipped(SkipReason Reason);
+public readonly record struct Conflict(EntrySnapshot Existing, EntrySnapshot Incoming);   // autocontenido, ADR 0006
+public readonly record struct Denied(string Path);
+public readonly record struct Locked(string Path, int? HoldingPid);
+public readonly record struct Failed(string Path, int NativeErrorCode);
+
+public union CopyOutcome(Ok, Skipped, Conflict, Denied, Locked, Failed);
+```
+
+Sintaxis verificada con el SDK 11.0.100 (ver ADR 0004). Nunca una rama `_` en un `switch` sobre una union.
+
+El `switch` exhaustivo obliga a manejar cada caso. Elimina el bug más común de un gestor de archivos: la operación masiva que muere a la mitad por una excepción no prevista.
+
+---
+
+## 3. Estructura de la solución
+
+```
+TekiumCommander.slnx
+global.json                    # SDK 11.0.100 fijado + runner MTP
+Directory.Build.props          # TFM, analizadores, runtime-async, reglas comunes
+Directory.Packages.props       # versiones centralizadas (CPM)
+.editorconfig                  # estilo, aplicado en build
+src/
+  Tekium.Commander.Abstractions/   # contrato: IFileSystemProvider, VfsPath, unions. Sin dependencias
+  Tekium.Commander.Core/           # puro: rutas, wildcards, orden, política de conflictos, state machine
+  Tekium.Commander.FileSystem/     # adaptador local + P/Invoke por SO (LibraryImport)
+  Tekium.Commander.Operations/     # motor: cola, progreso, cancelación, undo
+  Tekium.Commander.Plugins/        # host: AssemblyLoadContext colectible, descubrimiento, aislamiento
+  Tekium.Commander.App/            # Avalonia: vistas, viewmodels, temas, atajos (biblioteca)
+  Tekium.Commander.Host/           # ejecutable y raíz de composición (Jab); único que ve adaptadores
+plugins/
+  Tekium.Commander.Plugin.Archive/
+  Tekium.Commander.Plugin.Sftp/
+tests/
+  Directory.Build.props              # importa el raíz; solo suprime CS1591
+  Tekium.Commander.Architecture.Tests/ # grafo de proyectos de §2, leído de los .csproj (desde M0)
+  Tekium.Commander.Abstractions.Tests/ # listado por bloques, contrato
+  Tekium.Commander.App.Tests/          # view models sin UI + virtualización en Avalonia headless
+  Tekium.Commander.Core.Tests/
+  Tekium.Commander.FileSystem.Tests/   # por SO, con filesystem en memoria + temp reales
+  Tekium.Commander.Benchmarks/         # BenchmarkDotNet, con presupuestos que fallan el build
+assets/icons/
+docs/adr/
+```
+
+### `Directory.Build.props` (base)
+
+```xml
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>15.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AnalysisLevel>latest-all</AnalysisLevel>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <Features>$(Features);runtime-async=on</Features>
+  </PropertyGroup>
+</Project>
+```
+
+Las propiedades AOT/trim de abajo se aplican desde el mismo archivo, condicionadas al nombre del proyecto.
+
+En `Abstractions`, `Core`, `FileSystem` y `Operations`, además:
+
+```xml
+<IsAotCompatible>true</IsAotCompatible>
+<EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+<EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+```
+
+No publicamos AOT, pero los analizadores prohíben en build toda reflexión y todo patrón no trimeable. Es la disciplina de D8 hecha regla de compilación. `App`, `Plugins` y `Host` quedan fuera de esa marca.
+
+**Nunca** `InvariantGlobalization=true`: la ordenación de nombres de archivo depende de la cultura.
+
+### Publicación
+
+```xml
+<PublishReadyToRun>true</PublishReadyToRun>
+<PublishReadyToRunComposite>true</PublishReadyToRunComposite>
+<TieredPGO>true</TieredPGO>
+```
+
+El composite exige autocontenido: `Host` declara `SelfContained` y `UseCurrentRuntimeIdentifier`, así que
+`dotnet publish src/Tekium.Commander.Host -c Release` publica para la máquina actual. El empaque por SO llega en M6.
+
+Trimming parcial: el host no se puede trimear agresivo mientras cargue plugins que referencian tipos del contrato.
+
+---
+
+## 4. Rendimiento: dónde se decide de verdad
+
+El 90 % del rendimiento percibido está en listar un directorio grande. El resto es ruido comparado con eso.
+
+1. **`FileSystemEnumerator<T>`**, nunca `Directory.GetFiles` ni `EnumerateFileSystemInfos`. Proyectar directo a un `readonly record struct FileEntry` sin asignar un objeto por entrada.
+2. **`ArrayPool<byte>`** para los buffers de copia; **`RandomAccess`** sobre `SafeFileHandle` para la transferencia.
+3. **Spans** para toda manipulación de rutas (`ReadOnlySpan<char>`, `string.Create`). Cero `Path.Combine` en bucles.
+4. **Nada de LINQ** dentro de bucles por ítem (orden, filtro, columnas). Interfaces en los bordes, código concreto y monomórfico adentro.
+5. **Virtualización real** en la UI: el panel nunca enlaza 300 000 filas; fuente de datos indexada y plana.
+6. Una llamada virtual al puerto cuesta nanosegundos contra una syscall de microsegundos: **la abstracción del VFS es gratis**. El costo está en los bucles, no en las interfaces.
+
+### Presupuestos (fallan el build si se exceden)
+
+| Escenario | Presupuesto | Medido en M1 (macOS, Apple Silicon, R2R) | Cómo |
+|---|---|---|---|
+| Listar 100 000 entradas (local, SSD) | < 200 ms hasta primer render | macOS: 94 ms el listado, ~160 ms navegar → frame. Linux (contenedor): 139 ms el listado | Benchmarks (aserción) + `FirstRenderProbe` |
+| Asignaciones al listar 100 000 entradas | < 8 MB | macOS 5,17 MB / Linux 4,93 MB en frío; 2,5 KB en caliente | Benchmarks (aserción, proceso nuevo) |
+| Arranque en frío hasta panel usable | < 400 ms | home (61 entradas): ~260 ms. Directorio de 100 000: 365–490 ms según carga. Primera ejecución tras publicar: 1,0–1,9 s (causa no determinada) | `FirstRenderProbe` (manual) |
+| Copia de 1 GB en un archivo | ≥ 85 % del throughput de `cp` nativo | M3 | — |
+
+Los dos primeros son aserciones en `tests/Tekium.Commander.Benchmarks` (código de salida 1). El de primer render y el
+de arranque se miden en la app real: `TEKIUM_EXIT_AFTER_FIRST_RENDER=1 TekiumCommander <ruta>`. El arranque no cumple
+hoy en dos casos (abrir directamente un directorio de 100 000 entradas, y la primera ejecución de un binario recién
+publicado); no hay decisión tomada sobre cómo tratarlos.
+
+---
+
+## 5. Hitos
+
+| Hito | Contenido | Hecho cuando |
+|---|---|---|
+| **M0 — Andamiaje** ✅ | Solución, `Directory.Build.props`, CPM, CI, ventana Avalonia vacía con bindings compilados | `dotnet build` limpio con `TreatWarningsAsErrors` |
+| **M1 — Enumeración** ✅ | `IFileSystemProvider` local, `FileEntry` struct, panel virtualizado, benchmark con presupuesto | 100 000 entradas listadas dentro del presupuesto |
+| **M2 — Navegación + i18n** | Dos paneles, teclado completo (Tab, F-keys, barra de ruta), orden y filtro, historial. Motor de localización, `en` + `es`, cambio en caliente | Usable para navegar sin ratón; alternar idioma sin reiniciar |
+| **M3 — Operaciones** | Cola de comandos: copiar, mover, borrar, crear carpeta. Conflictos, progreso, cancelación, undo | Copia masiva con conflictos resuelta sin perder ningún archivo |
+| **M4 — VFS plugins** | Host ALC colectible + plugin de archivos ZIP/TAR | Entrar a un `.zip` como si fuera carpeta; descargar el plugin sin fugas |
+| **M5 — Remoto** | Plugin SFTP | Copiar entre local y remoto con la misma cola |
+| **M6 — Empaque** | `.app` firmado, `.msi`/portable, AppImage y `.deb`. Íconos por SO | Instalable en las tres plataformas |
+| **M7 — Búsqueda indexada** *(condicional)* | Indexador por SO (USN journal / FSEvents / fanotify), reconciliación tras pérdida de eventos, dos backends medidos | Buscar en todo el disco < 100 ms con índice caliente, y el índice sobrevive 24 h de uso sin desincronizarse |
+
+**M7 solo se hace si M5 demuestra que el recorrido directo no alcanza.** La parte difícil no es almacenar, es invalidar:
+los tres SO pierden eventos bajo carga y necesitan re-escaneo de reconciliación. Eso es el 80 % del trabajo y no lo
+resuelve ningún motor de base de datos.
+
+---
+
+### Decidido en M1: raíz de composición
+
+`Tekium.Commander.Host` (opción a), con Jab y módulos por `ITekiumModule`. Ver ADR 0005.
+
+---
+
+## 6. Pruebas
+
+- **TDD estricto en `Core`**: resolución de rutas, matching de wildcards, política de conflictos, máquina de estados de la transferencia. Es código puro y determinista; ahí el test primero rinde.
+- **`FileSystem`**: no TDD. Un filesystem en memoria como implementación del puerto para los casos lógicos, más una suite pequeña de integración ejecutada **en los tres SO en CI**. Los casos obligatorios: enlaces simbólicos y hard links, rutas > 260 caracteres en Windows, nombres que solo difieren en mayúsculas en APFS, archivos abiertos por otro proceso, permisos denegados a media operación, unidad desconectada durante una copia.
+- **Benchmarks**: BenchmarkDotNet en CI con los presupuestos de la sección 4 como aserciones.
+- **UI**: sin tests de UI automatizados al inicio. La lógica vive en los ViewModels y esos sí se testean sin Avalonia.
+
+---
+
+## 7. Internacionalización
+
+`en` es el idioma por defecto y la fuente de verdad de las claves; `es` entra desde M2. El diseño está hecho para que un
+tercer idioma no requiera tocar código.
+
+### Clave compile-time, catálogo runtime
+
+- Un **source generator** lee los `.po` base y emite una clase estática con una propiedad por clave. Tipado, verificado en
+  build, cero reflection: una clave inexistente no compila.
+- Los **textos** se cargan de `lang/<cultura>.po` en disco al arrancar, no de ensamblados satélite.
+  Agregar un idioma = soltar un archivo. Sin recompilar, sin firmar, sin instalador nuevo.
+- Formato **`.po` (gettext)**: los traductores ya usan Poedit, y trae pluralización CLDR de serie.
+
+### Pluralización
+Obligatoria desde el primer mensaje con conteo. Español e inglés tienen 2 formas, pero ruso 3, polaco 4 y árabe 6, y esta
+app muestra conteos por todos lados (seleccionados, copiados, restantes, conflictos). Prohibido `if (n == 1)` y
+`string.Format` a mano para cantidades.
+
+### Cambio en caliente
+`ILocalizer` expone un indexador observable y notifica `Item[]` al cambiar de cultura; las vistas enlazan contra él con
+bindings compilados. No se capturan strings en constructores de ViewModel.
+
+### RTL
+Todo layout usa `FlowDirection` y márgenes lógicos. **Prohibido** `HorizontalAlignment="Left"`/`"Right"` y márgenes
+asimétricos hardcodeados en XAML. Revisable con un test que recorre los XAML.
+
+### Qué NO se traduce
+Atajos de teclado (F5 es copiar en todos los idiomas: es memoria muscular de Total Commander), nombres de archivo y rutas,
+esquemas del VFS (`file`, `zip`, `sftp`), claves de configuración, logs.
+
+### Cultura y formato
+`CultureInfo` del SO por defecto, anulable en configuración. Afecta orden de nombres (ver §3: nunca
+`InvariantGlobalization`), fechas, separadores y tamaños. Ojo: Windows etiqueta 1024 bytes como KB y macOS usa 1000 —
+seguir la convención del SO anfitrión, no una global.
+
+### Plugins
+Cada plugin trae su propio catálogo, resuelto por su namespace. Un plugin de terceros debe poder incluir su `es.po` sin
+tocar el núcleo.
+
+---
+
+## 8. Riesgos
+
+| Riesgo | Mitigación |
+|---|---|
+| Fuga de `AssemblyLoadContext` (plugin no se descarga) | El contrato va en un ensamblado **compartido** host↔plugin, nunca duplicado. Test que fuerza descarga y verifica colección |
+| El VFS se diseña tarde y no abstrae lo suficiente | M1 ya implementa el puerto, aunque solo exista el proveedor local |
+| Divergencia de comportamiento entre SO | Suite de integración en los tres desde M1, no al final |
+| El scope crece (editor, visor, terminal integrada) | Fuera de alcance hasta M6. Van como plugins después |
+| Acoplar TekiumCommander a TekiumDb, ambos nuevos y críticos en rendimiento | `IFileIndex` como puerto + línea base SQLite: si algo va lento se sabe cuál de los dos es |
+| El índice se desincroniza del disco y la búsqueda miente | Reconciliación periódica y al arrancar; la UI marca el índice como frío mientras reconcilia |
+| Texto hardcodeado se cuela en XAML o ViewModels | Analizador/test que falla el build ante literales visibles al usuario fuera del catálogo |
+| Layout se rompe con idiomas largos (alemán) o RTL | `es` desde M2 ya estira las etiquetas; pseudo-locale de prueba con textos 40 % más largos |
+
+---
+
+## 9. Identidad visual
+
+Íconos en `assets/icons/`. Dirección: dos paneles blancos que recortan el fondo, dejando un canal en forma de `>` — el prompt de comando en espacio negativo. Gradiente cian → morado en diagonal, heredado de la marca Tekium.
+
+| Archivo | Uso |
+|---|---|
+| `icon.svg` | Maestro 512×512. Origen de `.icns`, `.ico` y hicolor |
+| `icon-small.svg` | 16–24 px: el canal se endereza a dos barras |
+| `icon-mono.svg` | Barra de menús de macOS, bandeja, fondos con ruido |
+| `logo-horizontal.svg` | README, sitio, pantalla "Acerca de" |
+
+**Tokens de color**
+
+| Token | Hex | Uso |
+|---|---|---|
+| `TcAccent` | `#22D3EE` | Panel activo, foco |
+| `TcAccentDeep` | `#0E8FA8` | Cian sobre fondo claro |
+| `TcTarget` | `#8B5CF6` | Panel destino |
+| `TcTargetDeep` | `#7C3AED` | Cierre del gradiente |
+| `TcInk` | `#16171D` | Fondo de paneles |
+| `TcSurface` | `#1C1D24` | Superficie elevada |
+| `TcPaper` | `#F7F8FA` | Tema claro |
+
+Tipografía: Space Grotesk (marca, 300 + 700), Inter (interfaz), JetBrains Mono (rutas y listados).

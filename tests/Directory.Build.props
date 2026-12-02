@@ -1,0 +1,9 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <PropertyGroup>
+    <!-- CS1591: test methods are public for the runner, not an API; their name is the documentation. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- CA2007: xUnit requires tests to keep the test context (xUnit1030 forbids ConfigureAwait(false) in tests). -->
+    <NoWarn>$(NoWarn);CA2007</NoWarn>
+  </PropertyGroup>
+</Project>

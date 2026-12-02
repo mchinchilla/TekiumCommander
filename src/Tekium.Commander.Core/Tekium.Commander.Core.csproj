@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" />
+  </ItemGroup>
+  <!-- Internal by default (CLAUDE.md); these projects compose or test Core. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tekium.Commander.App" />
+    <!-- The Host project builds the TekiumCommander assembly. -->
+    <InternalsVisibleTo Include="TekiumCommander" />
+    <InternalsVisibleTo Include="Tekium.Commander.Core.Tests" />
+    <InternalsVisibleTo Include="Tekium.Commander.App.Tests" />
+  </ItemGroup>
+</Project>
