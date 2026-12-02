@@ -14,6 +14,12 @@ internal static class TarHeaders
 {
     private const int Window = 64 * 1024;
 
+    /// <summary>
+    /// What is read after skipping an entry's data: likely just the next header, since a file that was not small may
+    /// well be followed by another. Runs of adjacent headers grow back to <see cref="Window"/>.
+    /// </summary>
+    private const int AfterSkip = 4 * 1024;
+
     /// <summary>GNU long names: far beyond any real name, small enough that a hostile one cannot exhaust memory.</summary>
     private const int MaxLongName = ArchiveEntryName.MaxLength * 4;
 
@@ -47,7 +53,7 @@ internal static class TarHeaders
 
                 if (position < windowStart || position + TarHeader.Length > windowStart + windowLength)
                 {
-                    int want = (int)Math.Min(Window, length - position);
+                    int want = (int)Math.Min(position == windowStart + windowLength ? Window : AfterSkip, length - position);
                     ReadResult read = await ExactRead.AtAsync(handle, position, window.AsMemory(0, want), cancellationToken).ConfigureAwait(false);
                     if (Failure(read, damaged, want) is { } failure)
                     {
@@ -97,7 +103,7 @@ internal static class TarHeaders
                         if (header.Type == (byte)'L')
                         {
                             pending.Name = text;
-                            pending.NameTooLong = text is null;
+                            pending.NameTooLong |= text is null;
                         }
                         else
                         {
@@ -124,7 +130,7 @@ internal static class TarHeaders
 
                         // Global records are checked but not applied: they set defaults for fields this index does not keep.
                         TarPax pax = header.Type == (byte)'x' ? pending.Pax ??= new TarPax() : new TarPax();
-                        if (!pax.TryAdd(TarText.Field(payload)))
+                        if (!pax.TryAdd(payload))   // records carry their own lengths; values may hold NULs
                         {
                             return damaged;
                         }

@@ -22,12 +22,16 @@ permite acceso aleatorio.
   orden de archivo para copias completas).
 - **Lector de cabeceras propio**, no `System.Formats.Tar.TarReader`, que lanza excepciones ante datos dañados (la
   misma razón que con `ZipArchive`). `TarWriter` es el escritor de referencia en las pruebas.
-  - Lee en ventanas de 64 KB, no una lectura por cabecera, y revisa la cancelación cada 1 024 cabeceras.
+  - Lee cabeceras contiguas en ventanas de 64 KB, no una lectura por cabecera. Después de saltar los datos de una
+    entrada lee solo 4 KB: si los archivos no son pequeños, una ventana grande releería sobre todo datos (con 100 000
+    archivos de 100 KB serían ~6,4 GB para indexar 51 MB de cabeceras). Revisa la cancelación cada 1 024 cabeceras.
   - Checksum aceptado sin signo o con signo (las dos variantes existen). Si no coincide, el archivo está dañado.
   - Fin: un bloque de ceros o el fin del archivo justo en un límite de bloque. Una cabecera parcial es daño.
   - Números en octal o base 256 (GNU). Negativos y desbordes se rechazan. "Los datos caben antes del final" se
     comprueba por resta, como en zip64.
-  - Nombres: ustar `prefix/name`, GNU `L`/`K` y PAX `x` (`path`, `linkpath`, `size`, `mtime` con fracción). Un
+  - Nombres: ustar `prefix/name`, GNU `L`/`K` y PAX `x` (`path`, `linkpath`, `size`, `mtime` con fracción). Los
+    registros PAX se delimitan por su largo, no por NUL: los atributos extendidos binarios (capas de contenedores,
+    `tar --xattrs`) llevan NULs en sus valores. Un
     nombre GNU de más de 16 KB no se carga: se salta y su entrada queda fuera. Un registro PAX de más de 1 MB, o mal
     formado, deja el archivo como dañado, porque puede llevar el tamaño que ubica las cabeceras siguientes. Los PAX
     globales (`g`) se validan pero no se aplican.
@@ -53,20 +57,25 @@ macOS, Apple Silicon, publicación R2R, cinco corridas, archivos recién creados
 |---|---|
 | Enter sobre un `.tar` de 1 000 entradas (1 MB) → frame | primera 31–36 ms; de nuevo 13–14 ms |
 | Enter sobre un `.tar` de 100 000 entradas vacías (51 MB, todo cabeceras) → frame | primera 139–149 ms; de nuevo 29–37 ms |
+| Enter sobre un `.tar` de 1 000 archivos de 100 KB (103 MB) → frame | primera 35–42 ms; de nuevo 21–30 ms |
 
 La primera entrada a un tar de 100 000 entradas lee sus 51 MB de cabeceras y cabe en el presupuesto de navegación
-(< 200 ms). Un tar con archivos grandes lee menos, porque salta los datos.
+(< 200 ms). Con archivos que no son pequeños se lee poco más que las cabeceras: unos 4 KB por entrada. Una prueba lo
+acota contando los bytes pedidos (200 archivos de 100 KB: menos de 8 KB por cabecera; antes del arreglo, 13 MB).
 
 ## Consecuencias
 
-- 27 casos de prueba del proveedor:
+- 30 casos de prueba del proveedor:
   - lo que `TarWriter` escribe en v7, ustar, PAX y GNU, y nombres largos en los tres últimos;
   - con un escritor byte a byte (`RawTar`): checksum con signo, enlaces duros y simbólicos, duplicados, dispositivos,
-    nombres inseguros, archivos dispersos, PAX que cambia nombre y hora, y ocho formas de daño;
+    nombres inseguros, archivos dispersos, PAX que cambia nombre y hora, PAX con valores binarios, un `K` demasiado
+    largo seguido de un `L`, y ocho formas de daño;
+  - los bytes que pide indexar un tar de archivos medianos;
   - un archivo truncado bajo un lector abierto;
   - daño aleatorio con 300 semillas fijas sin ninguna excepción.
 - Verificado que cada guarda (checksum, límite de tamaño, negativos, tope de nombre largo, tope de PAX, gana la
-  última, disperso, lectura corta, cabecera parcial, PAX mal formado, dispositivos) hace fallar su prueba al quitarla.
+  última, disperso, lectura corta, cabecera parcial, PAX mal formado, dispositivos, ventana tras un salto, nombre
+  demasiado largo que no se olvida, PAX con NUL) hace fallar su prueba al quitarla.
   El tope del nombre largo se prueba por memoria: un registro `L` de 32 MB no se carga.
 - El motor copia una carpeta de un `.tar` al disco con contenido y horas. En la ventana, Enter entra a un `.tar`.
 - Pendiente en M4: la descarga del plugin tras uso real (un panel entró y salió, se copió algo), que es la aceptación

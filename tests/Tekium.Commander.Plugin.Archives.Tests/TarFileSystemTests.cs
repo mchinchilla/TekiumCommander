@@ -129,6 +129,49 @@ public sealed class TarFileSystemTests : IDisposable
     }
 
     [Fact]
+    public async Task PaxValuesMayHoldBinaryBytes()
+    {
+        // Extended attributes (container layers, tar --xattrs) carry binary values, NULs included.
+        new RawTar().Pax(("SCHILY.xattr.security.capability", "\u0001\0\0\u0002"), ("path", "after the nul.txt")).Entry("short", "x").End().WriteTo(_archive);
+
+        Assert.Equal(["after the nul.txt:File:1"], await ListAsync("/"));
+    }
+
+    [Fact]
+    public async Task IndexingSkipsOverLargeFilesInsteadOfReadingThem()
+    {
+        var archive = new RawTar();
+        for (int i = 0; i < 200; i++)
+        {
+            archive.Entry($"f{i:D3}.bin", new byte[100 * 1024]);
+        }
+
+        archive.End().WriteTo(_archive);
+        var counting = new CountingReads(_local);
+        var tar = new TarFileSystem(new ArchiveLookup(counting));
+
+        Assert.IsType<Listed>((await tar.ListAsync(At("/"), Token)).Value).Listing.Dispose();
+
+        Assert.True(counting.Requested < 200 * 8 * 1024, $"indexing 200 headers asked for {counting.Requested} bytes");
+    }
+
+    [Fact]
+    public async Task AnOversizedLinkNameIsNotForgottenByALaterLongName()
+    {
+        byte[] hostile = new byte[64 * 1024];
+        hostile.AsSpan().Fill((byte)'k');
+        new RawTar()
+            .Entry("a.txt", "alpha")
+            .Entry("././@LongLink", hostile, type: 'K')
+            .Entry("././@LongLink", Encoding.UTF8.GetBytes("link.txt"), type: 'L')
+            .Entry("short", type: '1', link: "a.txt")
+            .End()
+            .WriteTo(_archive);
+
+        Assert.Equal(["a.txt:File:5"], await ListAsync("/"));
+    }
+
+    [Fact]
     public async Task AChecksumWrittenWithSignedBytesIsAccepted()
     {
         new RawTar().Entry("ñandú.txt", Encoding.UTF8.GetBytes("x"), signedChecksum: true).End().WriteTo(_archive);
@@ -158,7 +201,7 @@ public sealed class TarFileSystemTests : IDisposable
             "negative size" => new RawTar().Entry("a.txt", sizeField: RawTar.Base256(5, negative: true)).End().ToArray(),
             "partial header" => [.. new RawTar().Entry("a.txt", "alpha").ToArray(), .. new byte[100].Select(_ => (byte)'x')],
             "not a tar" => [.. Enumerable.Range(0, 2048).Select(i => (byte)(i * 7))],
-            "oversized pax" => new RawTar().Entry("PaxHeader", new byte[2 * 1024 * 1024], type: 'x').Entry("a.txt", "a").End().ToArray(),
+            "oversized pax" => new RawTar().Pax(("comment", new string('c', 2 * 1024 * 1024))).Entry("a.txt", "a").End().ToArray(),
             "malformed pax" => new RawTar().Entry("PaxHeader", Encoding.UTF8.GetBytes("99 path=x\n"), type: 'x').Entry("a.txt", "a").End().ToArray(),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
