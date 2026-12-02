@@ -4,8 +4,7 @@ Gestor de archivos de doble panel, multiplataforma (macOS, Linux, Windows), en A
 Producto de la línea Tekium.
 
 **Estado:** M0 y M1 hechos el 2026-12-01; M2 el 2026-12-02. Verificado en macOS (Apple Silicon); M0–M1 también en Linux
-(contenedor del SDK 11). Windows sin verificar hasta que corra la CI. Pendiente de decisión: presupuestos de §4
-(primer render de 100 000 entradas en el límite, arranque con 100 000). Siguiente: M3.
+(contenedor del SDK 11). Windows sin verificar hasta que corra la CI. Pendiente de decisión: listado de 100 000 entradas con la caché de vnodes llena (§4, ADR 0011). Siguiente: M3.
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---
@@ -36,6 +35,7 @@ Producto de la línea Tekium.
 | D20 | **Rutas: reglas del SO para `file`, `/` para todo otro esquema** ([ADR 0008](docs/adr/0008-semantica-de-rutas-por-esquema.md)) | Unidades y UNC en Windows; los plugins ven una sola forma |
 | D21 | **Vista ordenada con claves ICU en paralelo; formato regional del SO, separado del idioma** ([ADR 0009](docs/adr/0009-orden-filtro-y-cultura.md)) | Orden natural por cultura de 100 000 nombres en ~30 ms; cambiar de idioma no reordena |
 | D22 | **`msgctxt` como clave, miembros generados en `Strings`, catálogo validado por clave** ([ADR 0010](docs/adr/0010-contrato-de-localizacion.md)) | Bindings compilados sin claves en cadena; un `.po` roto degrada una clave, no la app |
+| D23 | **El primer panel empieza a listar en `Main`** ([ADR 0011](docs/adr/0011-carga-anticipada-y-cache-de-vnodes.md)) | El listado se solapa con el arranque del framework sin tocar el contrato del puerto. En macOS listar depende de la caché de vnodes: los números se reportan con su estado |
 
 ### Descartado explícitamente
 MediatR / CQRS (no hay escrituras que separar de lecturas) · Event sourcing · Repositorios sobre el filesystem · Fody · `DllImport` con marshalling clásico · `ReflectionBinding` en XAML · `.resx` con satellite assemblies · `ResourceManager`.
@@ -254,16 +254,17 @@ El 90 % del rendimiento percibido está en listar un directorio grande. El resto
 
 | Escenario | Presupuesto | Medido (macOS, Apple Silicon, R2R) | Cómo |
 |---|---|---|---|
-| Listar 100 000 entradas (local, SSD) | < 200 ms hasta primer render | M1: 94 ms el listado, ~160 ms navegar → frame; Linux (contenedor) 139 ms el listado. **M2** (con orden y filtro; el listado de M1 mide hoy 120 ms en la misma máquina): listar + ordenar 147 ms en el benchmark (presupuesto derivado 140 ms, **no cumple**); navegar → frame 190–222 ms en la app (**en el límite**; listar 130–140, ordenar 22–46, frame ~30) | Benchmarks (aserción `List100k` y `ListAndSort100k`) + `FirstRenderProbe` |
+| Listar 100 000 entradas (local, SSD) | < 200 ms hasta primer render | M1: 94 ms el listado, ~160 ms navegar → frame; Linux (contenedor) 139 ms el listado. **M2** (con orden y filtro, ADR 0011). Directorio recién creado: listado 94–99 ms, listar + ordenar 115–121 ms (presupuesto derivado 140 ms), navegar → frame 160–176 ms. **Caché de vnodes llena** (estado normal en uso): listado ~232 ms, listar + ordenar ~257 ms, navegar → frame 300–395 ms. **No cumple** | Benchmarks (aserción `List100k` y `ListAndSort100k`) + `FirstRenderProbe` |
 | Asignaciones al listar 100 000 entradas | < 8 MB | macOS 5,17 MB / Linux 4,93 MB en frío; 2,5 KB en caliente | Benchmarks (aserción, proceso nuevo) |
-| Arranque en frío hasta panel usable | < 400 ms | M1: home ~260 ms; 100 000 entradas 365–490 ms; primera ejecución tras publicar 1,0–1,9 s (causa no determinada). **M2** (dos paneles, cargados uno tras otro): home ~315 ms; 100 000 entradas 435–504 ms | `FirstRenderProbe` (manual) |
+| Arranque en frío hasta panel usable | < 400 ms | M1: home ~260 ms; 100 000 entradas 365–490 ms; primera ejecución tras publicar 1,0–1,9 s (causa no determinada). **M2** (dos paneles uno tras otro; el izquierdo empieza a listar en `Main`, ADR 0011): home ~281 ms; 100 000 entradas 290–302 ms recién creado (primera corrida 358 ms), 345–440 ms con la caché de vnodes llena | `FirstRenderProbe` (manual) |
 | Copia de 1 GB en un archivo | ≥ 85 % del throughput de `cp` nativo | M3 | — |
 
 Los dos primeros son aserciones en `tests/Tekium.Commander.Benchmarks` (código de salida 1). El de primer render y el
-de arranque se miden en la app real: `TEKIUM_EXIT_AFTER_FIRST_RENDER=1 TekiumCommander <ruta>`. Sin decisión tomada:
-el arranque no cumple en dos casos (abrir directamente un directorio de 100 000 entradas, y la primera ejecución de un
-binario recién publicado); y listar + ordenar 100 000 queda justo en el límite. El orden ya está medido y acotado
-(~30 ms, ADR 0009), así que la palanca restante es el listado.
+de arranque se miden en la app real: `TEKIUM_EXIT_AFTER_FIRST_RENDER=1 TekiumCommander <ruta>`. Queda sin explicar
+la primera ejecución de un binario recién publicado (1,0–1,9 s en M1). **En macOS, listar depende del estado de la caché
+de vnodes del sistema** (ADR 0011): `getattrlistbulk` va de ~92 a ~230 ms sobre el mismo directorio, y `readdir` se
+mantiene en ~44 ms. Sin decisión tomada: con la caché llena, el primer render de 100 000 entradas no cumple. La palanca
+es listar nombres con `readdir` y completar los metadatos después, que tiene costo de producto.
 
 ---
 

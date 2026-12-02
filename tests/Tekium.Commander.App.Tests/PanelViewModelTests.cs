@@ -43,6 +43,46 @@ public sealed class PanelViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task LoadAdoptsTheEarlyLoadOfTheSamePath()
+    {
+        _provider.Answer(new Listed(Listings.Of(3)));
+
+        _panel.LoadEarly(Listings.Here);
+        await _panel.LoadAsync(Listings.Here);
+
+        Assert.Equal([Listings.Here], _provider.Requests);
+        Assert.Equal(4, _panel.Rows.Count);
+        Assert.IsType<PanelReady>(_panel.State.Value);
+    }
+
+    [Fact]
+    public async Task LoadOfAnotherPathDiscardsTheEarlyLoad()
+    {
+        // The early job runs on the pool: hold its answer until the second load has asked, so the order is fixed.
+        TaskCompletionSource<ListResult> early = _provider.AnswerLater();
+        _panel.LoadEarly(Listings.Here);
+        await WaitForRequestsAsync(1);
+        _provider.Answer(new Listed(Listings.Of(1)));
+
+        Task load = _panel.LoadAsync(Beta);
+        early.SetResult(new Listed(Listings.Of(3)));
+        await load;
+
+        Assert.Equal([Listings.Here, Beta], _provider.Requests);
+        Assert.Equal("/here/beta", _panel.Location);
+        Assert.Equal(2, _panel.Rows.Count);
+    }
+
+    private async Task WaitForRequestsAsync(int count)
+    {
+        for (int waited = 0; Volatile.Read(ref _provider.RequestCount) < count; waited++)
+        {
+            Assert.True(waited < 5000, "the early load never reached the provider");
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
     public async Task RootHasNoParentRow()
     {
         VfsPath root = VfsPath.Local(OperatingSystem.IsWindows() ? @"C:\" : "/");

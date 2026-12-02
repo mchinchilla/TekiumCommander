@@ -44,12 +44,12 @@ Mediciones sobre 100 000 nombres, es-ES, Apple Silicon de 12 núcleos:
 - Benchmark `ListAndSort100k`: **147 ms**, contra un presupuesto derivado de **140 ms** (200 ms menos ~60 ms de frame).
   **No cumple.**
 - `List100k` medía 94 ms en M1 y hoy mide 116–125 ms. El código de M1 sin tocar, medido hoy en la misma máquina, da
-  120 ms, así que la subida es del estado de la máquina y no una regresión del código. El orden suma ~27 ms.
+  120 ms, así que la subida es del estado de la máquina (la caché de vnodes, ADR 0011) y no una regresión del código. El orden suma ~27 ms.
 - En la app real, navegar a render sobre 100 000 entradas da **190–222 ms** (mediana ~205 ms). **Está en el límite de los
   200 ms.** Por fases: listar 130–140 ms, ordenar 22–46 ms (ruidoso: compite por los núcleos), presentar ~5 ms y frame
   ~30 ms. Dentro de la app, listar y ordenar cuesta ~20 ms más que en el benchmark.
 - Al arrancar, los dos paneles ya no listan en paralelo: primero el izquierdo y su frame, después el derecho. Abrir un
   directorio de 100 000 entradas bajó de ~600 a 435–504 ms. El home sigue en ~315 ms.
 
-El presupuesto no se sube (`CLAUDE.md`). La palanca que queda es el listado, ~120 ms de los ~200; queda como decisión
-abierta en `PLAN.md` §4.
+El presupuesto no se sube (`CLAUDE.md`). **Seguimiento en ADR 0011:** la subida del listado viene del estado de la caché
+de vnodes de macOS, no del código. El arranque quedó resuelto; el primer render con la caché llena sigue abierto.

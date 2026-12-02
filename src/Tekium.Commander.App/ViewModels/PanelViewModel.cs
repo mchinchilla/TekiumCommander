@@ -25,6 +25,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     private readonly RowFormat _format;
     private readonly NavigationHistory _history = new();
     private CancellationTokenSource? _loading;
+    private EarlyLoad? _early;
     private DirectoryListing? _listing;
     private SortedView? _view;
     private Task _viewWork = Task.CompletedTask;
@@ -180,6 +181,13 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        if (_early is not null)
+        {
+            _early.Loading.Cancel();
+            Discard(_early.Work, _early.Loading);
+            _early = null;
+        }
+
         _loading?.Cancel();
         _loading?.Dispose();
         _loading = null;
@@ -196,39 +204,58 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
     private ViewFilter Filter => new(ShowHidden, NamePattern.Parse(FilterText));
 
+    /// <summary>
+    /// Startup: starts listing and sorting <paramref name="path"/> on the pool before the window exists, so the work
+    /// overlaps the framework start. The next <see cref="LoadAsync"/> of the same path adopts it. Touches no observable
+    /// state, so it may run before the UI thread does.
+    /// </summary>
+    public void LoadEarly(VfsPath path)
+    {
+        if (_early is not null || _loading is not null || !_catalog.TryGetFileSystem(path.Scheme, out IFileSystemProvider? provider))
+        {
+            return;
+        }
+
+        // Ownership moves into _early: NavigateAsync adopts it as _loading, or Discard/Dispose dispose it.
+#pragma warning disable CA2000
+        var loading = new CancellationTokenSource();
+#pragma warning restore CA2000
+        _early = new EarlyLoad(path, _sort, ShowHidden, FilterText, loading, Fetch(provider, path, _sort, Filter, _format.Collation, loading.Token));
+    }
+
     private async Task NavigateAsync(VfsPath path, bool record)
     {
+        EarlyLoad? early = _early;
+        _early = null;
+        if (early is not null && (early.Path != path || early.Sort != _sort || early.ShowHidden != ShowHidden || early.FilterText != FilterText))
+        {
+            await early.Loading.CancelAsync();
+            Discard(early.Work, early.Loading);
+            early = null;
+        }
+
         if (_loading is not null)
         {
             await _loading.CancelAsync();
             _loading.Dispose();
         }
 
-        var loading = new CancellationTokenSource();
+        var loading = early?.Loading ?? new CancellationTokenSource();
         _loading = loading;
         string? focusName = VfsPaths.TryGetParent(_path, out VfsPath parent, out string? child) && parent == path ? child : null;
         Location = path.Path;
         State = new PanelLoading();
 
-        if (!_catalog.TryGetFileSystem(path.Scheme, out IFileSystemProvider? provider))
+        IFileSystemProvider? provider = null;
+        if (early is null && !_catalog.TryGetFileSystem(path.Scheme, out provider))
         {
             Trace.TraceWarning("panel: no provider for scheme '{0}'", path.Scheme);
             Arrive(path, record, null, null, new PanelNoProvider(path.Scheme), null);
             return;
         }
 
-        // List and sort in one pool job: no hop through the UI thread between them (the UI thread may be rendering).
-        long started = Stopwatch.GetTimestamp();
-        SortSpec sort = _sort;
-        ViewFilter filter = Filter;
-        CompareInfo collation = _format.Collation;
-        (ListResult result, SortedView? view, long listedAt) = await Task.Run(async () =>
-        {
-            ListResult listedResult = await provider.ListAsync(path, loading.Token).ConfigureAwait(false);
-            long readAt = Stopwatch.GetTimestamp();
-            DirectoryListing? read = ListingOf(listedResult);
-            return (listedResult, read is null ? null : SortedView.Create(read, sort, filter, collation), readAt);
-        });
+        (ListResult result, SortedView? view, long started, long listedAt) =
+            await (early?.Work ?? Fetch(provider!, path, _sort, Filter, _format.Collation, loading.Token));
         long sorted = Stopwatch.GetTimestamp();
         if (!ReferenceEquals(_loading, loading))
         {
@@ -262,6 +289,33 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         Arrive(path, record, listing, view, state, focusName);
         LastLoad = new LoadTiming(started, listedAt, sorted, Stopwatch.GetTimestamp());
     }
+
+    /// <summary>List and sort in one pool job: no hop through the UI thread between them (it may be rendering).</summary>
+    private static Task<PanelFetch> Fetch(IFileSystemProvider provider, VfsPath path, SortSpec sort, ViewFilter filter, CompareInfo collation, CancellationToken cancellationToken) =>
+        Task.Run(async () =>
+        {
+            long started = Stopwatch.GetTimestamp();
+            ListResult result = await provider.ListAsync(path, cancellationToken).ConfigureAwait(false);
+            long listed = Stopwatch.GetTimestamp();
+            DirectoryListing? read = ListingOf(result);
+            return new PanelFetch(result, read is null ? null : SortedView.Create(read, sort, filter, collation), started, listed);
+        }, CancellationToken.None);
+
+    /// <summary>Releases what an abandoned early load brings back, whenever it does.</summary>
+    private static void Discard(Task<PanelFetch> work, CancellationTokenSource loading) =>
+        _ = work.ContinueWith(
+            done =>
+            {
+                loading.Dispose();
+                if (done.IsCompletedSuccessfully)
+                {
+                    done.Result.View?.Dispose();
+                    ListingOf(done.Result.Result)?.Dispose();
+                }
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
 
     private void Arrive(VfsPath path, bool record, DirectoryListing? listing, SortedView? view, PanelState state, string? focusName)
     {

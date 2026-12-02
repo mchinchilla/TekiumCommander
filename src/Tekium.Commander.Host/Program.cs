@@ -16,6 +16,8 @@ internal static class Program
         long startedAt = Stopwatch.GetTimestamp();
         var options = new StartupOptions(InitialPath(args), startedAt, StartupTrace.FromEnvironment());
         using var composition = new Composition();
+        // The left panel starts listing now, on the pool, while the framework starts; the window adopts the result.
+        composition.GetService<MainWindowViewModel>().Left.LoadEarly(options.InitialPath);
         return BuildAvaloniaApp(composition, options).StartWithClassicDesktopLifetime(args);
     }
 

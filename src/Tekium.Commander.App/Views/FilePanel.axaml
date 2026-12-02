@@ -11,7 +11,7 @@
       <Grid DockPanel.Dock="Top" ColumnDefinitions="*,160" ColumnSpacing="6" Margin="6">
         <TextBox Name="LocationBox" Text="{Binding Location}" FontFamily="{StaticResource TcMonoFont}"
                  FlowDirection="LeftToRight" />
-        <TextBox Grid.Column="1" Text="{Binding FilterText}" Watermark="{Binding Strings.PanelFilterPlaceholder}" />
+        <TextBox Grid.Column="1" Text="{Binding FilterText}" PlaceholderText="{Binding Strings.PanelFilterPlaceholder}" />
       </Grid>
 
       <Border DockPanel.Dock="Bottom" Background="{StaticResource TcSurfaceBrush}" Padding="8,4">

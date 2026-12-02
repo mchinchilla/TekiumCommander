@@ -16,6 +16,9 @@ internal sealed class ScriptedProvider : IFileSystemProvider
     /// <summary>Paths asked for, in order.</summary>
     public List<VfsPath> Requests { get; } = [];
 
+    /// <summary>Same as <c>Requests.Count</c>, readable from another thread (early loads ask from the pool).</summary>
+    public int RequestCount;
+
     public void Answer(ListResult result) => _answers.Enqueue(Task.FromResult(result));
 
     public TaskCompletionSource<ListResult> AnswerLater()
@@ -28,6 +31,7 @@ internal sealed class ScriptedProvider : IFileSystemProvider
     public async ValueTask<ListResult> ListAsync(VfsPath path, CancellationToken cancellationToken)
     {
         Requests.Add(path);
+        Interlocked.Increment(ref RequestCount);
         return await _answers.Dequeue();
     }
 }
