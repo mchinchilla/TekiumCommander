@@ -11,10 +11,18 @@ namespace Tekium.Commander.FileSystem;
 /// The <c>file</c> scheme. Listing runs on the pool (the panel calls it from the UI thread); single-entry operations
 /// block the caller, which is the operations engine, itself on the pool (docs/adr/0013).
 /// </summary>
-internal sealed class LocalFileSystemProvider(IDirectoryReader reader, IDirectoryReader? names = null, ILocalFiles? files = null)
-    : IWritableFileSystemProvider
+internal sealed class LocalFileSystemProvider(
+    IDirectoryReader reader,
+    IDirectoryReader? names = null,
+    ILocalFiles? files = null,
+    Func<ILocalFiles, ILocalTrash>? trash = null)
+    : ITrashFileSystemProvider
 {
     private readonly ILocalFiles _files = files ?? LocalFiles.ForCurrentOs();
+    private ILocalTrash? _trash;
+    private readonly Func<ILocalFiles, ILocalTrash> _makeTrash = trash ?? LocalTrash.ForCurrentOs;
+
+    private ILocalTrash Trash => _trash ??= _makeTrash(_files);
 
     public string Scheme => VfsPath.LocalScheme;
 
@@ -45,6 +53,12 @@ internal sealed class LocalFileSystemProvider(IDirectoryReader reader, IDirector
 
     public ValueTask<DeleteResult> DeleteAsync(VfsPath path, CancellationToken cancellationToken) =>
         ValueTask.FromResult(Local(path) && cancellationToken.IsCancellationRequested ? new Cancelled() : _files.Delete(path));
+
+    public ValueTask<TrashResult> TrashAsync(VfsPath path, CancellationToken cancellationToken) =>
+        Local(path) ? Trash.TrashAsync(path, cancellationToken) : default;
+
+    public ValueTask<RestoreResult> RestoreAsync(TrashedEntry entry, CancellationToken cancellationToken) =>
+        Local(entry.Original) ? Trash.RestoreAsync(entry, cancellationToken) : default;
 
     /// <summary>A path of another scheme reaching this provider is a routing bug, not an I/O result.</summary>
     private static bool Local(VfsPath path) =>

@@ -3,6 +3,7 @@ using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Core.Transfers;
 using Tekium.Commander.FileSystem;
+using Tekium.Commander.FileSystem.Files;
 using Xunit;
 
 namespace Tekium.Commander.Operations.Tests;
@@ -14,7 +15,16 @@ public sealed class LocalDiskTests : IDisposable
     private static readonly DateTime New = new(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     private readonly TemporaryFolder _folder = new();
-    private readonly Engine _engine = new(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()));
+    private readonly Engine _engine;
+
+    public LocalDiskTests()
+    {
+        // Linux: the home trash goes inside the temp folder. macOS: the real trash, always put back.
+        Func<ILocalFiles, ILocalTrash>? trash = OperatingSystem.IsLinux()
+            ? files => new FreedesktopTrash(files, _folder.Combine(".home-trash"))
+            : null;
+        _engine = new Engine(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs(), trash: trash));
+    }
 
     [Fact]
     public async Task BulkCopyWithConflictsLosesNoFile()
@@ -190,6 +200,119 @@ public sealed class LocalDiskTests : IDisposable
         finally
         {
             Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task TrashThenUndoRestoresTheTree()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "No Windows trash yet (docs/adr/0013).");
+        Write("d/a.txt", "a", Old);
+        Write("d/sub/b.txt", "b", New);
+        Write("e.txt", "e", Old);
+        string[] before = Tree("").Where(p => !p.StartsWith(".home-trash", StringComparison.Ordinal)).ToArray();
+
+        OperationReport trashed = await _engine.RunAsync(new DeleteRequest([Path("d"), Path("e.txt")], Permanent: false));
+
+        Assert.Empty(trashed.Failed);
+        Assert.False(Directory.Exists(_folder.Combine("d")));
+        Assert.False(File.Exists(_folder.Combine("e.txt")));
+
+        OperationReport undo = await _engine.RunAsync(new UndoRequest(trashed.Journal));
+
+        Assert.Empty(undo.Failed);
+        Assert.Equal(before, Tree("").Where(p => !p.StartsWith(".home-trash", StringComparison.Ordinal)));
+        Assert.Equal(Old, File.GetLastWriteTimeUtc(_folder.Combine("d/a.txt")));
+    }
+
+    /// <summary>Linux, on another mount (<c>TEKIUM_SECOND_VOLUME</c>): that mount's own trash, as the spec says.</summary>
+    [Fact]
+    public async Task OnAnotherMountTheTrashIsThatMountsOwn()
+    {
+        string? other = Environment.GetEnvironmentVariable("TEKIUM_SECOND_VOLUME");
+        Assert.SkipUnless(OperatingSystem.IsLinux() && !string.IsNullOrEmpty(other), "Linux with TEKIUM_SECOND_VOLUME.");
+        CancellationToken token = TestContext.Current.CancellationToken;
+        var trash = new FreedesktopTrash(LocalFiles.ForCurrentOs(), _folder.Combine(".home-trash"));
+        string name = "tekium-trash-" + Guid.NewGuid().ToString("N") + " ñ.txt";
+        string file = System.IO.Path.Join(other, name);
+        await File.WriteAllTextAsync(file, "far", token);
+
+        TrashResult result = await trash.TrashAsync(VfsPath.Local(file), token);
+
+        TrashedEntry entry = Assert.IsType<Trashed>(result.Value).Entry;
+        string expectedTrash = System.IO.Path.Join(other, ".Trash-" + Tekium.Commander.FileSystem.Interop.LibC.GetUserId().ToString(CultureInfo.InvariantCulture));
+        Assert.Equal(System.IO.Path.Join(expectedTrash, "files", name), entry.Token);
+        string info = await File.ReadAllTextAsync(System.IO.Path.Join(expectedTrash, "info", name + ".trashinfo"), token);
+        Assert.StartsWith("[Trash Info]\nPath=" + Uri.EscapeDataString(name).Replace("%2F", "/", StringComparison.Ordinal) + "\nDeletionDate=", info, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(_folder.Combine(".home-trash/files")));   // never via the home trash: another device
+
+        Assert.IsType<Restored>((await trash.RestoreAsync(entry, token)).Value);
+        Assert.Equal("far", await File.ReadAllTextAsync(file, token));
+        Assert.False(File.Exists(System.IO.Path.Join(expectedTrash, "info", name + ".trashinfo")));
+        File.Delete(file);
+    }
+
+    /// <summary>
+    /// The spec's safety check: a shared <c>$topdir/.Trash</c> is used only if it is a real folder with the sticky bit;
+    /// otherwise anyone could read what others trash, and the per-user <c>.Trash-$uid</c> is used instead.
+    /// </summary>
+    [Theory]
+    [InlineData("sticky", true)]
+    [InlineData("plain", false)]
+    [InlineData("link", false)]
+    public async Task ASharedMountTrashIsUsedOnlyWhenSafe(string shape, bool shared)
+    {
+        string? other = Environment.GetEnvironmentVariable("TEKIUM_SECOND_VOLUME");
+        Assert.SkipUnless(OperatingSystem.IsLinux() && !string.IsNullOrEmpty(other), "Linux with TEKIUM_SECOND_VOLUME.");
+        if (!OperatingSystem.IsLinux())
+        {
+            return;   // unreachable after the skip; the platform analyzer (CA1416) only understands this form
+        }
+
+        CancellationToken token = TestContext.Current.CancellationToken;
+        string sharedTrash = System.IO.Path.Join(other, ".Trash");
+        string uid = Tekium.Commander.FileSystem.Interop.LibC.GetUserId().ToString(CultureInfo.InvariantCulture);
+        string elsewhere = _folder.Combine("elsewhere");
+        Directory.CreateDirectory(elsewhere);
+        switch (shape)
+        {
+            case "sticky":
+                Directory.CreateDirectory(sharedTrash);
+                File.SetUnixFileMode(sharedTrash, (UnixFileMode)0b1_111_111_111);
+                break;
+            case "plain":
+                Directory.CreateDirectory(sharedTrash);
+                File.SetUnixFileMode(sharedTrash, (UnixFileMode)0b111_111_111);
+                break;
+            default:
+                Directory.CreateSymbolicLink(sharedTrash, elsewhere);
+                break;
+        }
+
+        string file = System.IO.Path.Join(other, "tekium-shared-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await File.WriteAllTextAsync(file, "x", token);
+            var trash = new FreedesktopTrash(LocalFiles.ForCurrentOs(), _folder.Combine(".home-trash"));
+
+            TrashedEntry entry = Assert.IsType<Trashed>((await trash.TrashAsync(VfsPath.Local(file), token)).Value).Entry;
+
+            string expected = shared ? System.IO.Path.Join(sharedTrash, uid) : System.IO.Path.Join(other, ".Trash-" + uid);
+            Assert.Equal(System.IO.Path.Join(expected, "files", System.IO.Path.GetFileName(file)), entry.Token);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(elsewhere));   // never through the link
+            Assert.IsType<Restored>((await trash.RestoreAsync(entry, token)).Value);
+        }
+        finally
+        {
+            File.Delete(file);
+            if (shape == "link")
+            {
+                File.Delete(sharedTrash);
+            }
+            else
+            {
+                Directory.Delete(sharedTrash, recursive: true);
+            }
         }
     }
 

@@ -5,7 +5,7 @@ Producto de la línea Tekium.
 
 **Estado:** M0 y M1 hechos el 2026-12-01; M2 el 2026-12-02. Verificado en macOS (Apple Silicon); M0–M1 también en Linux
 (contenedor del SDK 11). Windows sin verificar hasta que corra la CI. M3 en curso: contrato 0.3, motor de operaciones y adaptador local de
-escritura hechos y probados en macOS y Linux; faltan papelera por SO, UI y benchmark de copia (ADR 0013).
+escritura y papelera (macOS y Linux) hechos y probados; faltan papelera de Windows, UI y benchmark de copia (ADR 0013).
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---

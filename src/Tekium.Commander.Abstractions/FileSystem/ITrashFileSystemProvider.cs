@@ -3,8 +3,10 @@ using Tekium.Commander.Abstractions.Files;
 namespace Tekium.Commander.Abstractions.FileSystem;
 
 /// <summary>
-/// A provider with a trash (the OS trash for local files). Optional: deleting on a provider without one is permanent,
-/// and the UI says so before doing it (docs/adr/0013).
+/// A provider with a trash (the OS trash for local files). Optional (docs/adr/0013). Implementing it does not promise
+/// every entry has one: a volume may not (a network share), and <see cref="TrashAsync"/> then answers
+/// <see cref="NoTrash"/> without touching anything. Only the attempt tells, so the UI offers permanent deletion after it,
+/// never instead of it.
 /// </summary>
 public interface ITrashFileSystemProvider : IWritableFileSystemProvider
 {

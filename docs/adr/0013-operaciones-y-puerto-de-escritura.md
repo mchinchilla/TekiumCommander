@@ -38,7 +38,7 @@ pública rompe a los plugins: los casos se enumeran ahora pensando en esos prove
   volumen e índice en Windows): dos rutas con la misma identidad son el mismo archivo, así que sobrescribir una con la
   otra lo destruiría. Así se detecta aunque el camino sea un enlace o un nombre que solo cambia en mayúsculas.
 - Casos nuevos pensando en ZIP y SFTP: `AlreadyExists`, `NotAFile`, `NotEmpty`, `CrossDevice`, `Locked`, `NoSpace`,
-  `InvalidName`. Se reutilizan `NotFound`, `Denied`, `Failed` y `Cancelled` del listado.
+  `InvalidName`, `NoTrash`. Se reutilizan `NotFound`, `Denied`, `Failed` y `Cancelled` del listado.
 
 ### Motor (`Operations`)
 - **Referencias:** `Operations` referencia `Abstractions` y `Core`, nada más (lo verifica `Architecture.Tests`).
@@ -66,8 +66,28 @@ pública rompe a los plugins: los casos se enumeran ahora pensando en esos prove
 - Lo que no se puede deshacer queda en el diario como tal y el deshacer lo informa: **sobrescribir no se deshace**
   (decisión del usuario: sin respaldo del archivo reemplazado) y **el borrado definitivo tampoco**.
 - **F8 envía a la papelera del SO** y se deshace; **Shift+F8 borra definitivamente**, con una confirmación más fuerte
-  (decisión del usuario). La papelera se implementa por SO: macOS (`NSFileManager trashItemAtURL`), Linux (spec de
-  freedesktop) y Windows (`IFileOperation`).
+  (decisión del usuario).
+- Un volumen sin papelera (recurso de red, solo lectura, Windows por ahora) devuelve `NoTrash`: no se toca nada y la
+  UI ofrece borrar definitivamente. No es `Denied` ni `Failed`, porque la respuesta correcta de la UI es otra.
+
+### Papelera por SO
+- **macOS:** `-[NSFileManager trashItemAtURL:resultingItemURL:error:]` por el runtime de Objective-C (`objc_msgSend`
+  declarado con la firma exacta de cada método, sin reflection). Es la papelera de Finder: `~/.Trash` o
+  `.Trashes/uid` del volumen, también en FAT. Errores leídos de este SO: 4 → `NotFound`, 513 → `Denied`,
+  3328 (`NSFeatureUnsupportedError`, p. ej. solo lectura) → `NoTrash`. Restaurar renombra de vuelta sin reemplazar; no
+  hace falta Acceso total al disco (listar `~/.Trash` sí lo pediría, mover una entrada conocida no). "Devolver" de Finder
+  no conoce estas entradas: usa metadatos privados.
+- **Linux:** spec de papelera de freedesktop.org 1.0, compartida con el gestor de archivos del escritorio. Mismo
+  dispositivo que la papelera de casa (`$XDG_DATA_HOME/Trash`) → esa; otro → `$topdir/.Trash/$uid` si `.Trash` es una
+  carpeta real con sticky bit, si no `$topdir/.Trash-$uid`. El `.trashinfo` (ruta codificada como URL, relativa al
+  `topdir` fuera de casa) se crea primero con `O_EXCL` y reserva el nombre; después se renombra sin reemplazar. Nunca
+  se copia entre dispositivos: sin papelera usable es `NoTrash`.
+- **Windows: sin implementar.** `IFileOperation` necesita un sumidero de progreso COM solo para saber dónde quedó el
+  elemento, y restaurar depende del formato `$I`/`$R` de la Papelera. Demasiado para escribir sin poder ejecutarlo:
+  todo devuelve `NoTrash`. Decisión del usuario: queda para cuando haya una máquina o CI Windows donde ejecutarlo.
+- Pruebas: la misma suite de contrato (carpeta entera y vuelta, restaurar nunca reemplaza) en memoria y en disco, y el
+  motor (F8 y deshacer) sobre disco. En Linux la papelera de casa se redirige a la carpeta temporal; en macOS se usa la
+  real y cada prueba devuelve lo que tomó.
 
 ### Adaptador local
 - **P/Invoke en los tres SO** (decisión del usuario): `LibraryImport` sobre libc en macOS y Linux, y Win32 en Windows.

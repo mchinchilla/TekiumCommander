@@ -72,6 +72,9 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
         }
     }
 
+    /// <summary>Volumes (first path segment, e.g. "/d") whose entries cannot be trashed.</summary>
+    public HashSet<string> VolumesWithoutTrash { get; } = [];
+
     /// <summary>Entries in the trash.</summary>
     public int TrashCount
     {
@@ -454,6 +457,11 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
             if (!_nodes.ContainsKey(path.Path))
             {
                 return ValueTask.FromResult<TrashResult>(new NotFound(path));
+            }
+
+            if (VolumesWithoutTrash.Contains(Volume(path.Path)))
+            {
+                return ValueTask.FromResult<TrashResult>(new NoTrash(path));
             }
 
             _nodes.TryAdd("/.trash", new Node(FileEntryKind.Directory));

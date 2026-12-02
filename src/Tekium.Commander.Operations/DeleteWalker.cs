@@ -99,20 +99,26 @@ internal sealed class DeleteWalker(OperationContext context, bool permanent)
         context.Begin(entry.Path);
         if (provider is not ITrashFileSystemProvider trash)
         {
-            context.Fail(entry.Path, new TrashUnavailable(entry.Path));
-            return Step.NotDone;
+            return Unavailable(entry.Path);
         }
 
         TrashResult result = await trash.TrashAsync(entry.Path, context.Token).ConfigureAwait(false);
         return result switch
         {
             Trashed trashed => Trashed(trashed.Entry),
+            NoTrash => Unavailable(entry.Path),
             NotFound notFound => Fail(entry.Path, notFound),
             Denied denied => Fail(entry.Path, denied),
             Locked locked => Fail(entry.Path, locked),
             Failed failed => Fail(entry.Path, failed),
             Cancelled => Step.Stop,
         };
+    }
+
+    private Step Unavailable(VfsPath path)
+    {
+        context.Fail(path, new TrashUnavailable(path));
+        return Step.NotDone;
     }
 
     private async ValueTask<Step> DeleteTreeAsync(IWritableFileSystemProvider provider, EntrySnapshot entry)

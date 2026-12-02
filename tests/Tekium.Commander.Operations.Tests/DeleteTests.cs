@@ -76,6 +76,21 @@ public sealed class DeleteTests
         Assert.True(_fs.Exists("/d/sub/a.txt"));
     }
 
+    [Fact]
+    public async Task AVolumeWithoutATrashIsReportedAndOnlyItsEntriesStay()
+    {
+        _fs.VolumesWithoutTrash.Add("/d");
+
+        OperationReport report = await Delete(permanent: false, "/d", "/elsewhere/precious.txt");
+
+        ItemFailed failed = Assert.Single(report.Failed);
+        Assert.Equal(_fs.Path("/d"), failed.Path);
+        Assert.IsType<TrashUnavailable>(failed.Error.Value);
+        Assert.True(_fs.Exists("/d/sub/a.txt"));
+        Assert.False(_fs.Exists("/elsewhere/precious.txt"));
+        Assert.Equal(1, _fs.TrashCount);
+    }
+
     private Task<OperationReport> Delete(bool permanent, params string[] items) =>
         _engine.RunAsync(new DeleteRequest(Engine.Paths(_fs, items), permanent));
 }

@@ -1,15 +1,26 @@
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.FileSystem;
+using Tekium.Commander.FileSystem.Files;
 
 namespace Tekium.Commander.Operations.Tests;
 
-/// <summary>The contract against the real disk, in a temporary folder.</summary>
+/// <summary>
+/// The contract against the real disk, in a temporary folder. On Linux the home trash is redirected inside it; macOS
+/// has no such switch, so its tests use the real trash and always put back what they took.
+/// </summary>
 public sealed class LocalProviderContract : ProviderContract, IDisposable
 {
     private readonly TemporaryFolder _folder = new();
-    private readonly IWritableFileSystemProvider _provider =
-        (IWritableFileSystemProvider)new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs());
+    private readonly IWritableFileSystemProvider _provider;
+
+    public LocalProviderContract()
+    {
+        Func<ILocalFiles, ILocalTrash>? trash = OperatingSystem.IsLinux()
+            ? files => new FreedesktopTrash(files, _folder.Combine(".home-trash"))
+            : null;
+        _provider = new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs(), trash: trash);
+    }
 
     private protected override IWritableFileSystemProvider Provider => _provider;
 
