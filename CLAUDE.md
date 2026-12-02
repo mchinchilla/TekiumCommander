@@ -42,7 +42,7 @@ No instalar `dotnet-aspnetcore`, `dotnet-blazor`, `dotnet-maui`, `dotnet-winform
    dos copias del mismo tipo producen `InvalidCastException` en el ALC.
 7. **Sin `InvariantGlobalization`.** La ordenación de nombres depende de la cultura.
 8. **Ningún literal visible al usuario en código o XAML.** Todo texto sale del catálogo, por su clave generada.
-   Única excepción aceptada: el nombre de producto `TekiumCommander` (título de ventana), que es marca.
+   Única excepción aceptada: el nombre de producto `TekiumCommander` (título de ventana y nombre de la aplicación en la barra de menús de macOS), que es marca.
    `en` es la fuente de verdad; al agregar una clave se actualiza `lang/en.po` en el mismo commit.
    La clave es el `msgctxt`; el generador crea el miembro en `Strings` (ADR 0010). El guarda de XAML lo verifica.
 9. **Toda cantidad va por pluralización CLDR**, nunca `if (n == 1)` ni `string.Format` a mano. Hay idiomas con 3, 4 y 6 formas plurales.

@@ -1,7 +1,9 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Tekium.Commander.App.App"
+             Name="TekiumCommander"
              RequestedThemeVariant="Dark">
+  <!-- Name: what macOS shows in the menu bar ("Avalonia Application" otherwise). Brand, like the window title. -->
   <!-- Brand tokens and styles live in Themes/ so headless tests load exactly the same ones. -->
   <Application.Resources>
     <ResourceDictionary>

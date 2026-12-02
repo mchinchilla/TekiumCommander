@@ -14,5 +14,8 @@
     <ProjectReference Include="../../src/Tekium.Commander.App/Tekium.Commander.App.csproj" />
     <!-- The in-memory file system, for operations driven from the view models. -->
     <ProjectReference Include="../Tekium.Commander.Testing/Tekium.Commander.Testing.csproj" />
+    <!-- Archives on the real disk, opened by the real plugin's module (referenced directly, not loaded as a plugin). -->
+    <ProjectReference Include="../../src/Tekium.Commander.FileSystem/Tekium.Commander.FileSystem.csproj" />
+    <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.Archives/Tekium.Commander.Plugin.Archives.csproj" />
   </ItemGroup>
 </Project>

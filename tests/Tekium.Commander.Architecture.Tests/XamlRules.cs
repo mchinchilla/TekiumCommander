@@ -10,7 +10,7 @@ namespace Tekium.Commander.Architecture.Tests;
 /// </summary>
 internal static partial class XamlRules
 {
-    /// <summary>Product name: brand, accepted exception to invariant 8, only as the window title.</summary>
+    /// <summary>Product name: brand, accepted exception to invariant 8, as the window title (and the application name).</summary>
     private const string Brand = "TekiumCommander";
 
     private static readonly HashSet<string> TextProperties =

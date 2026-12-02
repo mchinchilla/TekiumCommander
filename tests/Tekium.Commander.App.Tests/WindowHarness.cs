@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia.Threading;
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.FileSystem;
+using Tekium.Commander.Abstractions.Modules;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
 using Tekium.Commander.App.Startup;
@@ -19,10 +20,19 @@ internal sealed class WindowHarness : IDisposable
     private readonly PanelViewModel _left;
     private readonly PanelViewModel _right;
 
-    public WindowHarness(IFileSystemProvider provider, VfsPath start, LanguageCatalogs? languages = null)
+    /// <param name="provider">The file system the panels start on.</param>
+    /// <param name="start">Where they start.</param>
+    /// <param name="languages">Catalogs; the repository's by default.</param>
+    /// <param name="modules">More modules, loaded after the provider's (a plugin's module, referenced directly).</param>
+    public WindowHarness(IFileSystemProvider provider, VfsPath start, LanguageCatalogs? languages = null, params ITekiumModule[] modules)
     {
         var catalog = new ModuleCatalog();
         catalog.Load(new SingleProviderModule(provider));
+        foreach (ITekiumModule module in modules)
+        {
+            catalog.Load(module);
+        }
+
         RowFormat format = Formats.Invariant();
         _left = new PanelViewModel(catalog, format);
         _right = new PanelViewModel(catalog, format);

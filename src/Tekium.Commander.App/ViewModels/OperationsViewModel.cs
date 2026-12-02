@@ -128,6 +128,13 @@ internal sealed partial class OperationsViewModel : ObservableObject
             return;
         }
 
+        // A move ends by removing the sources: refused where nothing can be removed, before asking anything.
+        if (kind == TransferKind.Move && !IsWritable(from.Path))
+        {
+            await prompts.ShowReportAsync([_strings.RefuseReadOnlyMove]);
+            return;
+        }
+
         string? problem = null;
         VfsPath target;
         while (true)
@@ -139,12 +146,18 @@ internal sealed partial class OperationsViewModel : ObservableObject
             }
 
             target = VfsPaths.FromTyped(to.Path, typed.Trim());
-            if (await IsFolderAsync(target))
+            if (!await IsFolderAsync(target))
+            {
+                problem = _strings.DialogTargetNotAFolder(typed.Trim());
+            }
+            else if (!IsWritable(target))
+            {
+                problem = _strings.DialogTargetReadOnly(typed.Trim());
+            }
+            else
             {
                 break;
             }
-
-            problem = _strings.DialogTargetNotAFolder(typed.Trim());
         }
 
         OperationRequest request = kind == TransferKind.Copy ? new CopyRequest(sources, target) : new MoveRequest(sources, target);
@@ -162,8 +175,18 @@ internal sealed partial class OperationsViewModel : ObservableObject
     private async Task DeleteCoreAsync(PanelViewModel panel, PanelViewModel other, bool permanent)
     {
         IReadOnlyList<VfsPath> items = panel.Selection();
-        if (items.Count == 0 || Prompts is not { } prompts
-            || !await prompts.ConfirmDeleteAsync(permanent ? DeleteKind.Permanent : DeleteKind.Trash, items.Count))
+        if (items.Count == 0 || Prompts is not { } prompts)
+        {
+            return;
+        }
+
+        if (!IsWritable(panel.Path))
+        {
+            await prompts.ShowReportAsync([_strings.RefuseReadOnlyHere]);
+            return;
+        }
+
+        if (!await prompts.ConfirmDeleteAsync(permanent ? DeleteKind.Permanent : DeleteKind.Trash, items.Count))
         {
             return;
         }
@@ -194,7 +217,18 @@ internal sealed partial class OperationsViewModel : ObservableObject
 
     private async Task NewFolderCoreAsync(PanelViewModel panel, PanelViewModel other)
     {
-        if (Prompts is not { } prompts || await prompts.AskFolderNameAsync() is not { } typed)
+        if (Prompts is not { } prompts)
+        {
+            return;
+        }
+
+        if (!IsWritable(panel.Path))
+        {
+            await prompts.ShowReportAsync([_strings.RefuseReadOnlyHere]);
+            return;
+        }
+
+        if (await prompts.AskFolderNameAsync() is not { } typed)
         {
             return;
         }
@@ -304,6 +338,10 @@ internal sealed partial class OperationsViewModel : ObservableObject
         IsAbsolute(path) && _catalog.TryGetFileSystem(path.Scheme, out IFileSystemProvider? provider)
             ? Task.Run(() => IsFolderAsync(provider, path))
             : Task.FromResult(false);
+
+    /// <summary>Whether the provider of <paramref name="path"/> can write at all: an archive cannot (docs/adr/0017).</summary>
+    private bool IsWritable(VfsPath path) =>
+        _catalog.TryGetFileSystem(path.Scheme, out IFileSystemProvider? provider) && provider is IWritableFileSystemProvider;
 
     private static bool IsAbsolute(VfsPath path) =>
         path.Scheme == VfsPath.LocalScheme ? Path.IsPathFullyQualified(path.Path) : path.Path.StartsWith('/', StringComparison.Ordinal);

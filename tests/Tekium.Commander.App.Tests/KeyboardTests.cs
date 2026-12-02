@@ -5,6 +5,7 @@ using Avalonia.VisualTree;
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.App.Tests.Operations;
+using Tekium.Commander.Testing;
 using Xunit;
 
 namespace Tekium.Commander.App.Tests;
@@ -177,16 +178,18 @@ public sealed class KeyboardTests
     [Fact]
     public async Task FunctionKeysAndUndoAskForTheirOperationButNotFromATextBox()
     {
-        var provider = new ScriptedProvider();
-        provider.Answer(new Listed(Listings.With(Listings.Here, "a.txt", "b.txt")));
-        provider.Answer(new Listed(Listings.With(Listings.Here, "a.txt", "b.txt")));
+        // Writable: in a read-only location the keys refuse before asking (ArchivePanelTests).
+        var fs = new MemoryFileSystem();
+        fs.AddDirectory("/here");
+        fs.AddFile("/here/a.txt", "a");
+        fs.AddFile("/here/b.txt", "b");
 
         List<string> asked = [];
         int askedAfterTextBox = -1;
         await Session().Dispatch(
             async () =>
             {
-                using var harness = new WindowHarness(provider, Listings.Here);
+                using var harness = new WindowHarness(fs, fs.Path("/here"));
                 var prompts = new ScriptedPrompts();
                 prompts.Targets.Enqueue(null);
                 prompts.Targets.Enqueue(null);

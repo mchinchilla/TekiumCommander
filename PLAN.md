@@ -9,7 +9,7 @@ hasta que corra la CI. M3: contrato 0.3, motor de operaciones, adaptador local d
 marcado, F5–F8 y deshacer con diálogos reales, aceptación sobre la ventana real (copia masiva con conflictos sin perder
 archivos) y copia de 1 GB dentro del presupuesto contra `cp` (ADR 0013, 0014, §4). Diferida por decisión: la papelera
 de Windows (hoy responde "sin papelera" y se ofrece el borrado definitivo). M4 en curso: host de plugins con descarga
-probada sin fugas (ADR 0015); contrato 0.4 (ADR 0016); proveedor ZIP (ADR 0017); faltan entrar con Enter, la carga en la app y TAR.
+probada sin fugas (ADR 0015); contrato 0.4 (ADR 0016); proveedor ZIP (ADR 0017); Enter entra al zip y F5–F8 respetan su solo lectura; faltan la carga en la app y TAR.
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---

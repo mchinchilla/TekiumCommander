@@ -51,5 +51,10 @@ listado). Un gestor de archivos abre zips de terceros: dañados, con nombres hos
 - El plugin real se carga desde su carpeta con `PluginHost`, lee una entrada comprimida por el catálogo, se descarga y
   su contexto se recolecta (verificado en rojo reteniendo el proveedor). El motor copia una carpeta del zip al disco
   con contenido y horas, y rechaza copiar dentro del zip (`NotWritable`).
+- En el panel: Enter sobre un archivo cuyo nombre coincide con un formato registrado entra a él (solo el nombre:
+  ningún código de plugin corre por los demás archivos); Backspace en su raíz vuelve a la carpeta con el cursor sobre
+  el archivo. Dentro de una ubicación sin escritura, F7, F8 y Shift+F8 avisan antes de preguntar nada; F6 avisa que hay
+  que copiar en lugar de mover; un destino de F5/F6 de solo lectura es un problema en el mismo diálogo, no un fallo
+  después. Probado sobre la ventana real con el disco y el módulo real; cada guarda verificada en rojo al quitarla.
 - Límites de M4: las entradas rechazadas no se informan en la interfaz (el índice las cuenta); un zip64 *con* datos
   antepuestos no se lee; no se mide aún listar un zip de 100 000 entradas ni la primera entrada a un zip (paso 6).

@@ -206,6 +206,21 @@ msgctxt "dialog.target.not_a_folder"
 msgid "“{0}” is not an existing folder."
 msgstr "“{0}” no es una carpeta existente."
 
+#. The typed target can be read but not written (inside an archive). {0}: the path as typed
+msgctxt "dialog.target.read_only"
+msgid "“{0}” is read-only: nothing can be copied or moved there."
+msgstr "“{0}” es de solo lectura: ahí no se puede copiar ni mover nada."
+
+#. New folder or delete in a location that cannot be written (inside an archive)
+msgctxt "refuse.read_only.here"
+msgid "This location is read-only: nothing can be created or deleted here."
+msgstr "Esta ubicación es de solo lectura: aquí no se puede crear ni borrar nada."
+
+#. Move from a location that cannot be written (inside an archive): its items cannot be removed afterwards
+msgctxt "refuse.read_only.move"
+msgid "Items in a read-only location cannot be moved. Copy them instead."
+msgstr "Lo que está en una ubicación de solo lectura no se puede mover; cópialo en su lugar."
+
 #. New folder dialog title
 msgctxt "dialog.new_folder.title"
 msgid "New folder"

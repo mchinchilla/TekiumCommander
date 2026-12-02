@@ -221,7 +221,10 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// <returns>Completion; never faults for I/O outcomes.</returns>
     public Task LoadAsync(VfsPath path) => NavigateAsync(path, record: true);
 
-    /// <summary>Enter on a row: into a folder, or up for "..". Files open in M3.</summary>
+    /// <summary>
+    /// Enter on a row: into a folder, up for "..", or into a file a module opens as a folder (an archive, matched by
+    /// name only: no plugin code runs for other files; docs/adr/0016).
+    /// </summary>
     [RelayCommand]
     public Task OpenSelectedAsync()
     {
@@ -236,7 +239,14 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             return UpAsync();
         }
 
-        return row.IsDirectory ? LoadAsync(VfsPaths.Child(_path, row.Name)) : Task.CompletedTask;
+        if (row.IsDirectory)
+        {
+            return LoadAsync(VfsPaths.Child(_path, row.Name));
+        }
+
+        return _catalog.TryGetArchiveScheme(row.Name, out string? scheme)
+            ? LoadAsync(VfsPath.Inside(VfsPaths.Child(_path, row.Name), scheme))
+            : Task.CompletedTask;
     }
 
     /// <summary>Backspace: to the parent, with the cursor on the folder just left.</summary>
