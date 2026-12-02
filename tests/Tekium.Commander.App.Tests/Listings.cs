@@ -18,6 +18,18 @@ internal static class Listings
         return builder.Build(Here);
     }
 
+    /// <summary>The names-only first look at <see cref="Of"/>: same names, metadata pending.</summary>
+    public static DirectoryListing Names(int count)
+    {
+        using var builder = new DirectoryListingBuilder();
+        for (int i = 0; i < count; i++)
+        {
+            builder.Add($"file-{i:D6}.txt".AsSpan(), FileEntryKind.File, FileEntryAttributes.MetadataPending, 0, 0);
+        }
+
+        return builder.Build(Here);
+    }
+
     /// <summary>Folders first in the given order, then files; every entry has size = its position.</summary>
     public static DirectoryListing With(VfsPath path, params string[] names)
     {

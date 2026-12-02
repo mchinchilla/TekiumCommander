@@ -8,7 +8,7 @@ caso sea un cambio incompatible**: un plugin compilado contra la versión anteri
 conoce el caso nuevo.
 
 ## Decisión
-- `ContractVersion.Major`/`Minor` en `Abstractions`. Hoy `0.1`.
+- `ContractVersion.Major`/`Minor` en `Abstractions`. Hoy `0.2` (0.2: `ListNamesAsync`, ADR 0012).
 - `Major` sube ante cualquier cambio incompatible, **incluido un caso nuevo en una union pública**. `Minor` sube ante
   adiciones compatibles (un miembro nuevo en un registro, un tipo nuevo).
 - En M4, el manifiesto de cada plugin declara la versión de contrato contra la que compiló. El host **no carga** un

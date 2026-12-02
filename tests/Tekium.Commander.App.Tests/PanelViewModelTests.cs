@@ -1,7 +1,6 @@
 using System.Globalization;
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Listing;
-using Tekium.Commander.Abstractions.Modules;
 using Tekium.Commander.App.Panels;
 using Tekium.Commander.App.Tests.Localization;
 using Tekium.Commander.App.ViewModels;
@@ -309,11 +308,4 @@ public sealed class PanelViewModelTests : IDisposable
     public void Dispose() => _panel.Dispose();
 
     private string[] Names() => [.. _panel.Rows.Select(row => row.Name)];
-
-    private sealed class SingleProviderModule(ScriptedProvider provider) : ITekiumModule
-    {
-        public string Id => "test";
-
-        public void Register(IModuleRegistry registry) => registry.AddFileSystem(provider);
-    }
 }

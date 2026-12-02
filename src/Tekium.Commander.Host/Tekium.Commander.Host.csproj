@@ -11,6 +11,10 @@
   <PropertyGroup>
     <PublishReadyToRun>true</PublishReadyToRun>
     <PublishReadyToRunComposite>true</PublishReadyToRunComposite>
+    <!-- Code that R2R did not precompile is JIT-compiled optimized at once instead of at tier 0 (QuickJit affects only
+         that code). The sort runs through such code: its first ~5 runs in a session took 36-68 ms for 100 000 names,
+         against ~20 ms once tiered up; TieredPGO=0 did not change that. No measurable startup cost. docs/adr/0012. -->
+    <TieredCompilationQuickJit>false</TieredCompilationQuickJit>
     <SelfContained>true</SelfContained>
     <UseCurrentRuntimeIdentifier>true</UseCurrentRuntimeIdentifier>
     <TieredPGO>true</TieredPGO>

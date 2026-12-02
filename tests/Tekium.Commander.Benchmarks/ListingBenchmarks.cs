@@ -22,7 +22,7 @@ public class ListingBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        _provider = new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs());
+        _provider = new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs(), DirectoryReaders.NamesForCurrentOs());
         _path = VfsPath.Local(BenchmarkDirectory.Ensure());
     }
 
@@ -31,6 +31,16 @@ public class ListingBenchmarks
     public async Task<int> ListAndSort100k()
     {
         ListResult result = await _provider.ListAsync(_path, CancellationToken.None).ConfigureAwait(false);
+        using DirectoryListing listing = ((Listed)result.Value!).Listing;
+        using SortedView view = SortedView.Create(listing, SortSpec.ByName, ViewFilter.Default, Spanish);
+        return view.Count;
+    }
+
+    /// <summary>The names-only first look of a large directory (docs/adr/0012): names, then filter and sort by name.</summary>
+    [Benchmark]
+    public async Task<int> NamesAndSort100k()
+    {
+        ListResult result = await _provider.ListNamesAsync(_path, CancellationToken.None).ConfigureAwait(false);
         using DirectoryListing listing = ((Listed)result.Value!).Listing;
         using SortedView view = SortedView.Create(listing, SortSpec.ByName, ViewFilter.Default, Spanish);
         return view.Count;

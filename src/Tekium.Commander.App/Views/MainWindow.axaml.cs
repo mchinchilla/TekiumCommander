@@ -48,7 +48,11 @@ internal sealed partial class MainWindow : Window
         await _viewModel.Left.LoadAsync(_options.InitialPath);
         LeftPanel.FocusRows();
         await FirstRenderProbe.FirstFrameAsync(this, _options, _viewModel.Left);
+        // A names-first look is still completing: reads of one directory serialize in the kernel, so the right panel
+        // would only queue behind it and slow it down (docs/adr/0012).
+        await _viewModel.Left.Completed;
         await _viewModel.Right.LoadAsync(_options.InitialPath);
+        await _viewModel.Right.Completed;
         await FirstRenderProbe.MeasureNavigationAsync(this, _options, _viewModel.Left);
         Dispatcher.UIThread.Post(_viewModel.LoadLanguages, DispatcherPriority.Background);
     }

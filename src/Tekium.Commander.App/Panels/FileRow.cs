@@ -59,6 +59,8 @@ internal sealed class FileRow
         bool directory = entry.IsDirectory;
         int dot = directory ? -1 : name.AsSpan().LastIndexOf('.');
         bool split = dot > 0 && dot < name.Length - 1;
+        // Names-first listing: size and time are unknown, not zero or 1970. Blank until the full listing replaces it.
+        bool pending = (entry.Attributes & FileEntryAttributes.MetadataPending) != 0;
         return new FileRow(
             rowIndex,
             name,
@@ -67,7 +69,7 @@ internal sealed class FileRow
             false,
             directory,
             (entry.Attributes & FileEntryAttributes.Hidden) != 0,
-            directory ? string.Empty : format.Size(entry.Size),
-            format.Date(entry.LastWriteTimeUtc));
+            directory || pending ? string.Empty : format.Size(entry.Size),
+            pending ? string.Empty : format.Date(entry.LastWriteTimeUtc));
     }
 }

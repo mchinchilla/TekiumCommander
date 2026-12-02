@@ -18,4 +18,10 @@ public enum FileEntryAttributes
 
     /// <summary>A <see cref="FileEntryKind.SymbolicLink"/> whose target is a directory.</summary>
     LinkToDirectory = 8,
+
+    /// <summary>
+    /// Name and directory-ness only (<see cref="FileSystem.IFileSystemProvider.ListNamesAsync"/>): size, time and the
+    /// other flags are unknown, not zero. A link to a directory reads as <see cref="FileEntryKind.Directory"/>.
+    /// </summary>
+    MetadataPending = 16,
 }

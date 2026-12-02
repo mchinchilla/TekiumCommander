@@ -23,6 +23,7 @@ public sealed class DirectoryListingBuilder : IDisposable
     private int _count;
     private int _nameChunkCount;
     private int _nameUsed = NameChunkSize;
+    private bool _pending;
 
     /// <summary>Entries added so far.</summary>
     public int Count => _count;
@@ -67,7 +68,8 @@ public sealed class DirectoryListingBuilder : IDisposable
     /// <returns>The listing; the caller owns it.</returns>
     public DirectoryListing Build(VfsPath path)
     {
-        var listing = new DirectoryListing(path, _entryChunks, _count, _nameChunks, _nameChunkCount);
+        var listing = new DirectoryListing(path, _entryChunks, _count, _nameChunks, _nameChunkCount, _pending);
+        _pending = false;
         _entryChunks = new FileEntry[4][];
         _nameChunks = new byte[4][];
         _count = 0;
@@ -83,6 +85,7 @@ public sealed class DirectoryListingBuilder : IDisposable
         _count = 0;
         _nameChunkCount = 0;
         _nameUsed = NameChunkSize;
+        _pending = false;
     }
 
     private Span<byte> ReserveName(int length, out int offset)
@@ -106,6 +109,7 @@ public sealed class DirectoryListingBuilder : IDisposable
 
     private void AppendEntry(in FileEntry entry)
     {
+        _pending |= (entry.Attributes & FileEntryAttributes.MetadataPending) != 0;
         int chunk = _count >> EntryChunkShift;
         int slot = _count & (EntryChunkSize - 1);
         if (slot == 0)

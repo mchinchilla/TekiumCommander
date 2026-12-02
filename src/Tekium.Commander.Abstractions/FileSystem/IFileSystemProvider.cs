@@ -22,4 +22,15 @@ public interface IFileSystemProvider
     /// <see cref="DirectoryListing"/> and must dispose it.
     /// </returns>
     ValueTask<ListResult> ListAsync(VfsPath path, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Lists names and directory-ness, as fast as the provider can, for a first look at a large directory. Entries
+    /// may carry <see cref="FileEntryAttributes.MetadataPending"/> (then <see cref="DirectoryListing.HasPendingMetadata"/>
+    /// is set) and the caller follows with <see cref="ListAsync"/>. The default is the full listing, so a provider
+    /// without a cheaper path implements nothing (contract 0.2, additive).
+    /// </summary>
+    /// <param name="path">Directory to list.</param>
+    /// <param name="cancellationToken">Cancels the listing; the result is then <see cref="Cancelled"/>.</param>
+    /// <returns>Same ownership rules as <see cref="ListAsync"/>.</returns>
+    ValueTask<ListResult> ListNamesAsync(VfsPath path, CancellationToken cancellationToken) => ListAsync(path, cancellationToken);
 }

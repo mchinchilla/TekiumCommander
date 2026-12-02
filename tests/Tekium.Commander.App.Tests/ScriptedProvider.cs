@@ -8,6 +8,7 @@ namespace Tekium.Commander.App.Tests;
 internal sealed class ScriptedProvider : IFileSystemProvider
 {
     private readonly Queue<Task<ListResult>> _answers = new();
+    private readonly Queue<ListResult> _nameAnswers = new();
 
     public string Scheme => VfsPath.LocalScheme;
 
@@ -21,11 +22,28 @@ internal sealed class ScriptedProvider : IFileSystemProvider
 
     public void Answer(ListResult result) => _answers.Enqueue(Task.FromResult(result));
 
+    /// <summary>Scripts the next <see cref="ListNamesAsync"/>; without one it behaves as the default (full listing).</summary>
+    public void AnswerNames(ListResult result) => _nameAnswers.Enqueue(result);
+
+    /// <summary>Names-first requests that were answered from <see cref="AnswerNames"/>.</summary>
+    public int NameRequests { get; private set; }
+
     public TaskCompletionSource<ListResult> AnswerLater()
     {
         var pending = new TaskCompletionSource<ListResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         _answers.Enqueue(pending.Task);
         return pending;
+    }
+
+    public ValueTask<ListResult> ListNamesAsync(VfsPath path, CancellationToken cancellationToken)
+    {
+        if (_nameAnswers.Count == 0)
+        {
+            return ListAsync(path, cancellationToken);
+        }
+
+        NameRequests++;
+        return ValueTask.FromResult(_nameAnswers.Dequeue());
     }
 
     public async ValueTask<ListResult> ListAsync(VfsPath path, CancellationToken cancellationToken)

@@ -30,6 +30,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     private SortedView? _view;
     private Task _viewWork = Task.CompletedTask;
     private Task _settled = Task.CompletedTask;
+    private Task _completed = Task.CompletedTask;
     private int _viewGeneration;
     private VfsPath _path;
     private PanelState _state;
@@ -115,6 +116,18 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
     /// <summary>Completes when the last re-sort or re-filter has been shown (or dropped). For tests and probes.</summary>
     public Task Settled => _settled;
+
+    /// <summary>
+    /// Completes when the full listing has replaced a names-only first look (or dropped it); already complete when the
+    /// last navigation showed the full listing directly. For tests and probes.
+    /// </summary>
+    public Task Completed => _completed;
+
+    /// <summary>
+    /// Below this many entries a names-only first look is not shown: the full listing follows within a few ms, and
+    /// showing both would blink the size and date columns (docs/adr/0012).
+    /// </summary>
+    internal const int ProvisionalMinimum = 10_000;
 
     /// <summary>Lists <paramref name="path"/> and records it in the history.</summary>
     /// <returns>Completion; never faults for I/O outcomes.</returns>
@@ -220,7 +233,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 #pragma warning disable CA2000
         var loading = new CancellationTokenSource();
 #pragma warning restore CA2000
-        _early = new EarlyLoad(path, _sort, ShowHidden, FilterText, loading, Fetch(provider, path, _sort, Filter, _format.Collation, loading.Token));
+        _early = new EarlyLoad(path, _sort, ShowHidden, FilterText, loading, Fetch(provider, path, _sort, Filter, _format.Collation, namesFirst: true, loading.Token));
     }
 
     private async Task NavigateAsync(VfsPath path, bool record)
@@ -246,23 +259,54 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         Location = path.Path;
         State = new PanelLoading();
 
-        IFileSystemProvider? provider = null;
-        if (early is null && !_catalog.TryGetFileSystem(path.Scheme, out provider))
+        _completed = Task.CompletedTask;
+        if (!_catalog.TryGetFileSystem(path.Scheme, out IFileSystemProvider? provider))
         {
             Trace.TraceWarning("panel: no provider for scheme '{0}'", path.Scheme);
             Arrive(path, record, null, null, new PanelNoProvider(path.Scheme), null);
             return;
         }
 
-        (ListResult result, SortedView? view, long started, long listedAt) =
-            await (early?.Work ?? Fetch(provider!, path, _sort, Filter, _format.Collation, loading.Token));
-        long sorted = Stopwatch.GetTimestamp();
+        PanelFetch fetch = await (early?.Work ?? Fetch(provider, path, _sort, Filter, _format.Collation, namesFirst: true, loading.Token));
+        if (!Show(fetch, path, record, focusName, loading))
+        {
+            return;
+        }
+
+        LastLoad = new LoadTiming(fetch.Started, fetch.Listed, fetch.Sorted, Stopwatch.GetTimestamp(), fetch.Provisional);
+        if (fetch.Provisional)
+        {
+            _completed = CompleteAsync(provider, path, loading);
+        }
+    }
+
+    /// <summary>
+    /// Second phase of a names-first navigation: the full listing replaces the first look, cursor kept by name.
+    /// A re-sort or re-filter made meanwhile is applied again over the full listing.
+    /// </summary>
+    private async Task CompleteAsync(IFileSystemProvider provider, VfsPath path, CancellationTokenSource loading)
+    {
+        int generation = _viewGeneration;
+        PanelFetch fetch = await Fetch(provider, path, _sort, Filter, _format.Collation, namesFirst: false, loading.Token);
+        string? keep = (uint)SelectedIndex < (uint)Rows.Count ? Rows[SelectedIndex].Name : null;
+        bool resort = generation != _viewGeneration;
+        if (Show(fetch, path, record: false, keep, loading) && resort)
+        {
+            _settled = RefreshViewAsync();
+        }
+    }
+
+    /// <summary>Presents what a fetch brought back, unless a newer navigation superseded it or it was cancelled.</summary>
+    /// <returns>True when it was presented.</returns>
+    private bool Show(PanelFetch fetch, VfsPath path, bool record, string? focusName, CancellationTokenSource loading)
+    {
+        ListResult result = fetch.Result;
         if (!ReferenceEquals(_loading, loading))
         {
             // A newer navigation superseded this one: drop whatever came back.
-            view?.Dispose();
+            fetch.View?.Dispose();
             ListingOf(result)?.Dispose();
-            return;
+            return false;
         }
 
         (DirectoryListing? listing, PanelState state) = result switch
@@ -278,7 +322,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
         if (result.Value is Cancelled)
         {
-            return;
+            return false;
         }
 
         if (state.Value is not PanelReady)
@@ -286,19 +330,43 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             Trace.TraceWarning("panel: listing {0} ended as {1}", path, result.Value?.GetType().Name);
         }
 
-        Arrive(path, record, listing, view, state, focusName);
-        LastLoad = new LoadTiming(started, listedAt, sorted, Stopwatch.GetTimestamp());
+        Arrive(path, record, listing, fetch.View, state, focusName);
+        return true;
     }
 
-    /// <summary>List and sort in one pool job: no hop through the UI thread between them (it may be rendering).</summary>
-    private static Task<PanelFetch> Fetch(IFileSystemProvider provider, VfsPath path, SortSpec sort, ViewFilter filter, CompareInfo collation, CancellationToken cancellationToken) =>
+    /// <summary>
+    /// List and sort in one pool job: no hop through the UI thread between them (it may be rendering).
+    /// <paramref name="namesFirst"/>: ask for names first and keep them as a provisional first look when the directory is
+    /// large and the order needs no metadata; otherwise go on to the full listing in the same job (docs/adr/0012).
+    /// </summary>
+    private static Task<PanelFetch> Fetch(IFileSystemProvider provider, VfsPath path, SortSpec sort, ViewFilter filter, CompareInfo collation, bool namesFirst, CancellationToken cancellationToken) =>
         Task.Run(async () =>
         {
             long started = Stopwatch.GetTimestamp();
-            ListResult result = await provider.ListAsync(path, cancellationToken).ConfigureAwait(false);
+            bool provisional = false;
+            ListResult result;
+            if (namesFirst)
+            {
+                result = await provider.ListNamesAsync(path, cancellationToken).ConfigureAwait(false);
+                if (ListingOf(result) is { HasPendingMetadata: true } names)
+                {
+                    provisional = names.Count >= ProvisionalMinimum && (sort.Column is SortColumn.Name or SortColumn.Extension);
+                    if (!provisional)
+                    {
+                        names.Dispose();
+                        result = await provider.ListAsync(path, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+            }
+            else
+            {
+                result = await provider.ListAsync(path, cancellationToken).ConfigureAwait(false);
+            }
+
             long listed = Stopwatch.GetTimestamp();
             DirectoryListing? read = ListingOf(result);
-            return new PanelFetch(result, read is null ? null : SortedView.Create(read, sort, filter, collation), started, listed);
+            SortedView? view = read is null ? null : SortedView.Create(read, sort, filter, collation);
+            return new PanelFetch(result, view, started, listed, Stopwatch.GetTimestamp(), provisional);
         }, CancellationToken.None);
 
     /// <summary>Releases what an abandoned early load brings back, whenever it does.</summary>

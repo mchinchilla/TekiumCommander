@@ -11,6 +11,7 @@ namespace Tekium.Commander.App.Startup;
 /// <list type="bullet">
 /// <item><c>main->first-render</c>: process start to the first frame showing the first panel's rows (cold start).</item>
 /// <item><c>navigate->render</c>: listing the same directory again with the window up, to the frame showing it.</item>
+/// <item><c>navigate->complete</c>: when that frame was a names-only first look, to the frame with the full listing.</item>
 /// </list>
 /// Log lines are never translated.
 /// </summary>
@@ -44,9 +45,23 @@ internal static class FirstRenderProbe
         long navigatedAt = Stopwatch.GetTimestamp();
         await panel.LoadAsync(options.InitialPath);
         LoadTiming load = panel.LastLoad;
+        var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         AfterRender(topLevel, () =>
         {
-            Print($"startup: navigate->render {Since(navigatedAt):F1} ms (list {load.ListMilliseconds:F1}, sort {load.SortMilliseconds:F1}, present {load.PresentMilliseconds:F1}); rows {panel.Rows.Count}; realized {panel.Rows.MaterializedCount}");
+            string look = load.Provisional ? "names only" : "full";
+            Print($"startup: navigate->render {Since(navigatedAt):F1} ms, {look} (list {load.ListMilliseconds:F1}, sort {load.SortMilliseconds:F1}, present {load.PresentMilliseconds:F1}); rows {panel.Rows.Count}; realized {panel.Rows.MaterializedCount}");
+            shown.SetResult();
+            return Task.CompletedTask;
+        });
+        await shown.Task;
+        await panel.Completed;
+        AfterRender(topLevel, () =>
+        {
+            if (load.Provisional)
+            {
+                Print($"startup: navigate->complete {Since(navigatedAt):F1} ms; rows {panel.Rows.Count}");
+            }
+
             if (options.Trace.ExitAfterFirstRender
                 && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {

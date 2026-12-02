@@ -14,10 +14,11 @@ public sealed class DirectoryListing : IDisposable
     private byte[][]? _nameChunks;
     private readonly int _nameChunkCount;
 
-    internal DirectoryListing(VfsPath path, FileEntry[][] entryChunks, int count, byte[][] nameChunks, int nameChunkCount)
+    internal DirectoryListing(VfsPath path, FileEntry[][] entryChunks, int count, byte[][] nameChunks, int nameChunkCount, bool hasPendingMetadata)
     {
         Path = path;
         Count = count;
+        HasPendingMetadata = hasPendingMetadata;
         _entryChunks = entryChunks;
         _nameChunks = nameChunks;
         _nameChunkCount = nameChunkCount;
@@ -28,6 +29,9 @@ public sealed class DirectoryListing : IDisposable
 
     /// <summary>Number of entries.</summary>
     public int Count { get; }
+
+    /// <summary>Some entry carries <see cref="FileEntryAttributes.MetadataPending"/>: a names-only first look.</summary>
+    public bool HasPendingMetadata { get; }
 
     /// <summary>Entry at <paramref name="index"/>.</summary>
     /// <param name="index">Zero-based index, provider order.</param>

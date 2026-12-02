@@ -70,8 +70,9 @@ TEKIUM_EXIT_AFTER_FIRST_RENDER=1 <publish>/TekiumCommander <ruta>   # mide arran
 ```
 
 Los benchmarks tienen presupuestos (ver `PLAN.md` §4) y fallan el build si se exceden. No subirlos para que pase: investigar la regresión.
-En macOS el listado depende de la caché de vnodes del sistema (~92 ms recién creado, ~230 ms con la caché llena; ADR 0011).
-Reportar siempre en qué estado se midió; un directorio recién creado es el mejor caso, no la referencia.
+En macOS el listado depende de si los archivos del directorio tienen vnodes vivos (~92 ms recién creado o tocado, ~230 ms
+en primera visita; ADR 0011). Reportar siempre en qué estado se midió: recién creado es el mejor caso, no la referencia.
+Para medir la primera visita: `find /System /Library /usr /Applications -xdev >/dev/null` antes de la corrida.
 
 ## Flujo de trabajo esperado
 

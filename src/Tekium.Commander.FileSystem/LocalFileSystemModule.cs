@@ -11,7 +11,7 @@ internal sealed class LocalFileSystemModule : ITekiumModule
     public void Register(IModuleRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
-        RegistrationResult result = registry.AddFileSystem(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()));
+        RegistrationResult result = registry.AddFileSystem(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs(), DirectoryReaders.NamesForCurrentOs()));
         if (result.Value is SchemeTaken taken)
         {
             // Without the local disk the app is unusable: say so loudly in the log (never translated).

@@ -6,13 +6,18 @@ using Tekium.Commander.FileSystem.Reading;
 namespace Tekium.Commander.FileSystem;
 
 /// <summary>The <c>file</c> scheme. Copy, write and rename arrive in M3; until then it advertises no capabilities.</summary>
-internal sealed class LocalFileSystemProvider(IDirectoryReader reader) : IFileSystemProvider
+internal sealed class LocalFileSystemProvider(IDirectoryReader reader, IDirectoryReader? names = null) : IFileSystemProvider
 {
     public string Scheme => VfsPath.LocalScheme;
 
     public FileSystemCapabilities Capabilities => FileSystemCapabilities.None;
 
-    public async ValueTask<ListResult> ListAsync(VfsPath path, CancellationToken cancellationToken)
+    public ValueTask<ListResult> ListAsync(VfsPath path, CancellationToken cancellationToken) => ReadAsync(reader, path, cancellationToken);
+
+    public ValueTask<ListResult> ListNamesAsync(VfsPath path, CancellationToken cancellationToken) =>
+        ReadAsync(names ?? reader, path, cancellationToken);
+
+    private static async ValueTask<ListResult> ReadAsync(IDirectoryReader reader, VfsPath path, CancellationToken cancellationToken)
     {
         if (!string.Equals(path.Scheme, VfsPath.LocalScheme, StringComparison.OrdinalIgnoreCase))
         {

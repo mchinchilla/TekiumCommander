@@ -52,12 +52,19 @@ foreach (BenchmarkReport report in summary.Reports)
     }
 
     string name = report.BenchmarkCase.Descriptor.WorkloadMethod.Name;
-    TimeSpan budget = name == nameof(ListingBenchmarks.ListAndSort100k) ? Budgets.ListAndSort100k : Budgets.List100k;
     var mean = TimeSpan.FromTicks((long)(report.ResultStatistics.Mean / 100));
-    Console.WriteLine($"budget: {name} mean {mean.TotalMilliseconds:F1} ms (budget {budget.TotalMilliseconds:F0} ms)");
-    if (mean > budget)
+    if (name != nameof(ListingBenchmarks.NamesAndSort100k))
     {
-        failures.Add($"{name} mean {mean.TotalMilliseconds:F1} ms > {budget.TotalMilliseconds} ms");
+        // The full listing arrives after the first frame (docs/adr/0012) and its time depends on whether the files
+        // have live vnodes (docs/adr/0011): reported so a regression shows, not asserted.
+        Console.WriteLine($"budget: {name} mean {mean.TotalMilliseconds:F1} ms (reported, no budget)");
+        continue;
+    }
+
+    Console.WriteLine($"budget: {name} mean {mean.TotalMilliseconds:F1} ms (budget {Budgets.NamesAndSort100k.TotalMilliseconds:F0} ms)");
+    if (mean > Budgets.NamesAndSort100k)
+    {
+        failures.Add($"{name} mean {mean.TotalMilliseconds:F1} ms > {Budgets.NamesAndSort100k.TotalMilliseconds} ms");
     }
 }
 

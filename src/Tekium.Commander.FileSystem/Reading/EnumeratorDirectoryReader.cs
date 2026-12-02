@@ -6,16 +6,16 @@ namespace Tekium.Commander.FileSystem.Reading;
 /// <summary>
 /// Portable reader over <see cref="System.IO.Enumeration.FileSystemEnumerator{TResult}"/>: Linux, Windows, and the
 /// macOS fallback for volumes without bulk attributes. On Windows metadata comes free with the enumeration; on Linux
-/// each entry costs a stat.
+/// each entry costs a stat. With <paramref name="namesOnly"/> it reads names and directory-ness without any stat.
 /// </summary>
-internal sealed class EnumeratorDirectoryReader : IDirectoryReader
+internal sealed class EnumeratorDirectoryReader(bool namesOnly = false) : IDirectoryReader
 {
     private const int CancellationCheckMask = 1023;
 
     public ListResult Read(VfsPath path, CancellationToken cancellationToken)
     {
         using var builder = new DirectoryListingBuilder();
-        using var enumerator = new CollectingEnumerator(path.Path, builder);
+        using var enumerator = new CollectingEnumerator(path.Path, builder, namesOnly);
         int seen = 0;
         while (enumerator.MoveNext())
         {
