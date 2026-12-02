@@ -1,13 +1,21 @@
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Listing;
+using Tekium.Commander.FileSystem.Files;
 using Tekium.Commander.FileSystem.Reading;
 
 namespace Tekium.Commander.FileSystem;
 
-/// <summary>The <c>file</c> scheme. Copy, write and rename arrive in M3; until then it advertises no capabilities.</summary>
-internal sealed class LocalFileSystemProvider(IDirectoryReader reader, IDirectoryReader? names = null) : IFileSystemProvider
+/// <summary>
+/// The <c>file</c> scheme. Listing runs on the pool (the panel calls it from the UI thread); single-entry operations
+/// block the caller, which is the operations engine, itself on the pool (docs/adr/0013).
+/// </summary>
+internal sealed class LocalFileSystemProvider(IDirectoryReader reader, IDirectoryReader? names = null, ILocalFiles? files = null)
+    : IWritableFileSystemProvider
 {
+    private readonly ILocalFiles _files = files ?? LocalFiles.ForCurrentOs();
+
     public string Scheme => VfsPath.LocalScheme;
 
     public FileSystemCapabilities Capabilities => FileSystemCapabilities.None;
@@ -17,13 +25,36 @@ internal sealed class LocalFileSystemProvider(IDirectoryReader reader, IDirector
     public ValueTask<ListResult> ListNamesAsync(VfsPath path, CancellationToken cancellationToken) =>
         ReadAsync(names ?? reader, path, cancellationToken);
 
+    public ValueTask<StatResult> StatAsync(VfsPath path, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(Local(path) && cancellationToken.IsCancellationRequested ? new Cancelled() : _files.Stat(path));
+
+    public ValueTask<ResolveResult> ResolveAsync(VfsPath path, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(Local(path) && cancellationToken.IsCancellationRequested ? new Cancelled() : _files.Resolve(path));
+
+    public ValueTask<OpenReadResult> OpenReadAsync(VfsPath path, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(Local(path) && cancellationToken.IsCancellationRequested ? new Cancelled() : _files.OpenRead(path));
+
+    public ValueTask<CreateFileResult> CreateFileAsync(VfsPath path, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(Local(path) && cancellationToken.IsCancellationRequested ? new Cancelled() : _files.CreateFile(path));
+
+    public ValueTask<CreateDirectoryResult> CreateDirectoryAsync(VfsPath path, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(Local(path) && cancellationToken.IsCancellationRequested ? new Cancelled() : _files.CreateDirectory(path));
+
+    public ValueTask<RenameResult> RenameAsync(VfsPath source, VfsPath target, RenameMode mode, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(Local(source) && Local(target) && cancellationToken.IsCancellationRequested ? new Cancelled() : _files.Rename(source, target, mode));
+
+    public ValueTask<DeleteResult> DeleteAsync(VfsPath path, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(Local(path) && cancellationToken.IsCancellationRequested ? new Cancelled() : _files.Delete(path));
+
+    /// <summary>A path of another scheme reaching this provider is a routing bug, not an I/O result.</summary>
+    private static bool Local(VfsPath path) =>
+        string.Equals(path.Scheme, VfsPath.LocalScheme, StringComparison.OrdinalIgnoreCase)
+            ? true
+            : throw new ArgumentException($"Scheme '{path.Scheme}' is not served by the local provider.", nameof(path));
+
     private static async ValueTask<ListResult> ReadAsync(IDirectoryReader reader, VfsPath path, CancellationToken cancellationToken)
     {
-        if (!string.Equals(path.Scheme, VfsPath.LocalScheme, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException($"Scheme '{path.Scheme}' is not served by the local provider.", nameof(path));
-        }
-
+        Local(path);
         if (cancellationToken.IsCancellationRequested)
         {
             return new Cancelled();

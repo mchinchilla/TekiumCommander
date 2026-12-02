@@ -1,10 +1,11 @@
+using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Listing;
 
 namespace Tekium.Commander.Abstractions.FileSystem;
 
 /// <summary>
 /// The central port (PLAN.md §2). A panel never knows whether it shows a local disk, an archive or a remote host.
-/// Grows with the milestones: copy and open-read arrive in M3.
+/// Grows with the milestones. Writes are a separate, optional interface: <see cref="IWritableFileSystemProvider"/>.
 /// </summary>
 public interface IFileSystemProvider
 {
@@ -33,4 +34,16 @@ public interface IFileSystemProvider
     /// <param name="cancellationToken">Cancels the listing; the result is then <see cref="Cancelled"/>.</param>
     /// <returns>Same ownership rules as <see cref="ListAsync"/>.</returns>
     ValueTask<ListResult> ListNamesAsync(VfsPath path, CancellationToken cancellationToken) => ListAsync(path, cancellationToken);
+
+    /// <summary>Describes one entry, links not followed.</summary>
+    /// <param name="path">Entry to describe.</param>
+    /// <param name="cancellationToken">Cancels the call; the result is then <see cref="Cancelled"/>.</param>
+    /// <returns>The outcome.</returns>
+    ValueTask<StatResult> StatAsync(VfsPath path, CancellationToken cancellationToken);
+
+    /// <summary>Opens a file to read its content sequentially. Every provider can: it is how a copy leaves it.</summary>
+    /// <param name="path">File to open.</param>
+    /// <param name="cancellationToken">Cancels the call; the result is then <see cref="Cancelled"/>.</param>
+    /// <returns>On <see cref="Opened"/> the caller owns the handle and disposes it.</returns>
+    ValueTask<OpenReadResult> OpenReadAsync(VfsPath path, CancellationToken cancellationToken);
 }

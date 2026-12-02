@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- The operations engine (docs/adr/0013): Abstractions for the port, Core for the pure conflict and path rules. -->
   <ItemGroup>
     <ProjectReference Include="../Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" />
+    <ProjectReference Include="../Tekium.Commander.Core/Tekium.Commander.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tekium.Commander.App" />
+    <InternalsVisibleTo Include="Tekium.Commander.Operations.Tests" />
+    <InternalsVisibleTo Include="Tekium.Commander.App.Tests" />
   </ItemGroup>
 </Project>

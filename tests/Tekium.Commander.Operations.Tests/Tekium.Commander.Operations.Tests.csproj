@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The operations engine against an in-memory provider with fault injection (PLAN.md §6), and against the local disk. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Tekium.Commander.Operations/Tekium.Commander.Operations.csproj" />
+    <!-- The same contract suite and the acceptance test also run against the real disk. -->
+    <ProjectReference Include="../../src/Tekium.Commander.FileSystem/Tekium.Commander.FileSystem.csproj" />
+  </ItemGroup>
+</Project>

@@ -5,6 +5,8 @@
   <!-- Internal by default (CLAUDE.md); these projects compose or test Core. -->
   <ItemGroup>
     <InternalsVisibleTo Include="Tekium.Commander.App" />
+    <InternalsVisibleTo Include="Tekium.Commander.Operations" />
+    <InternalsVisibleTo Include="Tekium.Commander.Operations.Tests" />
     <!-- The Host project builds the TekiumCommander assembly. -->
     <InternalsVisibleTo Include="TekiumCommander" />
     <InternalsVisibleTo Include="Tekium.Commander.Core.Tests" />

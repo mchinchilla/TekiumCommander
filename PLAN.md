@@ -4,7 +4,8 @@ Gestor de archivos de doble panel, multiplataforma (macOS, Linux, Windows), en A
 Producto de la línea Tekium.
 
 **Estado:** M0 y M1 hechos el 2026-12-01; M2 el 2026-12-02. Verificado en macOS (Apple Silicon); M0–M1 también en Linux
-(contenedor del SDK 11). Windows sin verificar hasta que corra la CI. Pendiente de decisión: qué mide el presupuesto de primer render, el primer vistazo con nombres o el listado completo (§4, ADR 0012). Siguiente: M3.
+(contenedor del SDK 11). Windows sin verificar hasta que corra la CI. M3 en curso: contrato 0.3, motor de operaciones y adaptador local de
+escritura hechos y probados en macOS y Linux; faltan papelera por SO, UI y benchmark de copia (ADR 0013).
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---
@@ -37,6 +38,7 @@ Producto de la línea Tekium.
 | D22 | **`msgctxt` como clave, miembros generados en `Strings`, catálogo validado por clave** ([ADR 0010](docs/adr/0010-contrato-de-localizacion.md)) | Bindings compilados sin claves en cadena; un `.po` roto degrada una clave, no la app |
 | D23 | **El primer panel empieza a listar en `Main`** ([ADR 0011](docs/adr/0011-carga-anticipada-y-cache-de-vnodes.md)) | El listado se solapa con el arranque del framework sin tocar el contrato del puerto. En macOS listar depende de si el directorio tiene vnodes vivos: los números se reportan con ese estado |
 | D24 | **Nombres primero en directorios grandes; `ListNamesAsync` con implementación por defecto (contrato 0.2)** ([ADR 0012](docs/adr/0012-nombres-primero.md)) | Primer render de 100 000 entradas en ~100 ms aun en primera visita; los plugins no implementan nada; carpetas normales sin parpadeo |
+| D25 | **Escritura en interfaces opcionales, una entrada por llamada; el motor garantiza temporal + rename atómico, conflictos y deshacer (contrato 0.3)** ([ADR 0013](docs/adr/0013-operaciones-y-puerto-de-escritura.md)) | Un proveedor de escritura implementa seis métodos simples; ningún archivo truncado con el nombre real; P/Invoke en los tres SO sin excepciones |
 
 ### Descartado explícitamente
 MediatR / CQRS (no hay escrituras que separar de lecturas) · Event sourcing · Repositorios sobre el filesystem · Fody · `DllImport` con marshalling clásico · `ReflectionBinding` en XAML · `.resx` con satellite assemblies · `ResourceManager`.
@@ -117,10 +119,24 @@ Solo `Host`, la raíz de composición y el ejecutable, referencia adaptadores (A
 public interface IFileSystemProvider
 {
     string Scheme { get; }                       // "file", "zip", "sftp"
-    FileSystemCapabilities Capabilities { get; }  // escritura, rename, atributos, enlaces
+    FileSystemCapabilities Capabilities { get; }  // atributos, enlaces
     ValueTask<ListResult> ListAsync(VfsPath path, CancellationToken ct);
-    // M3: CopyAsync y OpenReadAsync. El puerto crece con los hitos; nunca métodos que lancen NotSupportedException.
+    ValueTask<ListResult> ListNamesAsync(VfsPath path, CancellationToken ct);      // 0.2, con implementación por defecto
+    ValueTask<StatResult> StatAsync(VfsPath path, CancellationToken ct);           // 0.3
+    ValueTask<OpenReadResult> OpenReadAsync(VfsPath path, CancellationToken ct);   // 0.3
 }
+
+// Opcionales (0.3, ADR 0013): implementarlas es declarar la capacidad. Cada método cambia una sola entrada.
+public interface IWritableFileSystemProvider : IFileSystemProvider
+{
+    ValueTask<CreateFileResult> CreateFileAsync(VfsPath path, CancellationToken ct);   // nunca reemplaza
+    ValueTask<CreateDirectoryResult> CreateDirectoryAsync(VfsPath path, CancellationToken ct);
+    ValueTask<RenameResult> RenameAsync(VfsPath source, VfsPath target, RenameMode mode, CancellationToken ct);
+    ValueTask<ResolveResult> ResolveAsync(VfsPath path, CancellationToken ct);       // ruta real, enlaces seguidos
+    ValueTask<DeleteResult> DeleteAsync(VfsPath path, CancellationToken ct);
+    ValueTask<CopyFileResult> CopyFileAsync(VfsPath source, VfsPath target, ICopyProgress progress, CancellationToken ct); // por defecto
+}
+public interface ITrashFileSystemProvider : IFileSystemProvider { /* TrashAsync, RestoreAsync */ }
 
 public union ListResult(Listed, Incomplete, NotFound, NotADirectory, Denied, Failed, Cancelled);
 ```
@@ -135,20 +151,20 @@ public interface ITekiumModule { string Id { get; } void Register(IModuleRegistr
 public union RegistrationResult(Registered, SchemeTaken);
 ```
 
-`FileSystemCapabilities` evita el antipatrón de métodos que lanzan `NotSupportedException`: la UI pregunta antes de ofrecer la acción.
+Nada lanza `NotSupportedException`: la UI pregunta antes de ofrecer la acción. Escribir y la papelera se declaran
+implementando la interfaz opcional; `FileSystemCapabilities` queda para rasgos más finos (atributos, enlaces).
 
 ### Resultados como unions
 
 ```csharp
 // Cada caso es un tipo propio (readonly record struct, un archivo por tipo); la union los enumera.
-public readonly record struct Ok(long BytesCopied);
-public readonly record struct Skipped(SkipReason Reason);
-public readonly record struct Conflict(EntrySnapshot Existing, EntrySnapshot Incoming);   // autocontenido, ADR 0006
-public readonly record struct Denied(string Path);
-public readonly record struct Locked(string Path, int? HoldingPid);
-public readonly record struct Failed(string Path, int NativeErrorCode);
+public readonly record struct Copied(long Bytes);
+public readonly record struct AlreadyExists(VfsPath Path);
+public readonly record struct Locked(VfsPath Path, int? HoldingPid);
+public readonly record struct Failed(VfsPath Path, int NativeErrorCode);
 
-public union CopyOutcome(Ok, Skipped, Conflict, Denied, Locked, Failed);
+public union CopyFileResult(Copied, AlreadyExists, NotFound, NotAFile, Denied, Locked, NoSpace, InvalidName, Failed, Cancelled);
+// Conflictos y omisiones son conceptos del motor (Operations), no del proveedor: ADR 0013.
 ```
 
 Sintaxis verificada con el SDK 11.0.100 (ver ADR 0004). Nunca una rama `_` en un `switch` sobre una union.

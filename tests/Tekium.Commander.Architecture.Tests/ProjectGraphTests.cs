@@ -26,6 +26,14 @@ public sealed class ProjectGraphTests
     }
 
     [Fact]
+    public void OperationsReferencesOnlyAbstractionsAndCore()
+    {
+        ProjectFile project = Repository.Source("Tekium.Commander.Operations");
+        Assert.All(project.ProjectReferences, name => Assert.Contains(name, new[] { Abstractions, "Tekium.Commander.Core" }));
+        Assert.Empty(project.PackageReferences);
+    }
+
+    [Fact]
     public void AppDoesNotReferenceConcreteAdapters()
     {
         ProjectFile app = Repository.Source("Tekium.Commander.App");

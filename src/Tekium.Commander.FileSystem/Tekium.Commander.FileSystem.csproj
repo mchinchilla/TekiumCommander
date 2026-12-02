@@ -11,6 +11,7 @@
     <!-- The Host project builds the TekiumCommander assembly. -->
     <InternalsVisibleTo Include="TekiumCommander" />
     <InternalsVisibleTo Include="Tekium.Commander.FileSystem.Tests" />
+    <InternalsVisibleTo Include="Tekium.Commander.Operations.Tests" />
     <InternalsVisibleTo Include="Tekium.Commander.Benchmarks" />
   </ItemGroup>
 </Project>

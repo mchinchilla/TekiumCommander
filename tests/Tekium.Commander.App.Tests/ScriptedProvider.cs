@@ -1,4 +1,5 @@
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Listing;
 using Xunit;
@@ -83,4 +84,10 @@ internal sealed class ScriptedProvider : IFileSystemProvider
             await Task.Delay(1, TestContext.Current.CancellationToken);
         }
     }
+
+    public ValueTask<StatResult> StatAsync(VfsPath path, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<StatResult>(new NotFound(path));
+
+    public ValueTask<OpenReadResult> OpenReadAsync(VfsPath path, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<OpenReadResult>(new NotFound(path));
 }

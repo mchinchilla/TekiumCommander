@@ -1,20 +1,16 @@
 namespace Tekium.Commander.Abstractions.FileSystem;
 
 /// <summary>
-/// What a provider supports beyond listing. The UI asks before offering an action instead of catching
-/// <see cref="NotSupportedException"/>.
+/// Finer optional features a provider supports. The UI asks before offering an action instead of catching
+/// <see cref="NotSupportedException"/>. Whether a provider writes, or has a trash, is not a flag: it is whether it
+/// implements <see cref="IWritableFileSystemProvider"/> or <see cref="ITrashFileSystemProvider"/> (docs/adr/0013), so
+/// the two can never disagree.
 /// </summary>
 [Flags]
 public enum FileSystemCapabilities
 {
-    /// <summary>Listing only.</summary>
+    /// <summary>Nothing beyond the interfaces it implements.</summary>
     None = 0,
-
-    /// <summary>Create, overwrite and delete entries.</summary>
-    Write = 1,
-
-    /// <summary>Rename and move within the same provider.</summary>
-    Rename = 2,
 
     /// <summary>Change attributes and timestamps.</summary>
     Attributes = 4,

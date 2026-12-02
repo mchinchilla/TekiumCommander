@@ -63,4 +63,20 @@ public sealed class VfsPathsTests
         string expected = OperatingSystem.IsWindows() ? @"C:\data\x" : "/data/x";
         Assert.Equal(VfsPath.Local(expected), VfsPaths.Child(VfsPath.Local(dir), "x"));
     }
+
+    [Theory]
+    [InlineData("/a/b", "/a/b", true)]
+    [InlineData("/a/b/c", "/a/b", true)]
+    [InlineData("/a/B/c", "/a/b", true)]
+    [InlineData("/a/bc", "/a/b", false)]
+    [InlineData("/a", "/a/b", false)]
+    [InlineData("/x/b", "/a/b", false)]
+    [InlineData("/a/b/", "/a/b", true)]
+    [InlineData("/anything", "/", true)]
+    public void IsSameOrUnderIgnoresCaseAndRespectsSegments(string path, string ancestor, bool expected) =>
+        Assert.Equal(expected, VfsPaths.IsSameOrUnder(new VfsPath("mem", path), new VfsPath("mem", ancestor)));
+
+    [Fact]
+    public void DifferentSchemesAreNeverUnderEachOther() =>
+        Assert.False(VfsPaths.IsSameOrUnder(new VfsPath("zip", "/a/b"), new VfsPath("mem", "/a")));
 }
