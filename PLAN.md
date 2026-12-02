@@ -6,8 +6,8 @@ Producto de la línea Tekium.
 **Estado:** M0 y M1 hechos el 2026-12-01; M2 el 2026-12-02. Verificado en macOS (Apple Silicon); M0–M1 también en Linux
 (contenedor del SDK 11). Windows sin verificar hasta que corra la CI. M3 en curso: contrato 0.3, motor de operaciones y adaptador local de
 escritura y papelera (macOS y Linux) hechos y probados; marcado, recarga y la lógica de F5–F8 y deshacer en la ventana
-hechos y probados contra preguntas guionadas (ADR 0014); faltan los diálogos reales, la papelera de Windows y el
-benchmark de copia (ADR 0013).
+y diálogos reales hechos y probados, incluida la aceptación sobre la ventana real (copia masiva con conflictos sin
+perder archivos, ADR 0014); faltan la papelera de Windows y el benchmark de copia (ADR 0013).
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---
@@ -276,7 +276,7 @@ El 90 % del rendimiento percibido está en listar un directorio grande. El resto
 |---|---|---|---|
 | Listar 100 000 entradas (local, SSD) | < 200 ms hasta primer render | M1: 94 ms el listado, ~160 ms navegar → frame; Linux (contenedor) 139 ms el listado. **M2** (con orden y filtro, ADR 0011). Directorio recién creado: listado 94–99 ms, listar + ordenar 115–121 ms (presupuesto derivado 140 ms), navegar → frame 160–176 ms. **Sin vnodes vivos** (primera visita): listado ~232 ms, listar + ordenar ~257 ms (**no cumple**). Con nombres primero (ADR 0012): navegar → frame con nombres 99–103 ms, listado completo en pantalla a los 378–389 ms; `NamesAndSort100k` 72,5 ms. **El primer render es el vistazo con nombres** (presupuesto derivado 140 ms en `NamesAndSort100k`); el listado completo se informa sin presupuesto | Benchmarks (aserción `NamesAndSort100k`; `List100k` y `ListAndSort100k` informativos) + `FirstRenderProbe` |
 | Asignaciones al listar 100 000 entradas | < 8 MB | macOS 5,17 MB / Linux 4,93 MB en frío; 2,5 KB en caliente | Benchmarks (aserción, proceso nuevo) |
-| Arranque en frío hasta panel usable | < 400 ms | M1: home ~260 ms; 100 000 entradas 365–490 ms; primera ejecución tras publicar 1,0–1,9 s (causa no determinada). **M2** (dos paneles uno tras otro; el izquierdo empieza a listar en `Main`, ADR 0011): home ~281 ms; 100 000 entradas 290–302 ms recién creado (primera corrida 358 ms), 345–440 ms sin vnodes vivos | `FirstRenderProbe` (manual) |
+| Arranque en frío hasta panel usable | < 400 ms | M1: home ~260 ms; 100 000 entradas 365–490 ms; primera ejecución tras publicar 1,0–1,9 s (causa no determinada). **M2** (dos paneles uno tras otro; el izquierdo empieza a listar en `Main`, ADR 0011): home ~281 ms; 100 000 entradas 290–302 ms recién creado (primera corrida 358 ms), 345–440 ms sin vnodes vivos. **M3** (con la cola de operaciones y los diálogos registrados): home 286–296 ms con vnodes vivos (corridas repetidas); primera ejecución tras publicar 1,08 s | `FirstRenderProbe` (manual) |
 | Copia de 1 GB en un archivo | ≥ 85 % del throughput de `cp` nativo | M3 | — |
 
 Los dos primeros son aserciones en `tests/Tekium.Commander.Benchmarks` (código de salida 1). El de primer render y el

@@ -3,6 +3,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Tekium.Commander.App.Startup;
+using Tekium.Commander.App.Operations;
 using Tekium.Commander.App.ViewModels;
 
 namespace Tekium.Commander.App.Views;
@@ -17,6 +18,7 @@ internal sealed partial class MainWindow : Window
     private readonly MainWindowViewModel? _viewModel;
     private readonly StartupOptions? _options;
     private bool _closeConfirmed;
+    private bool _closeAsked;
 
     /// <summary>Required by the XAML compiler and the previewer. The app always uses the injected constructor.</summary>
     public MainWindow() => InitializeComponent();
@@ -27,6 +29,7 @@ internal sealed partial class MainWindow : Window
         _viewModel = viewModel;
         _options = options;
         DataContext = viewModel;
+        viewModel.Operations.Prompts = new WindowPrompts(this, viewModel.Format);
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
         LeftPanel.Activated += (_, _) => viewModel.Activate(viewModel.Left);
         RightPanel.Activated += (_, _) => viewModel.Activate(viewModel.Right);
@@ -71,7 +74,15 @@ internal sealed partial class MainWindow : Window
         }
 
         e.Cancel = true;
-        if (await _viewModel.Operations.ConfirmCloseAsync())
+        if (_closeAsked)
+        {
+            return;   // already asking, or already waiting for the operation to stop
+        }
+
+        _closeAsked = true;
+        bool close = await _viewModel.Operations.ConfirmCloseAsync();
+        _closeAsked = false;
+        if (close)
         {
             _closeConfirmed = true;
             Close();

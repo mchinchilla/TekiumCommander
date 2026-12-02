@@ -45,11 +45,30 @@ operación los dos paneles tienen que mostrar el disco tal como quedó, sin perd
   verifica: una prueba recorre todos sus valores.
 - El progreso llega por `Dispatcher.Post` y se descarta si la operación ya terminó en el hilo de UI, así una
   actualización tardía no reaparece después del final.
+- **Un solo diálogo para todas las preguntas** (`DialogWindow` sobre `DialogViewModel`): mensaje, líneas, texto
+  opcional, casilla opcional y una fila de opciones. Así todas se comportan igual: Enter pulsa la opción por defecto,
+  Esc la de cancelar, la fila se alinea al final y se ajusta en varias líneas si una traducción es larga, y el diálogo
+  hereda la dirección de lectura de la ventana. Cerrarlo de cualquier otra forma equivale a cancelar.
+- **Enter nunca borra definitivamente.** En Shift+F8, en el borrado ofrecido por falta de papelera y al salir con una
+  operación en curso, la opción por defecto es Cancelar; la que pierde datos se muestra como peligrosa y exige un clic.
+  Enviar a la papelera, que se deshace, sí se confirma con Enter. En un conflicto, Enter omite (no pierde nada).
+- Qué dice cada pregunta y qué opción toman Enter y Esc vive en `OperationDialogs`, aparte de la ventana; el destino
+  sugerido llega seleccionado, así que escribir lo reemplaza y Enter lo conserva.
+- **Una pregunta a la vez.** Si llega un conflicto mientras el usuario escribe un destino, espera a que ese diálogo se
+  cierre: un Enter nunca responde una pregunta que no se leyó. Una pregunta en espera cuya operación se canceló no se
+  muestra.
+- El informe es una lista virtualizada: una copia masiva denegada informa una línea por entrada, decenas de miles.
+- El progreso se muestra en una franja sobre las teclas de función, solo mientras hay una operación, con su botón
+  Cancelar.
 - **Cerrar con una operación en curso** pregunta. Si se confirma, se cancela la operación en curso y todas las que
   esperan (`OperationQueue.CancelAll`), y la ventana cierra cuando se detuvieron: cada entrada en curso se limpia, así
   que no queda ningún archivo a medio escribir. Un conflicto que llega mientras se cierra se responde Cancelar, y uno
   que ya estaba abierto se responde Cancelar al cancelar (el diálogo recibe el token y debe cerrarse). No se
-  recarga ni se informa nada después de confirmar el cierre.
+  recarga ni se informa nada después de confirmar el cierre. Pedir cerrar otra vez mientras se pregunta o se espera no
+  abre un segundo diálogo. Por defecto (Enter) la operación sigue.
+- Pendiente conocido: tras confirmar el cierre, la ventana espera a que la E/S se detenga, sin límite de tiempo; un
+  montaje caído la mantendría abierta. Y el título del progreso se fija al encolar: cambiar de idioma a mitad de una
+  operación lo deja en el idioma anterior hasta la siguiente.
 
 ## Consecuencias
 - El conjunto de marcas cuesta memoria proporcional a lo marcado, no a la carpeta.

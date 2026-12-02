@@ -1,0 +1,45 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sys="using:System"
+        xmlns:dialogs="using:Tekium.Commander.App.Dialogs"
+        x:Class="Tekium.Commander.App.Views.DialogWindow"
+        x:DataType="dialogs:DialogViewModel"
+        x:CompileBindings="True"
+        Title="{Binding Title}"
+        Width="560" SizeToContent="Height"
+        CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource TcInkBrush}">
+  <!-- Every question the app asks (docs/adr/0014). Enter and Esc press the choices marked default and cancel;
+       the choices sit at the end of the row, which RTL puts on the other side. -->
+  <StackPanel Margin="16" Spacing="12">
+    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
+    <!-- Virtualized: a bulk copy where everything is denied reports one line per entry, tens of thousands of them. -->
+    <ListBox Name="LinesList" ItemsSource="{Binding Lines}" MaxHeight="320" Focusable="False" Background="Transparent"
+             IsVisible="{Binding HasLines}">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="sys:String">
+          <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <TextBox Name="InputBox" Text="{Binding Input}" IsVisible="{Binding HasInput}" FontFamily="{StaticResource TcMonoFont}" />
+    <TextBlock Text="{Binding Problem}" Foreground="{StaticResource TcWarningBrush}" TextWrapping="Wrap"
+               IsVisible="{Binding HasProblem}" />
+    <CheckBox Content="{Binding ForAllLabel}" IsChecked="{Binding ForAll}" IsVisible="{Binding HasForAll}" />
+    <!-- Wraps when a translation is long; End follows the reading direction. -->
+    <ItemsControl ItemsSource="{Binding Choices}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel Orientation="Horizontal" ItemsAlignment="End" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="dialogs:DialogChoice">
+            <Button Classes="choice" Classes.danger="{Binding IsDanger}" Content="{Binding Label}"
+                    Command="{Binding Command}" IsDefault="{Binding IsDefault}" IsCancel="{Binding IsCancel}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</Window>

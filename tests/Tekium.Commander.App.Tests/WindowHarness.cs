@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia.Threading;
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
 using Tekium.Commander.App.Startup;
@@ -18,7 +19,7 @@ internal sealed class WindowHarness : IDisposable
     private readonly PanelViewModel _left;
     private readonly PanelViewModel _right;
 
-    public WindowHarness(ScriptedProvider provider, VfsPath start, LanguageCatalogs? languages = null)
+    public WindowHarness(IFileSystemProvider provider, VfsPath start, LanguageCatalogs? languages = null)
     {
         var catalog = new ModuleCatalog();
         catalog.Load(new SingleProviderModule(provider));
@@ -27,7 +28,7 @@ internal sealed class WindowHarness : IDisposable
         _right = new PanelViewModel(catalog, format);
         Queue = new OperationQueue(catalog, TimeProvider.System);
         Operations = new OperationsViewModel(Queue, catalog, format.Strings);
-        ViewModel = new MainWindowViewModel(_left, _right, Operations, format.Strings, languages ?? RepositoryCatalogs.Open());
+        ViewModel = new MainWindowViewModel(_left, _right, Operations, format, languages ?? RepositoryCatalogs.Open());
         Window = new MainWindow(ViewModel, new StartupOptions(start, Stopwatch.GetTimestamp(), StartupTrace.Off))
         {
             Width = 1280,

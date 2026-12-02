@@ -51,6 +51,24 @@
       </Button>
     </UniformGrid>
 
+    <!-- The running operation (docs/adr/0014): above the function keys, only while busy. -->
+    <Border Name="ProgressStrip" DockPanel.Dock="Bottom" Background="{StaticResource TcSurfaceBrush}" Padding="8,6"
+            Margin="4,4,4,0" IsVisible="{Binding Operations.IsBusy}">
+      <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="2">
+        <TextBlock Text="{Binding Operations.ProgressTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <!-- Two bars, not one toggled: the theme's indeterminate segment can outlive the switch back. -->
+        <ProgressBar Grid.Column="1" IsIndeterminate="True" IsVisible="{Binding Operations.IsScanning}"
+                     VerticalAlignment="Center" />
+        <ProgressBar Name="ProgressBar" Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding Operations.ProgressFraction}"
+                     IsVisible="{Binding !Operations.IsScanning}" VerticalAlignment="Center" />
+        <Button Grid.Column="2" Grid.RowSpan="2" Content="{Binding Strings.ProgressCancel}"
+                Command="{Binding Operations.CancelCommand}" Focusable="False" VerticalAlignment="Center" />
+        <TextBlock Grid.Row="1" Text="{Binding Operations.ProgressText}" Foreground="{StaticResource TcMutedBrush}" />
+        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Operations.CurrentPath}" TextTrimming="PrefixCharacterEllipsis"
+                   FontFamily="{StaticResource TcMonoFont}" Foreground="{StaticResource TcMutedBrush}" />
+      </Grid>
+    </Border>
+
     <Grid ColumnDefinitions="*,*" ColumnSpacing="4" Margin="4,4,4,0">
       <views:FilePanel Name="LeftPanel" DataContext="{Binding Left}" />
       <views:FilePanel Name="RightPanel" Grid.Column="1" DataContext="{Binding Right}" />

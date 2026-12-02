@@ -4,6 +4,7 @@ using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tekium.Commander.App.Localization;
+using Tekium.Commander.App.Panels;
 
 namespace Tekium.Commander.App.ViewModels;
 
@@ -12,8 +13,10 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 {
     private readonly LanguageCatalogs _catalogs;
 
-    public MainWindowViewModel(PanelViewModel left, PanelViewModel right, OperationsViewModel operations, Strings strings, LanguageCatalogs catalogs)
+    public MainWindowViewModel(PanelViewModel left, PanelViewModel right, OperationsViewModel operations, RowFormat format, LanguageCatalogs catalogs)
     {
+        Strings strings = format.Strings;
+        Format = format;
         Left = left;
         Right = right;
         Operations = operations;
@@ -29,6 +32,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     public PanelViewModel Right { get; }
 
     public Strings Strings { get; }
+
+    /// <summary>Sizes and dates as the panels show them; the dialogs use it too.</summary>
+    public RowFormat Format { get; }
 
     /// <summary>F5–F8 and undo, always from the active panel towards the other.</summary>
     public OperationsViewModel Operations { get; }

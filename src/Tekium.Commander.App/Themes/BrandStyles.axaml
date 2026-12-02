@@ -27,4 +27,14 @@
     <Setter Property="Foreground" Value="{StaticResource TcTargetBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
+  <!-- Dialog choices: one width, so a row of them reads as a set. -->
+  <Style Selector="Button.choice">
+    <Setter Property="MinWidth" Value="96" />
+    <Setter Property="Margin" Value="4" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <!-- A choice that loses data: the warning color, never the default (docs/adr/0014). -->
+  <Style Selector="Button.choice.danger">
+    <Setter Property="Foreground" Value="{StaticResource TcWarningBrush}" />
+  </Style>
 </Styles>

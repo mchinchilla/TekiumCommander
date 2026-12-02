@@ -1,6 +1,5 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using Tekium.Commander.Abstractions.Listing;
@@ -53,16 +52,16 @@ public sealed class LayoutTests : IDisposable
                     using var harness = new WindowHarness(provider, Listings.Here, new LanguageCatalogs(_languages));
                     await harness.ShowAsync();
                     harness.ViewModel.LoadLanguages();
-                    Snapshot(harness.Window, "ltr-en");
+                    Snapshots.Save(harness.Window, "ltr-en");
                     bool ltr = X(harness.Window, "Name") < X(harness.Window, "Size");
 
                     harness.ViewModel.SelectedLanguage = Option(harness.ViewModel, "es");
                     await WindowHarness.Until(() => harness.ViewModel.Strings.PanelColumnName == "Nombre");
-                    Snapshot(harness.Window, "ltr-es");
+                    Snapshots.Save(harness.Window, "ltr-es");
 
                     harness.ViewModel.SelectedLanguage = Option(harness.ViewModel, "ar");
                     await WindowHarness.Until(() => harness.Window.FlowDirection == FlowDirection.RightToLeft);
-                    Snapshot(harness.Window, "rtl-ar");
+                    Snapshots.Save(harness.Window, "rtl-ar");
                     string header = harness.ViewModel.Strings.PanelColumnName;
                     bool rtl = X(harness.Window, header) > X(harness.Window, harness.ViewModel.Strings.PanelColumnSize);
                     TextBox location = harness.Window.GetVisualDescendants().OfType<TextBox>().First(box => box.Name == "LocationBox");
@@ -87,18 +86,5 @@ public sealed class LayoutTests : IDisposable
     {
         TextBlock block = window.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == text);
         return block.TranslatePoint(new Point(block.Bounds.Width / 2, 0), window)!.Value.X;
-    }
-
-    private static void Snapshot(Window window, string name)
-    {
-        string? directory = Environment.GetEnvironmentVariable("TEKIUM_SNAPSHOT_DIR");
-        if (string.IsNullOrEmpty(directory))
-        {
-            return;
-        }
-
-        Directory.CreateDirectory(directory);
-        using var frame = window.CaptureRenderedFrame();
-        frame?.Save(Path.Join(directory, name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
     }
 }
