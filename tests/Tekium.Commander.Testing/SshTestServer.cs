@@ -39,7 +39,9 @@ internal sealed class SshTestServer : IDisposable
     public string HostKeyFingerprint { get; }
 
     /// <summary>Starts a server, or returns null with the reason it could not.</summary>
-    public static SshTestServer? TryStart(out string? problem)
+    /// <param name="problem">Why it could not start.</param>
+    /// <param name="sshdOptions">Extra sshd options, such as <c>-o MaxAuthTries=2</c>.</param>
+    public static SshTestServer? TryStart(out string? problem, params string[] sshdOptions)
     {
         string keys = Path.Combine(Path.GetTempPath(), "tekium-ssh-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(keys);
@@ -62,7 +64,7 @@ internal sealed class SshTestServer : IDisposable
 
             // "256 SHA256:<base64> comment (ED25519)"
             string fingerprint = output.Split(' ')[1]["SHA256:".Length..];
-            if (Run("docker", ["run", "--rm", "-d", "--name", container, "-p", "127.0.0.1::22", "--tmpfs", OtherFileSystem + ":mode=1777", "-v", keys + ":/keys:ro", Image], out output) != 0
+            if (Run("docker", ["run", "--rm", "-d", "--name", container, "-p", "127.0.0.1::22", "--tmpfs", OtherFileSystem + ":mode=1777", "-v", keys + ":/keys:ro", Image, .. sshdOptions], out output) != 0
                 || Run("docker", ["port", container, "22"], out output) != 0)
             {
                 problem = "docker run failed: " + output;

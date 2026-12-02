@@ -6,6 +6,7 @@ using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Abstractions.Prompts;
+using Tekium.Commander.Plugin.Sftp.Agent;
 using Tekium.Commander.Plugin.Sftp.Sessions;
 using Tekium.Commander.Plugin.Sftp.Trust;
 
@@ -16,9 +17,15 @@ namespace Tekium.Commander.Plugin.Sftp.Connecting;
 /// synchronously inside the handshake; the user's answer is asynchronous. So a handshake is never held open behind a
 /// question: an attempt that needs one ends, the question is asked, and the next attempt carries the answer, accepting
 /// exactly the key the user saw. Passwords and passphrases stay in memory for the life of the module, so connecting
-/// again after a dropped connection asks nothing.
+/// again after a dropped connection asks nothing. Credentials go in OpenSSH's order: the agent's keys, key files,
+/// then the password; a key already offered in this connection is not offered again, since servers cut the connection
+/// after a few failures (MaxAuthTries).
 /// </summary>
-internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, SshIdentities identities)
+/// <param name="store">Known host keys.</param>
+/// <param name="prompts">Where questions go.</param>
+/// <param name="identities">The user's key files.</param>
+/// <param name="agent">The user's ssh-agent; null when there is none.</param>
+internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, SshIdentities identities, SshAgent? agent)
 {
     /// <summary>How long a server may take to accept the connection and finish the handshake.</summary>
     public static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
@@ -26,13 +33,23 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
     private const int MaxAttempts = 8;
     private const int MaxPasswordTries = 3;
 
+    /// <summary>
+    /// Keys offered per connection attempt: one less than OpenSSH's MaxAuthTries default (6), so the password still
+    /// fits after them and every key gets its turn over the attempts.
+    /// </summary>
+    private const int KeysPerAttempt = 5;
+
     private readonly Lock _lock = new();
     private readonly Dictionary<VfsAuthority, string> _passwords = [];
 
     public async Task<ConnectResult> ConnectAsync(VfsAuthority authority, CancellationToken cancellationToken)
     {
+        // Off the caller's thread before anything blocks: reading known_hosts and key files, and asking the agent, are
+        // synchronous, and the caller may be the UI thread.
+        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         byte[]? accepted = null;
         HashSet<string> askedKeys = [];
+        HashSet<string> offered = [];
         int passwordTries = 0;
         for (int attempt = 0; attempt < MaxAttempts; attempt++)
         {
@@ -42,10 +59,57 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
                 return new ConnectRefused(UnavailableReason.HostKeyDeclined);
             }
 
-            List<PrivateKeyFile> keys = identities.Load(out List<string> locked);
+            IReadOnlyList<AgentIdentity> held = agent?.List().Value is AgentKeys listed ? listed.Keys : [];
+            List<LoadedKey> keys = identities.Load(held, out List<string> locked);
+            List<IPrivateKeySource> sources = [];
+            List<string> offering = [];
+            int waiting = 0;   // keys not yet offered that did not fit in this round
+            foreach (AgentIdentity identity in held)
+            {
+                string id = "agent:" + Convert.ToBase64String(identity.Blob);
+                if (offered.Contains(id))
+                {
+                    continue;
+                }
+
+                if (sources.Count < KeysPerAttempt)
+                {
+                    sources.Add(new AgentKey(agent!, identity));
+                    offering.Add(id);
+                }
+                else
+                {
+                    waiting++;
+                }
+            }
+
+            foreach (LoadedKey key in keys)
+            {
+                if (offered.Contains(key.File))
+                {
+                    continue;
+                }
+
+                if (sources.Count < KeysPerAttempt)
+                {
+                    sources.Add(key.Key);
+                    offering.Add(key.File);
+                }
+                else
+                {
+                    waiting++;
+                }
+            }
+
             try
             {
-                Attempt outcome = await AttemptAsync(authority, known, accepted, keys, cancellationToken).ConfigureAwait(false);
+                Attempt outcome = await AttemptAsync(authority, known, accepted, sources, cancellationToken).ConfigureAwait(false);
+                // Refused while signing in: these were all tried. Any other end (a host key question, say) came before.
+                if (outcome.Kind == AttemptKind.NeedsCredentials)
+                {
+                    offered.UnionWith(offering);
+                }
+
                 switch (outcome.Kind)
                 {
                     case AttemptKind.Connected:
@@ -81,6 +145,11 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
                         break;
 
                     case AttemptKind.NeedsCredentials:
+                        if (waiting > 0)
+                        {
+                            break;   // the next round of keys, before asking anything
+                        }
+
                         if (Next(locked, askedKeys) is { } file)
                         {
                             askedKeys.Add(file);
@@ -131,9 +200,9 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
             }
             finally
             {
-                foreach (PrivateKeyFile key in keys)
+                foreach (LoadedKey key in keys)
                 {
-                    key.Dispose();
+                    key.Key.Dispose();
                 }
             }
         }
@@ -166,7 +235,7 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
         VfsAuthority authority,
         HostKeys known,
         byte[]? accepted,
-        List<PrivateKeyFile> keys,
+        List<IPrivateKeySource> keys,
         CancellationToken cancellationToken)
     {
         string? password;
@@ -203,6 +272,11 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
             {
                 OperationCanceledException => new Attempt(AttemptKind.Cancelled, null, default, null, ""),
                 SshAuthenticationException => new Attempt(AttemptKind.NeedsCredentials, null, default, null, ""),
+                // The server ended the connection while signing in ("Too many authentication failures", below a
+                // lower MaxAuthTries): what it refused is the credentials, not the connection.
+                SshConnectionException { DisconnectReason: not (DisconnectReason.ConnectionLost or DisconnectReason.None) }
+                    when seen.Verdict == HostKeyVerdict.Trusted && !info.IsAuthenticated =>
+                    new Attempt(AttemptKind.NeedsCredentials, null, default, null, ""),
                 SshConnectionException when seen.Key is not null => seen.Verdict switch
                 {
                     HostKeyVerdict.Unknown => new Attempt(AttemptKind.UnknownHostKey, null, default, seen.Key, seen.Fingerprint),
@@ -225,7 +299,7 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
 
     /// <summary>Password, and keyboard-interactive answered with it: many servers ask for passwords only that way.
     /// Other server questions (one-time codes) are not supported yet (docs/adr/0023).</summary>
-    private static AuthenticationMethod[] Methods(string user, List<PrivateKeyFile> keys, string? password)
+    private static AuthenticationMethod[] Methods(string user, List<IPrivateKeySource> keys, string? password)
     {
         List<AuthenticationMethod> methods = [];
         if (keys.Count > 0)

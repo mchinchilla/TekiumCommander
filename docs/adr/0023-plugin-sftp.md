@@ -268,6 +268,74 @@ ADR 0021 eligió SSH.NET y fijó claves de host y credenciales. ADR 0022 dio al 
   - una ventana que no se conecta al relé;
   - una ventana que no se desconecta.
 
+## 3b. ssh-agent
+
+- **Cliente propio** (`SshAgent`, draft-miller-ssh-agent), sobre el socket Unix de `SSH_AUTH_SOCK`:
+  - mensajes 11–14 y 5 (fallo); las claves privadas nunca entran al proceso;
+  - una conexión por pedido, con límite de tiempo: 5 s para listar, 30 s para firmar (un agente puede esperar a que
+    el usuario confirme);
+  - lo que responde el agente no es de confianza: largos verificados, máximo 256 KiB como el agente de OpenSSH, y una
+    respuesta truncada, de más o desconocida es un caso de la union (`Malformed`), nunca una excepción;
+  - una ruta que ningún socket Unix puede tener (más de 103 bytes en macOS, 107 en Linux) es "sin agente";
+  - sin tipos de SSH.NET: el módulo lo construye al registrar, y registrar sigue sin cargar la biblioteca.
+- **Tipos de clave:** ed25519, ECDSA (nistp256/384/521) y RSA. Los certificados y las claves de seguridad (`sk-`) se
+  saltan: no hay pruebas para ellos.
+- **RSA firma solo con `rsa-sha2-512`** (bandera `SSH_AGENT_RSA_SHA2_512`):
+  - OpenSSH 8.8 y posteriores rechazan SHA-1;
+  - un solo algoritmo por clave, como ofrece OpenSSH: una clave rechazada cuesta un fallo, no tres;
+  - un servidor anterior a OpenSSH 7.2 (2016) no acepta así claves RSA del agente; los otros métodos siguen.
+- **Un agente que no firma** (se niega, está bloqueado o no responde a tiempo):
+  - SSH.NET llama a `Sign` de forma síncrona y nada captura una excepción suya, que terminaría toda la conexión;
+  - por eso se envía una firma vacía **bien formada** (nombre del algoritmo y firma vacía): el servidor rechaza esa
+    clave y se sigue con la siguiente credencial;
+  - la clave no se le vuelve a pedir al agente en esa conexión;
+  - si el agente firma con otro algoritmo que el pedido (ignoró la bandera), cuenta como que no firmó.
+- **Orden y cupo de credenciales:**
+  - primero las claves del agente, luego los archivos y por último la contraseña, como OpenSSH;
+  - un archivo cuyo `.pub` es una clave que tiene el agente se le deja al agente: su frase nunca se pide;
+  - los servidores cortan la conexión tras unos pocos fallos (MaxAuthTries, 6 por omisión). Por eso:
+    - las claves van en tandas de 5 por intento, y la contraseña todavía cabe tras ellas;
+    - una clave ya ofrecida no se vuelve a ofrecer en la misma conexión;
+    - si quedan claves sin ofrecer, el siguiente intento las prueba antes de preguntar nada;
+    - con un límite más bajo, el servidor corta durante el inicio de sesión. Si la clave de host ya es confiable y
+      todavía no hay sesión iniciada, ese corte cuenta como credenciales rechazadas, no como servidor inalcanzable. Las
+      claves de esa tanda que no se llegaron a probar se dan por ofrecidas;
+    - con más de unas 35 claves (8 intentos de 5) se agotan los intentos antes de la contraseña. No se espera en la
+      práctica; no tiene prueba.
+- **Fuera del hilo que llama:** leer `known_hosts`, las claves y el agente es síncrono, y quien conecta puede ser el
+  hilo de la UI. El conector salta al pool antes de todo eso.
+- **Las pruebas nunca tocan el agente del usuario:**
+  - con `TEKIUM_SSH_HOME` puesto, el módulo ignora `SSH_AUTH_SOCK` y solo usa `TEKIUM_SSH_AUTH_SOCK`;
+  - los agentes de prueba son un ssh-agent real de OpenSSH en un socket corto propio (`ssh-add` corre con su
+    `SSH_AUTH_SOCK`) o uno falso en proceso.
+- **Windows:** solo si `SSH_AUTH_SOCK` apunta a un socket Unix. La tubería con nombre del agente de OpenSSH para
+  Windows no se admite todavía.
+- **Pruebas:**
+  - protocolo (13): sin socket, ruta imposible, negativa, siete clases de basura, agente mudo dentro del límite,
+    tipos filtrados, y el ssh-agent real listando y firmando RSA con SHA-512 (y con SHA-1 sin la bandera);
+  - inicio de sesión contra el servidor (11):
+    - la única clave del agente (SSH.NET firma la primera petición sin consultar);
+    - la segunda de dos (consulta primero);
+    - RSA;
+    - un archivo cifrado que tiene el agente no pide su frase;
+    - un agente que se niega o no responde deja la contraseña;
+    - 8 claves rechazadas aún dejan la contraseña;
+    - la séptima clave entra sin preguntar;
+    - un servidor con `MaxAuthTries=2` pide la contraseña;
+    - conectar vuelve enseguida al llamador aunque el agente se cuelgue;
+    - sin agente, la contraseña de siempre;
+  - el plugin cargado por `PluginHost` usa el agente de la prueba, nunca el "del usuario", y se recolecta igual.
+- **Verificado en rojo, una mutación cada uno:**
+  - RSA sin la bandera SHA-2;
+  - no ofrecer las claves del agente (fallan 4);
+  - lanzar al no poder firmar (fallan 2);
+  - no dejarle al agente los archivos que tiene;
+  - todas las claves en una sola tanda;
+  - tratar el corte durante el inicio de sesión como inalcanzable;
+  - preguntar antes de probar la tanda siguiente;
+  - bloquear el hilo que llama;
+  - quitar el límite de espera al agente: la corrida se cuelga.
+
 ## Pendiente para el paso 4
 
 - **Aceptación de punta a punta:** navegar a `sftp://…` en un panel, con el plugin real, el relé, el diálogo real y el

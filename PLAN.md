@@ -59,6 +59,7 @@ M4: `.tar.gz` y una interfaz para descargar plugins. M5 en curso: SFTP con SSH.N
 | D35 | **Plugin SFTP con sus dependencias en su carpeta; `Register` sin tipos de SSH.NET** ([ADR 0023](docs/adr/0023-plugin-sftp.md)) | Primer plugin con dependencias propias: deben cargarse en su contexto y descargarse con él |
 | D36 | **Enlaces en SFTP por su entrada listada, nunca por ruta; una conexión por servidor, sin reintentar escrituras** ([ADR 0023](docs/adr/0023-plugin-sftp.md)) | SSH.NET resuelve toda ruta con `realpath`: borrar un enlace por ruta borra su destino |
 | D37 | **Claves de host: solo se negocian los tipos conocidos; nunca un handshake abierto detrás de una pregunta** ([ADR 0023](docs/adr/0023-plugin-sftp.md)) | Otro tipo de clave nunca parece una clave cambiada, y el usuario acepta exactamente la clave que vio |
+| D38 | **ssh-agent propio; un agente que no firma envía una firma vacía bien formada; claves en tandas de 5** ([ADR 0023](docs/adr/0023-plugin-sftp.md)) | Las claves privadas nunca entran al proceso; una negativa del agente no tumba la conexión, y MaxAuthTries nunca deja a la contraseña sin turno |
 
 ### Descartado explícitamente
 MediatR / CQRS (no hay escrituras que separar de lecturas) · Event sourcing · Repositorios sobre el filesystem · Fody · `DllImport` con marshalling clásico · `ReflectionBinding` en XAML · `.resx` con satellite assemblies · `ResourceManager`.

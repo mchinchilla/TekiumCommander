@@ -56,7 +56,13 @@ public sealed class SftpPluginTests
         Directory.CreateDirectory(Path.Combine(scratch, "ssh"));
         File.WriteAllText(Path.Combine(scratch, "ssh", "known_hosts"), $"[{SshTestServer.Host}]:{server.Port} {server.PublicKey("ssh-ed25519")}\n");
         string? before = Environment.GetEnvironmentVariable("TEKIUM_SSH_HOME");
+        string? userAgent = Environment.GetEnvironmentVariable("SSH_AUTH_SOCK");
+        // Stands for the user's agent: with the OpenSSH folder overridden it must never be asked. The test's agent is.
+        using var theirs = new FakeSshAgent(_ => FakeSshAgent.Identities());
+        using var ours = new FakeSshAgent(_ => FakeSshAgent.Identities());
         Environment.SetEnvironmentVariable("TEKIUM_SSH_HOME", Path.Combine(scratch, "ssh"));
+        Environment.SetEnvironmentVariable("SSH_AUTH_SOCK", theirs.SocketPath);
+        Environment.SetEnvironmentVariable("TEKIUM_SSH_AUTH_SOCK", ours.SocketPath);
         try
         {
             var relay = new PromptRelay();
@@ -72,10 +78,14 @@ public sealed class SftpPluginTests
             }
 
             Assert.False(context.IsAlive, "the SFTP plugin's context is still referenced after a real connection and unloading");
+            Assert.Equal(0, theirs.Requests);
+            Assert.True(ours.Requests > 0, "the test's agent was never asked");
         }
         finally
         {
             Environment.SetEnvironmentVariable("TEKIUM_SSH_HOME", before);
+            Environment.SetEnvironmentVariable("SSH_AUTH_SOCK", userAgent);
+            Environment.SetEnvironmentVariable("TEKIUM_SSH_AUTH_SOCK", null);
             Directory.Delete(scratch, recursive: true);
         }
     }

@@ -227,7 +227,7 @@ public sealed class SshConnectorTests(ServerFixture fixture) : IClassFixture<Ser
     }
 
     private SshConnector Connector() =>
-        new(new HostKeyStore([OpenSshFile], OwnFile), _prompts, new SshIdentities(SshIdentities.DefaultFiles(Path.Combine(_folder, "ssh"))));
+        new(new HostKeyStore([OpenSshFile], OwnFile), _prompts, new SshIdentities(SshIdentities.DefaultFiles(Path.Combine(_folder, "ssh"))), null);
 
     private async Task ConnectedAsync(SshConnector connector)
     {

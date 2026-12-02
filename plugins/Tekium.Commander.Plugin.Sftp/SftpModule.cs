@@ -1,4 +1,5 @@
 using Tekium.Commander.Abstractions.Modules;
+using Tekium.Commander.Plugin.Sftp.Agent;
 using Tekium.Commander.Plugin.Sftp.Connecting;
 using Tekium.Commander.Plugin.Sftp.Files;
 using Tekium.Commander.Plugin.Sftp.Sessions;
@@ -22,6 +23,9 @@ public sealed class SftpModule : ITekiumModule, IAsyncDisposable
     /// touch the user's own, and for portable setups.</summary>
     public const string SshFolderVariable = "TEKIUM_SSH_HOME";
 
+    /// <summary>The agent's socket when <see cref="SshFolderVariable"/> is set; <c>SSH_AUTH_SOCK</c> is then ignored.</summary>
+    public const string AgentSocketVariable = "TEKIUM_SSH_AUTH_SOCK";
+
     private SftpSessions? _sessions;
 
     /// <inheritdoc />
@@ -39,13 +43,25 @@ public sealed class SftpModule : ITekiumModule, IAsyncDisposable
         var store = new HostKeyStore(
             [Path.Combine(ssh, "known_hosts"), Path.Combine(ssh, "known_hosts2")],
             registry.StorageDirectory is { } storage ? Path.Combine(storage, "known_hosts") : null);
-        var connector = new SshConnector(store, registry.Prompts, new SshIdentities(SshIdentities.DefaultFiles(ssh)));
+        var connector = new SshConnector(store, registry.Prompts, new SshIdentities(SshIdentities.DefaultFiles(ssh)), Agent());
         // Owned by the module from here: closed by DisposeAsync whether or not the scheme was free.
         _sessions = new SftpSessions(connector.ConnectAsync);
         if (registry.AddFileSystem(new SftpFileSystem(_sessions)).Value is Registered)
         {
             registry.AddRemoteScheme(new RemoteScheme(SchemeName, DefaultPort));
         }
+    }
+
+    /// <summary>
+    /// The user's agent, from <c>SSH_AUTH_SOCK</c>. With the OpenSSH folder overridden (tests), only
+    /// <see cref="AgentSocketVariable"/> names one: a test never reaches the user's own agent (docs/adr/0021).
+    /// </summary>
+    private static SshAgent? Agent()
+    {
+        string? socket = Environment.GetEnvironmentVariable(SshFolderVariable) is { Length: > 0 }
+            ? Environment.GetEnvironmentVariable(AgentSocketVariable)
+            : Environment.GetEnvironmentVariable("SSH_AUTH_SOCK");
+        return socket is { Length: > 0 } ? new SshAgent(socket) : null;
     }
 
     /// <inheritdoc />
