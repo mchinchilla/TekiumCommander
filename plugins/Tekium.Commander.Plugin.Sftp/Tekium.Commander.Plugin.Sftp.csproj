@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Remote folders over SFTP (docs/adr/0021, 0022, 0023). A plugin: built into its own folder with its own
+       dependencies (SSH.NET, BouncyCastle), loaded into a collectible context, never referenced by the app. -->
+  <PropertyGroup>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <IsPackable>false</IsPackable>
+    <!-- Not one of the four reflection-free projects, but held to the same rule: SSH.NET and BouncyCastle publish
+         trimmed with zero warnings (docs/adr/0021), so the analyzers keep our own code honest. -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The contract comes from the host, never copied next to the plugin (invariant 6). -->
+    <ProjectReference Include="../../src/Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" Private="false" ExcludeAssets="runtime" />
+    <PackageReference Include="SSH.NET" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="tekium-plugin.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tekium.Commander.Plugin.Sftp.Tests" />
+  </ItemGroup>
+</Project>

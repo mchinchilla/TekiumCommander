@@ -29,6 +29,7 @@
     <Project Path="tests/Tekium.Commander.Plugins.Tests/Tekium.Commander.Plugins.Tests.csproj" />
     <Project Path="tests/Tekium.Commander.Plugin.Archives.Tests/Tekium.Commander.Plugin.Archives.Tests.csproj" />
     <Project Path="plugins/Tekium.Commander.Plugin.Archives/Tekium.Commander.Plugin.Archives.csproj" />
+    <Project Path="plugins/Tekium.Commander.Plugin.Sftp/Tekium.Commander.Plugin.Sftp.csproj" />
     <Project Path="tests/plugins/Tekium.Commander.Plugin.Probe/Tekium.Commander.Plugin.Probe.csproj" />
     <Project Path="tests/Tekium.Commander.Architecture.Tests/Tekium.Commander.Architecture.Tests.csproj" />
   </Folder>

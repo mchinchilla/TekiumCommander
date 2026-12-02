@@ -1,0 +1,5 @@
+{
+  "id": "tekium.sftp",
+  "assembly": "Tekium.Commander.Plugin.Sftp.dll",
+  "module": "Tekium.Commander.Plugin.Sftp.SftpModule"
+}

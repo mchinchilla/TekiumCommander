@@ -42,6 +42,7 @@
        copies their output; publish takes that same output (IL, outside the composite: docs/adr/0018). -->
   <ItemGroup>
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.Archives/Tekium.Commander.Plugin.Archives.csproj" Folder="archives" />
+    <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.Sftp/Tekium.Commander.Plugin.Sftp.csproj" Folder="sftp" />
     <ProjectReference Include="@(TekiumPlugin)" ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
 

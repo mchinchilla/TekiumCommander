@@ -16,14 +16,18 @@
                       ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.Archives/Tekium.Commander.Plugin.Archives.csproj"
                       ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.Sftp/Tekium.Commander.Plugin.Sftp.csproj"
+                      ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
   <!-- Lay the plugins out as the app would find them: plugins/<name>/ next to the executable. -->
   <Target Name="CopyTestPlugins" AfterTargets="Build">
     <ItemGroup>
       <ProbeOutput Include="../plugins/Tekium.Commander.Plugin.Probe/bin/$(Configuration)/$(TargetFramework)/*" />
       <ArchivesOutput Include="../../plugins/Tekium.Commander.Plugin.Archives/bin/$(Configuration)/$(TargetFramework)/*" />
+      <SftpOutput Include="../../plugins/Tekium.Commander.Plugin.Sftp/bin/$(Configuration)/$(TargetFramework)/*" />
     </ItemGroup>
     <Copy SourceFiles="@(ProbeOutput)" DestinationFolder="$(OutDir)plugins/probe/" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(ArchivesOutput)" DestinationFolder="$(OutDir)plugins/archives/" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(SftpOutput)" DestinationFolder="$(OutDir)plugins/sftp/" SkipUnchangedFiles="true" />
   </Target>
 </Project>
