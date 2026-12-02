@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.FileSystem;
+using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Operations;
 using Tekium.Commander.App.Panels;
@@ -146,23 +147,8 @@ internal sealed partial class OperationsViewModel : ObservableObject
                 return;
             }
 
-            TypedLocation location = VfsPaths.FromTyped(to.Path, typed.Trim(), Addresses);
-            if (location.Value is AddressRejected rejected)
-            {
-                problem = AddressProblemText.For(_strings, rejected.Problem, typed.Trim());
-                continue;
-            }
-
-            target = ((TypedPath)location.Value!).Path;
-            if (!await IsFolderAsync(target))
-            {
-                problem = _strings.DialogTargetNotAFolder(typed.Trim());
-            }
-            else if (!IsWritable(target))
-            {
-                problem = _strings.DialogTargetReadOnly(typed.Trim());
-            }
-            else
+            (target, problem) = await CheckTargetAsync(to.Path, typed.Trim());
+            if (problem is null)
             {
                 break;
             }
@@ -338,14 +324,37 @@ internal sealed partial class OperationsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The typed target must be an absolute path to an existing folder. A relative one would resolve against the
-    /// process's working directory, a place the user never saw. Checked on the pool: a provider may stat inline, and a
-    /// dead mount must not freeze the window.
+    /// What a typed target means, and why it cannot be one: a refused address, a place out of reach, not an existing
+    /// folder, or read-only. Null problem: copy there.
     /// </summary>
-    private Task<bool> IsFolderAsync(VfsPath path) =>
-        IsAbsolute(path) && _catalog.TryGetFileSystem(path.Scheme, out IFileSystemProvider? provider)
-            ? Task.Run(() => IsFolderAsync(provider, path))
-            : Task.FromResult(false);
+    private async Task<(VfsPath Target, string? Problem)> CheckTargetAsync(VfsPath folder, string typed) =>
+        VfsPaths.FromTyped(folder, typed, Addresses) switch
+        {
+            TypedPath path => (path.Path, await TargetProblemAsync(path.Path, typed)),
+            AddressRejected rejected => (folder, AddressProblemText.For(_strings, rejected.Problem, typed)),
+        };
+
+    /// <summary>
+    /// The typed target must be an absolute path to an existing folder that can be written. A relative one would
+    /// resolve against the process's working directory, a place the user never saw. Checked on the pool: a provider may
+    /// stat inline, and a dead mount must not freeze the window.
+    /// </summary>
+    private async Task<string?> TargetProblemAsync(VfsPath path, string typed)
+    {
+        if (!IsAbsolute(path) || !_catalog.TryGetFileSystem(path.Scheme, out IFileSystemProvider? provider))
+        {
+            return _strings.DialogTargetNotAFolder(typed);
+        }
+
+        StatResult stat = await Task.Run(() => StatTargetAsync(provider, path));
+        return stat switch
+        {
+            Found { Entry.Kind: FileEntryKind.Directory } =>
+                provider is IWritableFileSystemProvider ? null : _strings.DialogTargetReadOnly(typed),
+            Unavailable unavailable => UnavailableText.For(_strings, unavailable.Reason),
+            Found or NotFound or Denied or Unreadable or Failed or Cancelled => _strings.DialogTargetNotAFolder(typed),
+        };
+    }
 
     /// <summary>Whether the provider of <paramref name="path"/> can write at all: an archive cannot (docs/adr/0017).</summary>
     private bool IsWritable(VfsPath path) =>
@@ -357,14 +366,14 @@ internal sealed partial class OperationsViewModel : ObservableObject
     private static bool IsAbsolute(VfsPath path) =>
         path.Scheme == VfsPath.LocalScheme ? Path.IsPathFullyQualified(path.Path) : path.Path.StartsWith('/', StringComparison.Ordinal);
 
-    private static async Task<bool> IsFolderAsync(IFileSystemProvider provider, VfsPath path)
+    private static async Task<StatResult> StatTargetAsync(IFileSystemProvider provider, VfsPath path)
     {
         // A link to a folder is a valid target: follow it where the provider can.
         VfsPath real = provider is IWritableFileSystemProvider writable
             && await writable.ResolveAsync(path, CancellationToken.None) is { Value: Resolved resolved }
             ? resolved.Path
             : path;
-        return await provider.StatAsync(real, CancellationToken.None) is { Value: Found { Entry.Kind: Abstractions.Listing.FileEntryKind.Directory } };
+        return await provider.StatAsync(real, CancellationToken.None);
     }
 
     /// <summary>One name, not a path: no separator, not "." or "..". The OS rejects the rest itself.</summary>

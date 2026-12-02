@@ -51,6 +51,32 @@ public sealed class RemoteTests
     }
 
     [Fact]
+    public async Task UndoingAMoveBetweenTwoServersNeverRenames()
+    {
+        _fs.AddFile("/src/a.txt", "alpha");
+        OperationReport moved = await _engine.RunAsync(new MoveRequest([On("one.example", "/src/a.txt")], On("two.example", "/dst")));
+        int before = _fs.Calls.Count;
+
+        OperationReport undone = await _engine.RunAsync(new UndoRequest(moved.Journal));
+
+        Assert.Empty(undone.Failed);
+        Assert.DoesNotContain(_fs.Calls.Skip(before), c => c.StartsWith("rename /dst/a.txt /src/a.txt", StringComparison.Ordinal));
+        Assert.Contains("open /dst/a.txt", _fs.Calls.Skip(before));
+        Assert.Equal("alpha", _fs.Content("/src/a.txt"));
+    }
+
+    [Fact]
+    public async Task UndoingAMoveWithinOneServerRenamesBack()
+    {
+        _fs.AddFile("/src/a.txt", "alpha");
+        OperationReport moved = await _engine.RunAsync(new MoveRequest([On("one.example", "/src/a.txt")], On("one.example", "/dst")));
+
+        await _engine.RunAsync(new UndoRequest(moved.Journal));
+
+        Assert.Contains("rename /dst/a.txt /src/a.txt NoReplace", _fs.Calls);
+    }
+
+    [Fact]
     public async Task ALostConnectionStopsTheOperationAtTheFirstEntry()
     {
         string[] names = ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"];

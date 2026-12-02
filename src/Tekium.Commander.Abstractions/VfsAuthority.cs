@@ -25,7 +25,10 @@ public sealed record VfsAuthority
     public int Port { get; }
 
     /// <summary>The single place where an authority is validated and normalized.</summary>
-    /// <param name="user">Account name: not empty, no control characters, no <c>@</c> or <c>:</c>.</param>
+    /// <param name="user">
+    /// Account name: not empty, no control characters, <c>:</c> (a password would follow) or <c>/</c>. It may hold
+    /// <c>@</c> (<c>user@domain</c> accounts): the host follows the last one.
+    /// </param>
     /// <param name="host">Host name or address: not empty, no spaces, control characters, <c>/</c>, <c>@</c> or brackets.</param>
     /// <param name="port">1 to 65535.</param>
     /// <param name="authority">The authority, host in lowercase.</param>
@@ -44,7 +47,7 @@ public sealed record VfsAuthority
 
         foreach (char c in user)
         {
-            if (char.IsControl(c) || c is '@' or ':' or '/')
+            if (char.IsControl(c) || c is ':' or '/')
             {
                 return false;
             }

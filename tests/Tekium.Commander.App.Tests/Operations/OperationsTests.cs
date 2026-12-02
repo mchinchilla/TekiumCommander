@@ -89,6 +89,29 @@ public sealed class OperationsTests : IDisposable
     });
 
     [Fact]
+    public Task ATargetOutOfReachOrARefusedAddressIsAskedAgainWithTheReason() => UiThread.Run(async () =>
+    {
+        await ShowAsync();
+        Select(_left, "a.txt");
+        _fs.AddDirectory("/gone");
+        _fs.FailOn(MemoryOp.Stat, "/gone", MemoryFault.Unavailable);
+        _prompts.Targets.Enqueue("/gone");
+        _prompts.Targets.Enqueue("sftp://ana:secret@example.com/x");
+        _prompts.Targets.Enqueue(null);
+
+        await _operations.CopyAsync(_left, _right);
+
+        Assert.Equal(
+            [
+                "target Copy 1 mem:///dst",
+                "target Copy 1 mem:///dst The connection to the server was lost.",
+                "target Copy 1 mem:///dst An address never includes a password: it is asked for when needed.",
+            ],
+            _prompts.Asked);
+        Assert.DoesNotContain(_fs.Calls, c => c.StartsWith("open ", StringComparison.Ordinal));
+    });
+
+    [Fact]
     public Task RelativeTargetsAreAskedAgain() => UiThread.Run(async () =>
     {
         // Relative to what? The process's working directory is a place the user never saw.

@@ -37,7 +37,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     }
 
     private readonly ModuleCatalog _catalog;
-    private string? _addressProblem;
+    private (AddressProblem Problem, string Typed)? _addressProblem;
     private readonly RowFormat _format;
     private readonly NavigationHistory _history = new();
     private CancellationTokenSource? _loading;
@@ -124,7 +124,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>What went wrong, in the current language; null when nothing did.</summary>
-    public string? Message => _addressProblem ?? _state switch
+    public string? Message => _addressProblem is { } refused ? AddressProblemText.For(Strings, refused.Problem, refused.Typed) : _state switch
     {
         PanelLoading or PanelReady => null,
         PanelPartial partial => Strings.PanelErrorIncomplete(partial.NativeErrorCode),
@@ -138,15 +138,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             UnreadableReason.Unsupported => Strings.PanelErrorUnreadableUnsupported,
             _ => throw new InvalidOperationException("Unknown unreadable reason."),
         },
-        PanelUnavailable unavailable => unavailable.Reason switch
-        {
-            UnavailableReason.Unreachable => Strings.PanelErrorUnavailableUnreachable,
-            UnavailableReason.AuthenticationFailed => Strings.PanelErrorUnavailableAuthenticationFailed,
-            UnavailableReason.HostKeyDeclined => Strings.PanelErrorUnavailableHostKeyDeclined,
-            UnavailableReason.HostKeyChanged => Strings.PanelErrorUnavailableHostKeyChanged,
-            UnavailableReason.ConnectionLost => Strings.PanelErrorUnavailableConnectionLost,
-            _ => throw new InvalidOperationException("Unknown unavailable reason."),
-        },
+        PanelUnavailable unavailable => UnavailableText.For(Strings, unavailable.Reason),
         PanelFailed failed => Strings.PanelErrorFailed(failed.NativeErrorCode),
         PanelNoProvider missing => Strings.PanelErrorNoProvider(missing.Scheme),
     };
@@ -318,19 +310,20 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             return Task.CompletedTask;
         }
 
-        switch (VfsPaths.FromTyped(_path, Location, new AddressDefaults(Environment.UserName, _catalog)))
+        return VfsPaths.FromTyped(_path, Location, new AddressDefaults(Environment.UserName, _catalog)) switch
         {
-            case TypedPath typed:
-                return LoadAsync(typed.Path);
-            case AddressRejected rejected:
-                // Stays where it is; the bar keeps the text to fix, the panel says why (docs/adr/0022).
-                _addressProblem = AddressProblemText.For(Strings, rejected.Problem, Location);
-                OnPropertyChanged(nameof(Message));
-                OnPropertyChanged(nameof(HasProblem));
-                return Task.CompletedTask;
-        }
+            TypedPath typed => LoadAsync(typed.Path),
+            AddressRejected rejected => Refuse(rejected.Problem),
+        };
+    }
 
-        throw new InvalidOperationException("Unknown typed location.");
+    /// <summary>Stays where it is; the bar keeps the text to fix, the panel says why (docs/adr/0022).</summary>
+    private Task Refuse(AddressProblem problem)
+    {
+        _addressProblem = (problem, Location);
+        OnPropertyChanged(nameof(Message));
+        OnPropertyChanged(nameof(HasProblem));
+        return Task.CompletedTask;
     }
 
     [RelayCommand]

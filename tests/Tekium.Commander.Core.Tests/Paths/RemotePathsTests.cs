@@ -45,7 +45,6 @@ public sealed class RemotePathsTests
     [InlineData("", "h", 22)]
     [InlineData("u", "", 22)]
     [InlineData("u:secret", "h", 22)]
-    [InlineData("u@x", "h", 22)]
     [InlineData("u", "h/x", 22)]
     [InlineData("u", "h x", 22)]
     [InlineData("u", "h", 0)]
@@ -93,9 +92,23 @@ public sealed class RemotePathsTests
     public void AnIPv6AddressIsTypedInBrackets() =>
         Assert.Equal(Remote("/", "u", "::1", 2222), Typed(VfsPath.Local("/home"), "sftp://u@[::1]:2222/"));
 
+    [Theory]
+    [InlineData("sftp://ana:secret@example.com/x")]
+    [InlineData("sftp://ana:secret@[::1/x")]
+    [InlineData("ftp://ana:secret@example.com/x")]
+    [InlineData("sftp://ana:p@ss@example.com/x")]
+    public void AnAddressWithAPasswordIsRefusedBeforeAnythingElse(string typed) =>
+        Assert.Equal(AddressProblem.PasswordInAddress, Rejection(typed));
+
     [Fact]
-    public void AnAddressWithAPasswordIsRefused() =>
-        Assert.Equal(AddressProblem.PasswordInAddress, Rejection("sftp://ana:secret@example.com/x"));
+    public void AUserNameMayHoldAnAtSign()
+    {
+        // Some hosting providers name accounts user@domain; the last @ separates the host.
+        VfsPath typed = Typed(VfsPath.Local("/home"), "sftp://ana@example.org@host.example:22/x");
+
+        Assert.Equal(Remote("/x", "ana@example.org", "host.example", 22), typed);
+        Assert.Equal(typed, Typed(typed, VfsPaths.Display(typed)));
+    }
 
     [Fact]
     public void AnAuthorityForASchemeThatIsNotRemoteIsRefused() =>
