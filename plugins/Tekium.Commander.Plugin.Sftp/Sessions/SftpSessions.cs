@@ -48,7 +48,10 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
             }
         }
 
-        dropped?.Dispose();
+        if (dropped is not null)
+        {
+            Close(dropped);
+        }
         try
         {
             return await pending.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -84,7 +87,7 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
                 {
                     _sessions.Remove(authority);
                     // Closing a stalled connection can itself wait for the timeout: not on the caller's time.
-                    _dropping.Add(Task.Run(client.Dispose));
+                    _dropping.Add(Task.Run(() => Close(client)));
                     return;
                 }
             }
@@ -111,7 +114,7 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
         {
             if (await session.ConfigureAwait(false) is { Value: Connected connected })
             {
-                connected.Client.Dispose();
+                Close(connected.Client);
             }
         }
 
@@ -132,6 +135,27 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Disconnects, then disposes: disposing alone leaves SSH.NET's receiving thread running plugin code, and the
+    /// plugin's context could never be collected (docs/adr/0021).
+    /// </summary>
+    private static void Close(SftpClient client)
+    {
+        try
+        {
+            if (client.IsConnected)
+            {
+                client.Disconnect();
+            }
+        }
+        catch (Exception exception) when (SftpFailure.IsExpected(exception, client))
+        {
+            // Already gone: nothing to tell anyone.
+        }
+
+        client.Dispose();
     }
 
     /// <summary>A finished attempt that cannot serve: it failed, or its connection dropped since.</summary>

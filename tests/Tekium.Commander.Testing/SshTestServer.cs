@@ -53,6 +53,7 @@ internal sealed class SshTestServer : IDisposable
             }
 
             if (Run("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", Path.Combine(keys, "host")], out output) != 0
+                || Run("ssh-keygen", ["-q", "-t", "rsa", "-b", "2048", "-N", "", "-f", Path.Combine(keys, "host_rsa")], out output) != 0
                 || Run("ssh-keygen", ["-l", "-E", "sha256", "-f", Path.Combine(keys, "host.pub")], out output) != 0)
             {
                 problem = "ssh-keygen failed: " + output;
@@ -87,6 +88,19 @@ internal sealed class SshTestServer : IDisposable
             return null;
         }
     }
+
+    /// <summary>The server's public host key of a type ("ssh-ed25519" or "ssh-rsa"), as a known_hosts line names it
+    /// after the host: "type base64".</summary>
+    public string PublicKey(string type)
+    {
+        string file = type == "ssh-rsa" ? "host_rsa.pub" : "host.pub";
+        string[] fields = File.ReadAllText(Path.Combine(_keys, file)).Split(' ');
+        return fields[0] + " " + fields[1];
+    }
+
+    /// <summary>Lets a public key ("type base64 comment") sign in as the test user.</summary>
+    public void Authorize(string publicKey) =>
+        Exec("sh", "-c", $"mkdir -p {Home}/.ssh && chmod 700 {Home}/.ssh && echo '{publicKey.Trim()}' >> {Home}/.ssh/authorized_keys && chmod 600 {Home}/.ssh/authorized_keys");
 
     /// <summary>Stops the server at once: every open connection drops, as when a network goes away.</summary>
     public void Kill() => Run("docker", ["kill", _container], out _);

@@ -1,5 +1,6 @@
-# Only the host key the test generated, so known_hosts and the changed-key test are deterministic.
+# Only the host keys the test generated (ed25519 and RSA), so known_hosts and the changed-key test are deterministic.
 HostKey /etc/ssh/ssh_host_ed25519_key
+HostKey /etc/ssh/ssh_host_rsa_key
 PasswordAuthentication yes
 KbdInteractiveAuthentication no
 PubkeyAuthentication yes

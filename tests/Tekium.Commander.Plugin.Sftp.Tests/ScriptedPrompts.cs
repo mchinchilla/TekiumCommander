@@ -1,0 +1,25 @@
+using Tekium.Commander.Abstractions.Prompts;
+
+namespace Tekium.Commander.Plugin.Sftp.Tests;
+
+/// <summary>Answers the plugin's questions from a script and records them. An unscripted question is declined.</summary>
+internal sealed class ScriptedPrompts : IUserPrompts
+{
+    public Queue<HostKeyAnswer> HostKeys { get; } = new();
+
+    public Queue<SecretAnswer> Secrets { get; } = new();
+
+    public List<string> Asked { get; } = [];
+
+    public ValueTask<HostKeyAnswer> AskHostKeyAsync(HostKeyQuestion question, CancellationToken cancellationToken)
+    {
+        Asked.Add($"host {question.Algorithm} {question.Fingerprint}");
+        return ValueTask.FromResult(HostKeys.TryDequeue(out HostKeyAnswer answer) ? answer : new Declined());
+    }
+
+    public ValueTask<SecretAnswer> AskSecretAsync(SecretQuestion question, CancellationToken cancellationToken)
+    {
+        Asked.Add(question.Detail is null ? $"secret {question.Kind}" : $"secret {question.Kind} {Path.GetFileName(question.Detail)}");
+        return ValueTask.FromResult(Secrets.TryDequeue(out SecretAnswer answer) ? answer : new Declined());
+    }
+}

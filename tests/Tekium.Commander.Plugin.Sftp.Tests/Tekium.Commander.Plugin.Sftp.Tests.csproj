@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The SFTP plugin's own logic: known_hosts, host key trust and authentication, against a real OpenSSH server in
+       Docker (docs/adr/0023). Never reads or writes the user's ~/.ssh. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.Sftp/Tekium.Commander.Plugin.Sftp.csproj" />
+    <ProjectReference Include="../Tekium.Commander.Testing/Tekium.Commander.Testing.csproj" />
+  </ItemGroup>
+</Project>

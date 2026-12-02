@@ -9,7 +9,7 @@ ADR 0021 eligió SSH.NET y fijó claves de host y credenciales. ADR 0022 dio al 
 
 1. empaquetado;
 2. proveedor y sesiones;
-3. claves de host y autenticación;
+3. claves de host y autenticación (3a), y el cliente de ssh-agent (3b);
 4. diálogos y aceptación.
 
 **M5 no está cumplido hasta el paso 4.**
@@ -123,7 +123,8 @@ ADR 0021 eligió SSH.NET y fijó claves de host y credenciales. ADR 0022 dio al 
     - matar el servidor a mitad de una copia de 64 MB da `ConnectionLost` enseguida, y la llamada siguiente da
       `Unreachable`;
     - un servidor congelado (`docker pause`):
-      - termina la copia en 12–13 s, con un límite de 3 s y un conector de 10 s;
+      - termina la copia en 12–13 s, con un límite de 3 s y un conector de 10 s (la prueba admite 18 s: con toda la
+        suite corriendo llegó a 16,2 s);
       - la conexión se descarta y la limpieza conecta de nuevo;
       - no queda nada con el nombre real;
     - cancelar durante el congelamiento corta la llamada enseguida;
@@ -152,3 +153,72 @@ ADR 0021 eligió SSH.NET y fijó claves de host y credenciales. ADR 0022 dio al 
     archivos pequeños, y 1 GB de subida y de bajada contra el `sftp` de OpenSSH.
 - **Corregido en las propias pruebas:** dos mutaciones colgaban la corrida en vez de fallar, porque un fallo dejaba
   un intento sin terminar. Las pruebas terminan el intento antes de comprobar nada, y toda espera tiene límite.
+
+## 3a. Claves de host y autenticación
+
+- **`known_hosts` (`KnownHosts`):** se lee como lo lee OpenSSH (sshd(8), SSH_KNOWN_HOSTS FILE FORMAT):
+  - nombres simples, `[host]:puerto`, con hash (`|1|sal|hash`, HMAC-SHA1), listas con comas, comodines `*` y `?`, y
+    negación con `!`, que descarta la línea aunque otro patrón coincida;
+  - `@revoked` se respeta;
+  - `@cert-authority` se ignora: firma certificados, que no se admiten, y nunca se toma como clave del host;
+  - una línea ilegible se salta.
+- **`HostKeyStore`:**
+  - lee `~/.ssh/known_hosts` y `known_hosts2` sin escribirlos nunca, y nuestro propio `known_hosts` en la carpeta del
+    módulo;
+  - se relee en cada conexión, así que una edición a mano cuenta enseguida;
+  - lo aceptado se escribe entero en un temporal con modo 600 y se renombra encima;
+  - si un archivo existe pero no se puede leer, no se confía en nada ni se pregunta nada (se informa como clave
+    rechazada): ese archivo podría tener justo la clave que rechazaría al servidor.
+- **Veredicto:**
+  - confiable si es una de las claves conocidas;
+  - **cambiada** si hay claves conocidas y la ofrecida no está entre ellas, sea del tipo que sea: se rechaza sin
+    preguntar;
+  - **revocada:** se rechaza sin preguntar;
+  - **desconocida:** se pregunta.
+- **Solo se negocian los tipos conocidos.** Si se conoce solo la clave RSA de un servidor que también tiene ed25519,
+  se le piden solo algoritmos RSA. Así otro tipo nunca parece una clave cambiada. Si el servidor no tiene ninguno de
+  los tipos conocidos, la negociación falla y es una clave cambiada.
+- **Nunca se deja un handshake abierto detrás de una pregunta.** SSH.NET pregunta por la clave y pide credenciales de
+  forma síncrona dentro del handshake, y la respuesta del usuario es asíncrona. Por eso:
+  - el intento que necesita una respuesta termina;
+  - se hace la pregunta;
+  - el intento siguiente lleva la respuesta, y acepta exactamente la clave que el usuario vio.
+- **El manejador de `HostKeyReceived` está siempre puesto.** El valor por omisión de SSH.NET confía en todo.
+- **Credenciales:**
+  - claves en `~/.ssh` (`id_ed25519`, `id_ecdsa`, `id_rsa`); la frase de paso de una clave cifrada se pide una vez;
+  - si no basta, se pide la contraseña;
+  - una contraseña equivocada se vuelve a pedir, hasta 3 veces;
+  - todo queda en memoria mientras viva el módulo (ADR 0021): reconectar tras una caída no pregunta nada.
+- **Keyboard-interactive, dentro de M5:** se responde con la contraseña, porque muchos servidores solo piden
+  contraseñas así. Otras preguntas del servidor, como un código de un solo uso, quedan **fuera de M5**: fallan como
+  autenticación fallida. `SecretKind.ServerPrompt` existe en el contrato para cuando lleguen.
+- **El módulo:**
+  - registra el proveedor con el conector real;
+  - `TEKIUM_SSH_HOME` cambia la carpeta de OpenSSH que lee. Sirve a las pruebas, que nunca tocan la del usuario;
+  - al cerrarse, cierra cada conexión (`Disconnect` y luego `Dispose`);
+  - registrar sigue sin cargar SSH.NET.
+- **Pruebas:**
+  - `known_hosts`: 23;
+  - conector contra el servidor (13), con archivos en una carpeta temporal:
+    - una clave desconocida se pregunta con su huella, se guarda solo en nuestro archivo (modo 600, el de OpenSSH
+      intacto) y no se vuelve a preguntar;
+    - aceptada solo para esta sesión, no se escribe;
+    - rechazada, no conecta ni pregunta más;
+    - otra clave, una revocada, o un tipo que el servidor no tiene: se rechaza sin preguntar;
+    - conocida solo como RSA: conecta sin preguntar por la clave;
+    - una contraseña equivocada se vuelve a pedir, y la buena sirve para reconectar sin preguntar;
+    - una contraseña rechazada falla la autenticación;
+    - una pregunta cancelada cancela;
+    - con un archivo de clave, se entra sin contraseña; uno cifrado pide su frase una sola vez;
+    - un puerto cerrado es inalcanzable y no pregunta nada;
+  - el plugin, cargado por el `PluginHost` real, conectado al servidor, listado y descargado: su contexto se
+    recolecta.
+- **Verificado en rojo, una mutación cada uno y con el build limpio:**
+  - dejar la confianza al valor por omisión de SSH.NET (fallan 5 pruebas);
+  - no restringir los tipos;
+  - no guardar la clave aceptada;
+  - preguntar por una clave cambiada;
+  - olvidar la contraseña entre conexiones;
+  - un módulo que no cierra sus conexiones: su contexto no se recolecta. El analizador también lo rechaza (CA2213).
+- **Corregido de ADR 0021:** cerrar sin `Disconnect`, solo con `Dispose`, también deja recolectar el contexto en
+  esta prueba. Se mantiene `Disconnect`, que no cuesta nada, pero la prueba no distingue los dos casos.

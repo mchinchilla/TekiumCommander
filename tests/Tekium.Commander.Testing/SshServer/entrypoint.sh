@@ -2,7 +2,8 @@
 # The host key is mounted read-only from the test; sshd wants it private, so it is copied with the right mode.
 set -e
 cp /keys/host /etc/ssh/ssh_host_ed25519_key
-chmod 600 /etc/ssh/ssh_host_ed25519_key
+cp /keys/host_rsa /etc/ssh/ssh_host_rsa_key
+chmod 600 /etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_rsa_key
 if [ -f /keys/authorized_keys ]; then
   mkdir -p /home/tester/.ssh
   cp /keys/authorized_keys /home/tester/.ssh/authorized_keys

@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Tekium.Commander.Plugin.Sftp.Tests" />
+    <InternalsVisibleTo Include="Tekium.Commander.Plugins.Tests" />
     <InternalsVisibleTo Include="Tekium.Commander.Operations.Tests" />
     <InternalsVisibleTo Include="Tekium.Commander.App.Tests" />
   </ItemGroup>

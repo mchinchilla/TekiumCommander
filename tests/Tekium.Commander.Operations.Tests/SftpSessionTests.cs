@@ -177,9 +177,10 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
 
             Assert.Equal(new Unavailable(target, UnavailableReason.ConnectionLost), copied.Value);
             TestContext.Current.SendDiagnosticMessage($"stalled copy ended after {clock.Elapsed.TotalSeconds:F1} s");
-            // The write times out and the connection is dropped. The cleanup's delete then connects again, bounded by
-            // the connector's own timeout (10 s here): the slack covers both.
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(16), $"took {clock.Elapsed}");
+            // The write times out (3 s) and the connection is dropped. The cleanup's delete then connects again, bounded
+            // by the connector's own timeout (10 s here). 13.3 s alone; 5 s of slack for a loaded machine running the
+            // whole suite. Whether the connection was dropped is checked below, not by time.
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(18), $"took {clock.Elapsed}");
 
             // The timed-out connection was dropped, not kept: the cleanup that followed had to connect again.
             Assert.Equal(2, attempts);

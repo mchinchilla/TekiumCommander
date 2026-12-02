@@ -11,6 +11,8 @@
     <ProjectReference Include="../../src/Tekium.Commander.Plugins/Tekium.Commander.Plugins.csproj" />
     <!-- The local file system, to hold the archives the real plugin opens. -->
     <ProjectReference Include="../../src/Tekium.Commander.FileSystem/Tekium.Commander.FileSystem.csproj" />
+    <!-- The OpenSSH test server, for the SFTP plugin connected and then unloaded. -->
+    <ProjectReference Include="../Tekium.Commander.Testing/Tekium.Commander.Testing.csproj" />
     <!-- Built first, never referenced: its types must only ever exist in its own load context. -->
     <ProjectReference Include="../plugins/Tekium.Commander.Plugin.Probe/Tekium.Commander.Plugin.Probe.csproj"
                       ReferenceOutputAssembly="false" Private="false" />
