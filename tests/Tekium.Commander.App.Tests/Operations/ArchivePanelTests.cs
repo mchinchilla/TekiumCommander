@@ -61,6 +61,21 @@ public sealed class ArchivePanelTests : IDisposable
     });
 
     [Fact]
+    public Task EnterOpensATarToo() => UiThread.Run(async () =>
+    {
+        CreateTar();
+        using WindowHarness harness = await OpenAsync();
+        PanelViewModel left = harness.ViewModel.Left;
+
+        Select(left, "b.tar");
+        Press(harness.Window, PhysicalKey.Enter);
+        await WindowHarness.Until(() => Names(left).Contains("inside"));
+
+        Assert.Equal("tar", left.Path.Scheme);
+        Assert.Equal(["..", "inside"], Names(left));
+    });
+
+    [Fact]
     public Task EnterOnAFileThatIsNotAnArchiveStaysPut() => UiThread.Run(async () =>
     {
         using WindowHarness harness = await OpenAsync();
@@ -160,6 +175,15 @@ public sealed class ArchivePanelTests : IDisposable
     });
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    /// <summary>Synchronous: setup, not the code under test.</summary>
+    private void CreateTar()
+    {
+        string tree = Path.Combine(_folder, "tree");
+        Directory.CreateDirectory(Path.Combine(tree, "inside"));
+        File.WriteAllText(Path.Combine(tree, "inside", "t.txt"), "tee");
+        System.Formats.Tar.TarFile.CreateFromDirectory(tree, Path.Combine(_folder, "b.tar"), includeBaseDirectory: false);
+    }
 
     private async Task<WindowHarness> OpenAsync()
     {

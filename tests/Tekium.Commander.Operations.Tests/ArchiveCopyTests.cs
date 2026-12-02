@@ -52,7 +52,35 @@ public sealed class ArchiveCopyTests : IDisposable
         Assert.Equal(before, new FileInfo(_archive).Length);
     }
 
+    [Fact]
+    public async Task AFolderCopiesOutOfATar()
+    {
+        string tar = CreateTar();
+        VfsPath docs = new("tar", "/docs") { Container = new VfsContainer(VfsPath.Local(tar)) };
+
+        OperationReport report = await _engine.RunAsync(new CopyRequest([docs], VfsPath.Local(_folder.Combine("out"))));
+
+        Assert.Equal(OperationEnd.Completed, report.End);
+        Assert.Empty(report.Failed);
+        Assert.Equal("ex", await File.ReadAllTextAsync(_folder.Combine("out/docs/x.txt"), TestContext.Current.CancellationToken));
+        Assert.Equal("why", await File.ReadAllTextAsync(_folder.Combine("out/docs/sub/y.txt"), TestContext.Current.CancellationToken));
+        Assert.Equal(Archived.UtcDateTime, File.GetLastWriteTimeUtc(_folder.Combine("out/docs/sub/y.txt")));
+    }
+
     public void Dispose() => _folder.Dispose();
+
+    /// <summary>Synchronous: setup, not the code under test.</summary>
+    private string CreateTar()
+    {
+        string tree = _folder.Combine("tree");
+        Directory.CreateDirectory(Path.Combine(tree, "docs", "sub"));
+        File.WriteAllText(Path.Combine(tree, "docs", "x.txt"), "ex");
+        File.WriteAllText(Path.Combine(tree, "docs", "sub", "y.txt"), "why");
+        File.SetLastWriteTimeUtc(Path.Combine(tree, "docs", "sub", "y.txt"), Archived.UtcDateTime);
+        string tar = _folder.Combine("b.tar");
+        System.Formats.Tar.TarFile.CreateFromDirectory(tree, tar, includeBaseDirectory: false);
+        return tar;
+    }
 
     private VfsPath Inner(string path) => new("zip", path) { Container = new VfsContainer(VfsPath.Local(_archive)) };
 

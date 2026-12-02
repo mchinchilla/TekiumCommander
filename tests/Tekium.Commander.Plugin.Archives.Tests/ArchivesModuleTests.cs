@@ -7,29 +7,31 @@ namespace Tekium.Commander.Plugin.Archives.Tests;
 public sealed class ArchivesModuleTests
 {
     [Fact]
-    public void RegistersTheZipSchemeAndOpensZipFilesWithIt()
+    public void RegistersZipAndTarAndOpensTheirFilesWithThem()
     {
         var registry = new RecordingRegistry();
 
         new ArchivesModule().Register(registry);
 
-        Assert.Equal(["zip"], registry.Schemes);
-        Assert.Equal([new ArchiveFormat(".zip", "zip")], registry.Formats);
+        Assert.Equal(["zip", "tar"], registry.Schemes);
+        Assert.Equal([new ArchiveFormat(".zip", "zip"), new ArchiveFormat(".tar", "tar")], registry.Formats);
     }
 
-    [Fact]
-    public void DoesNotClaimZipFilesWhenTheSchemeBelongsToAnotherModule()
+    [Theory]
+    [InlineData("zip", ".tar")]
+    [InlineData("tar", ".zip")]
+    public void DoesNotClaimASuffixWhoseSchemeBelongsToAnotherModule(string taken, string kept)
     {
-        var registry = new RecordingRegistry { SchemeTaken = true };
+        var registry = new RecordingRegistry { Taken = taken };
 
         new ArchivesModule().Register(registry);
 
-        Assert.Empty(registry.Formats);
+        Assert.Equal([kept], registry.Formats.ConvertAll(f => f.Suffix));
     }
 
     private sealed class RecordingRegistry : IModuleRegistry
     {
-        public bool SchemeTaken { get; init; }
+        public string? Taken { get; init; }
 
         public List<string> Schemes { get; } = [];
 
@@ -39,7 +41,7 @@ public sealed class ArchivesModuleTests
 
         public RegistrationResult AddFileSystem(IFileSystemProvider provider)
         {
-            if (SchemeTaken)
+            if (provider.Scheme == Taken)
             {
                 return new SchemeTaken(provider.Scheme, "other");
             }

@@ -9,7 +9,7 @@ hasta que corra la CI. M3: contrato 0.3, motor de operaciones, adaptador local d
 marcado, F5–F8 y deshacer con diálogos reales, aceptación sobre la ventana real (copia masiva con conflictos sin perder
 archivos) y copia de 1 GB dentro del presupuesto contra `cp` (ADR 0013, 0014, §4). Diferida por decisión: la papelera
 de Windows (hoy responde "sin papelera" y se ofrece el borrado definitivo). M4 en curso: host de plugins con descarga
-probada sin fugas (ADR 0015); contrato 0.4 (ADR 0016); proveedor ZIP (ADR 0017); Enter entra al zip y F5–F8 respetan su solo lectura; la app carga los plugins después del primer frame (ADR 0018); falta TAR.
+probada sin fugas (ADR 0015); contrato 0.4 (ADR 0016); proveedor ZIP (ADR 0017); Enter entra al zip y F5–F8 respetan su solo lectura; la app carga los plugins después del primer frame (ADR 0018); TAR sin comprimir (ADR 0019); falta la descarga tras uso real.
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---
@@ -48,6 +48,7 @@ probada sin fugas (ADR 0015); contrato 0.4 (ADR 0016); proveedor ZIP (ADR 0017);
 | D28 | **Contrato 0.4: `VfsPath` con contenedor, `Unreadable`, formatos por sufijo (solo datos), búsqueda de proveedores sin retenerlos, lectura con acceso aleatorio opcional; la versión de contrato se lee de la referencia compilada del plugin** ([ADR 0016](docs/adr/0016-contrato-archivos-comprimidos.md)) | Entrar a un `.zip` sin casos especiales en panel ni operaciones; navegar no ejecuta código de plugin; un proveedor ajeno nunca queda anclado y el plugin se puede descargar |
 | D29 | **Proveedor ZIP propio y de solo lectura: lector del directorio central (zip64, CP437, autoextraíbles), índice sin asignar por entrada al listar, nombres hostiles rechazados, CRC y tope de tamaño al leer, índice revalidado con `stat`** ([ADR 0017](docs/adr/0017-proveedor-zip.md)) | `ZipArchive` lanza ante datos dañados y asigna por entrada; un gestor de archivos abre zips hostiles |
 | D30 | **Plugins desde `plugins/<carpeta>/` junto al ejecutable, cargados en el pool después del primer frame; publicados en IL fuera del composite; resultados al log** ([ADR 0018](docs/adr/0018-carga-de-plugins-en-la-app.md)) | Ningún plugin paga el arranque ni lo puede impedir; medido: arranque sin cambio, carga 9–17 ms, primera entrada a un zip de 100 000 entradas 115–123 ms |
+| D31 | **Proveedor TAR solo para `.tar` sin comprimir, con lector de cabeceras propio; árbol, caché y listar/stat/abrir comunes a los formatos (`ArchiveFileSystem<T>`); en tar gana la última de dos entradas con el mismo nombre** ([ADR 0019](docs/adr/0019-proveedor-tar.md)) | `.tar.gz` no tiene acceso aleatorio: cada lectura descomprimiría desde el inicio y copiar un árbol sería cuadrático; `TarReader` lanza ante datos dañados |
 
 ### Descartado explícitamente
 MediatR / CQRS (no hay escrituras que separar de lecturas) · Event sourcing · Repositorios sobre el filesystem · Fody · `DllImport` con marshalling clásico · `ReflectionBinding` en XAML · `.resx` con satellite assemblies · `ResourceManager`.
