@@ -222,3 +222,31 @@ ADR 0021 eligió SSH.NET y fijó claves de host y credenciales. ADR 0022 dio al 
   - un módulo que no cierra sus conexiones: su contexto no se recolecta. El analizador también lo rechaza (CA2213).
 - **Corregido de ADR 0021:** cerrar sin `Disconnect`, solo con `Dispose`, también deja recolectar el contexto en
   esta prueba. Se mantiene `Disconnect`, que no cuesta nada, pero la prueba no distingue los dos casos.
+
+## 4a. Diálogos de los módulos
+
+- **Ventana:** `WindowPrompts` responde también a `IUserPrompts`.
+  - Se pregunta desde cualquier hilo y se muestra en el de la UI.
+  - Usa la misma cola que las preguntas de las operaciones: una pregunta de un módulo espera a la que está en pantalla.
+  - La ventana se conecta al relé (`PromptRelay`) al mostrarse y se desconecta al cerrarse. Sin ventana, las
+    preguntas se rechazan.
+- **Clave de host desconocida:**
+  - muestra el servidor, el algoritmo y la huella, cada uno como dato y sin traducir;
+  - **Enter y Esc rechazan:** confiar ("esta vez" o "confiar y recordar") siempre es un clic deliberado, como OpenSSH
+    exige escribir "yes".
+- **Contraseña y frase de paso:**
+  - entrada enmascarada, nunca rellenada de antemano y que no se puede copiar;
+  - Esc rechaza;
+  - una pregunta cancelada se cierra y responde `Cancelled`, no `Declined`.
+- **Preguntas del propio servidor (para después de M5):** su texto no es de confianza. Se muestra aparte, como
+  palabras del servidor, y cada carácter de control o de formato (una secuencia de terminal, un salto de línea que
+  finge otra línea, un cambio de dirección que reordena lo leído) se vuelve un espacio.
+- **Pruebas (11, con los diálogos reales):** cada una de las reglas anteriores, más la ventana principal respondiendo
+  mientras se muestra y rechazando ya cerrada.
+- **Verificado en rojo, una mutación cada uno:**
+  - confiar como opción por omisión;
+  - no enmascarar;
+  - no limpiar el texto del servidor;
+  - informar una cancelación como rechazo;
+  - una ventana que no se conecta al relé;
+  - una ventana que no se desconecta.

@@ -1,4 +1,6 @@
+using System.Globalization;
 using Tekium.Commander.Abstractions.Files;
+using Tekium.Commander.Abstractions.Prompts;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Operations;
 using Tekium.Commander.App.Panels;
@@ -26,6 +28,12 @@ internal sealed class OperationDialogs(RowFormat format)
     public const int Skip = 4;
 
     public const int Rename = 5;
+
+    /// <summary>Trust a server key for this session only.</summary>
+    public const int TrustOnce = 6;
+
+    /// <summary>Trust a server key and remember it.</summary>
+    public const int TrustAlways = 7;
 
     private Strings Strings => format.Strings;
 
@@ -104,6 +112,74 @@ internal sealed class OperationDialogs(RowFormat format)
             Strings.DialogQuitBusyTitle,
             Strings.DialogQuitBusyPrompt,
             [new DialogChoice(Accept, Strings.DialogQuitBusyConfirm) { IsDanger = true }, new DialogChoice(Cancel, Strings.DialogCancel) { IsDefault = true, IsCancel = true }]);
+
+    /// <summary>
+    /// A server key nobody trusted yet. Not connecting is the default: Enter and Esc both decline, so trusting a key is
+    /// always a deliberate choice (docs/adr/0021).
+    /// </summary>
+    public DialogViewModel HostKey(HostKeyQuestion question) =>
+        new(
+            Strings.DialogHostKeyTitle,
+            Strings.DialogHostKeyPrompt(question.Authority.ToString(), question.Algorithm),
+            [
+                new DialogChoice(TrustAlways, Strings.DialogHostKeyTrustAlways) { IsDanger = true },
+                new DialogChoice(TrustOnce, Strings.DialogHostKeyTrustOnce) { IsDanger = true },
+                new DialogChoice(Cancel, Strings.DialogHostKeyDecline) { IsDefault = true, IsCancel = true },
+            ])
+        {
+            Lines = [question.Fingerprint, Strings.DialogHostKeyAdvice],
+        };
+
+    /// <summary>The dialog's answer to a host key question; anything but a trust choice declines.</summary>
+    public static HostKeyAnswer ToHostKey(DialogAnswer answer) => answer.Choice switch
+    {
+        TrustAlways => new HostKeyTrusted(Remember: true),
+        TrustOnce => new HostKeyTrusted(Remember: false),
+        _ => new Declined(),
+    };
+
+    /// <summary>A password, a key's passphrase, or the server's own question: typed masked, never pre-filled.</summary>
+    public DialogViewModel Secret(SecretQuestion question) => question.Kind switch
+    {
+        SecretKind.Password => Masked(Strings.DialogPasswordPrompt(question.Authority.ToString()), []),
+        SecretKind.KeyPassphrase => Masked(Strings.DialogPassphrasePrompt(question.Detail ?? string.Empty), []),
+        // The server's words are untrusted: shown apart, as the server's, without control or direction characters.
+        SecretKind.ServerPrompt => Masked(Strings.DialogServerPromptPrompt(question.Authority.ToString()), [Printable(question.Detail)]),
+        _ => throw new ArgumentOutOfRangeException(nameof(question), question.Kind, null),
+    };
+
+    /// <summary>The dialog's answer to a secret question; cancel declines.</summary>
+    public static SecretAnswer ToSecret(DialogAnswer answer) =>
+        answer.Choice == Accept ? new SecretGiven(answer.Input ?? string.Empty) : new Declined();
+
+    private DialogViewModel Masked(string prompt, IReadOnlyList<string> lines) =>
+        new(Strings.DialogSignInTitle, prompt, [Go(Strings.DialogOk), Stop(Strings.DialogCancel)])
+        {
+            HasInput = true,
+            IsSecret = true,
+            Lines = lines,
+        };
+
+    /// <summary>
+    /// Text from a server, made safe to show: control characters (a terminal escape, a line feed faking another line)
+    /// and format characters (a direction override reordering what is read) become spaces.
+    /// </summary>
+    private static string Printable(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        return string.Create(text.Length, text, static (span, source) =>
+        {
+            for (int i = 0; i < source.Length; i++)
+            {
+                char c = source[i];
+                span[i] = char.IsControl(c) || CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.Format ? ' ' : c;
+            }
+        });
+    }
 
     private static DialogChoice Go(string label) => new(Accept, label) { IsDefault = true };
 

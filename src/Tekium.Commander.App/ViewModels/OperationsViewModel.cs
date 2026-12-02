@@ -35,6 +35,9 @@ internal sealed partial class OperationsViewModel : ObservableObject
         _report = new ReportText(strings);
     }
 
+    /// <summary>What modules ask the user (a server key, a password); the window attaches to answer.</summary>
+    public PromptRelay ModulePrompts => _catalog.Prompts;
+
     /// <summary>Set by the window once it exists; tests script it. Without it nothing that needs an answer runs.</summary>
     public IOperationPrompts? Prompts { get; set; }
 

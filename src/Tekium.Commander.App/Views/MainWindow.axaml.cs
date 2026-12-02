@@ -6,6 +6,7 @@ using Tekium.Commander.App.Operations;
 using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.Startup;
 using Tekium.Commander.App.ViewModels;
+using Tekium.Commander.Core.Modules;
 
 namespace Tekium.Commander.App.Views;
 
@@ -19,6 +20,7 @@ internal sealed partial class MainWindow : Window
     private readonly MainWindowViewModel? _viewModel;
     private readonly StartupOptions? _options;
     private readonly AppPlugins? _plugins;
+    private readonly WindowPrompts? _prompts;
     private bool _closeConfirmed;
     private bool _closeAsked;
 
@@ -35,7 +37,8 @@ internal sealed partial class MainWindow : Window
         _options = options;
         _plugins = plugins;
         DataContext = viewModel;
-        viewModel.Operations.Prompts = new WindowPrompts(this, viewModel.Format);
+        _prompts = new WindowPrompts(this, viewModel.Format);
+        viewModel.Operations.Prompts = _prompts;
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
         LeftPanel.Activated += (_, _) => viewModel.Activate(viewModel.Left);
         RightPanel.Activated += (_, _) => viewModel.Activate(viewModel.Right);
@@ -49,10 +52,15 @@ internal sealed partial class MainWindow : Window
     private async void OnOpened(object? sender, EventArgs e)
     {
         Opened -= OnOpened;
-        if (_viewModel is null || _options is null)
+        if (_viewModel is null || _options is null || _prompts is null)
         {
             return;
         }
+
+        // Modules ask through the window only once it is shown, and stop when it closes: a question then is declined.
+        PromptRelay modulePrompts = _viewModel.Operations.ModulePrompts;
+        modulePrompts.Attach(_prompts);
+        Closed += (_, _) => modulePrompts.Detach(_prompts);
 
         // One panel at a time: listing both at once makes them compete for the cores, and the first frame waits for
         // the slower one. The left panel renders first; the right one fills in right after.

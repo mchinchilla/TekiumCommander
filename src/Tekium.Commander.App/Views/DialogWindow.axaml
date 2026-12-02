@@ -23,7 +23,8 @@
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <TextBox Name="InputBox" Text="{Binding Input}" IsVisible="{Binding HasInput}" FontFamily="{StaticResource TcMonoFont}" />
+    <TextBox Name="InputBox" Text="{Binding Input}" IsVisible="{Binding HasInput}" FontFamily="{StaticResource TcMonoFont}"
+             PasswordChar="{Binding Mask}" />
     <TextBlock Text="{Binding Problem}" Foreground="{StaticResource TcWarningBrush}" TextWrapping="Wrap"
                IsVisible="{Binding HasProblem}" />
     <CheckBox Content="{Binding ForAllLabel}" IsChecked="{Binding ForAll}" IsVisible="{Binding HasForAll}" />

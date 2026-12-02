@@ -42,6 +42,12 @@ internal sealed partial class DialogViewModel : ObservableObject
 
     public bool HasInput { get; init; }
 
+    /// <summary>The input is a secret: masked as typed, never pre-filled, and not copyable.</summary>
+    public bool IsSecret { get; init; }
+
+    /// <summary>The mask glyph for a secret; none otherwise.</summary>
+    public char Mask => IsSecret ? '\u2022' : '\0';
+
     [ObservableProperty]
     public partial string Input { get; set; } = string.Empty;
 

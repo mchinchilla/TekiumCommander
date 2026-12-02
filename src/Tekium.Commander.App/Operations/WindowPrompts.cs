@@ -1,5 +1,8 @@
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Tekium.Commander.Abstractions.Files;
+using Tekium.Commander.Abstractions.Listing;
+using Tekium.Commander.Abstractions.Prompts;
 using Tekium.Commander.App.Dialogs;
 using Tekium.Commander.App.Panels;
 using Tekium.Commander.App.Views;
@@ -7,8 +10,11 @@ using Tekium.Commander.Core.Transfers;
 
 namespace Tekium.Commander.App.Operations;
 
-/// <summary>The operation questions as modal dialogs over the main window, in its reading direction.</summary>
-internal sealed class WindowPrompts(Window owner, RowFormat format) : IOperationPrompts
+/// <summary>
+/// The operation questions and the modules' questions as modal dialogs over the main window, in its reading direction,
+/// one at a time across both (docs/adr/0014, 0022).
+/// </summary>
+internal sealed class WindowPrompts(Window owner, RowFormat format) : IOperationPrompts, IUserPrompts
 {
     private readonly OperationDialogs _dialogs = new(format);
     private Task _shown = Task.CompletedTask;
@@ -35,6 +41,20 @@ internal sealed class WindowPrompts(Window owner, RowFormat format) : IOperation
 
     public async Task<bool> ConfirmQuitWhileBusyAsync() =>
         (await ShowAsync(_dialogs.QuitWhileBusy())).Choice == OperationDialogs.Accept;
+
+    /// <summary>Asked by a module from any thread; shown on the UI thread.</summary>
+    public async ValueTask<HostKeyAnswer> AskHostKeyAsync(HostKeyQuestion question, CancellationToken cancellationToken)
+    {
+        DialogAnswer answer = await Dispatcher.UIThread.InvokeAsync(() => ShowAsync(_dialogs.HostKey(question), cancellationToken));
+        return cancellationToken.IsCancellationRequested ? new Cancelled() : OperationDialogs.ToHostKey(answer);
+    }
+
+    /// <summary>Asked by a module from any thread; shown on the UI thread.</summary>
+    public async ValueTask<SecretAnswer> AskSecretAsync(SecretQuestion question, CancellationToken cancellationToken)
+    {
+        DialogAnswer answer = await Dispatcher.UIThread.InvokeAsync(() => ShowAsync(_dialogs.Secret(question), cancellationToken));
+        return cancellationToken.IsCancellationRequested ? new Cancelled() : OperationDialogs.ToSecret(answer);
+    }
 
     /// <summary>
     /// One question at a time: a conflict arriving while the user types a target waits, so their Enter never answers a

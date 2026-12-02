@@ -604,3 +604,53 @@ msgstr "Sobrescribió un archivo que no se conservó."
 msgctxt "not_undone.deleted_permanently"
 msgid "It was deleted permanently."
 msgstr "Se borró definitivamente."
+
+#. Title of the question about a server key nobody trusted yet
+msgctxt "dialog.host_key.title"
+msgid "Unknown server"
+msgstr "Servidor desconocido"
+
+#. {0}: server as user@host:port; {1}: key algorithm such as ssh-ed25519. Both never translated. The fingerprint follows on its own line
+msgctxt "dialog.host_key.prompt"
+msgid "{0} is not known yet. Its {1} key has this fingerprint:"
+msgstr "{0} aún no es conocido. Su clave {1} tiene esta huella:"
+
+#. Below the fingerprint of an unknown server key
+msgctxt "dialog.host_key.advice"
+msgid "Trust it only if it matches the fingerprint the server's administrator gave you."
+msgstr "Confía en ella solo si coincide con la huella que te dio quien administra el servidor."
+
+#. Button: trust the server key and remember it for later sessions
+msgctxt "dialog.host_key.trust_always"
+msgid "Trust and remember"
+msgstr "Confiar y recordar"
+
+#. Button: trust the server key until the app closes
+msgctxt "dialog.host_key.trust_once"
+msgid "Trust this time"
+msgstr "Confiar esta vez"
+
+#. Button: do not connect to the server (the default choice)
+msgctxt "dialog.host_key.decline"
+msgid "Don't connect"
+msgstr "No conectar"
+
+#. Title of the questions for a password or passphrase
+msgctxt "dialog.sign_in.title"
+msgid "Sign in"
+msgstr "Iniciar sesión"
+
+#. {0}: server as user@host:port, never translated
+msgctxt "dialog.password.prompt"
+msgid "Password for {0}:"
+msgstr "Contraseña de {0}:"
+
+#. {0}: path of a private key file, never translated
+msgctxt "dialog.passphrase.prompt"
+msgid "Passphrase of the key {0}:"
+msgstr "Frase de paso de la clave {0}:"
+
+#. {0}: server as user@host:port, never translated. The server's own question follows on its own line
+msgctxt "dialog.server_prompt.prompt"
+msgid "{0} asks:"
+msgstr "{0} pregunta:"
