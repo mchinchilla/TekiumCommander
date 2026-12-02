@@ -6,6 +6,7 @@ using Tekium.Commander.App.Panels;
 using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.Core.Modules;
 using Tekium.Commander.FileSystem;
+using Tekium.Commander.Operations;
 
 namespace Tekium.Commander.Host;
 
@@ -18,10 +19,15 @@ namespace Tekium.Commander.Host;
 [Singleton(typeof(LanguageCatalogs), Factory = nameof(CreateCatalogs))]
 [Singleton(typeof(Strings), Factory = nameof(CreateStrings))]
 [Singleton(typeof(RowFormat), Factory = nameof(CreateRowFormat))]
+[Singleton(typeof(TimeProvider), Factory = nameof(CreateTime))]
+[Singleton(typeof(OperationQueue))]
+[Singleton(typeof(OperationsViewModel))]
 [Transient(typeof(PanelViewModel))]
 [Singleton(typeof(MainWindowViewModel))]
 internal sealed partial class Composition
 {
+    private static TimeProvider CreateTime() => TimeProvider.System;
+
     private static LanguageCatalogs CreateCatalogs() => LanguageCatalogs.NextToExecutable();
 
     /// <summary>UI language from the OS; numbers and dates from the OS regional format (docs/adr/0009).</summary>

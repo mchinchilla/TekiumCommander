@@ -6,6 +6,8 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Tekium.Commander.App" />
+    <!-- The composition root registers the queue. -->
+    <InternalsVisibleTo Include="TekiumCommander" />
     <InternalsVisibleTo Include="Tekium.Commander.Operations.Tests" />
     <InternalsVisibleTo Include="Tekium.Commander.App.Tests" />
   </ItemGroup>

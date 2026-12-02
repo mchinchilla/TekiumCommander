@@ -12,10 +12,11 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 {
     private readonly LanguageCatalogs _catalogs;
 
-    public MainWindowViewModel(PanelViewModel left, PanelViewModel right, Strings strings, LanguageCatalogs catalogs)
+    public MainWindowViewModel(PanelViewModel left, PanelViewModel right, OperationsViewModel operations, Strings strings, LanguageCatalogs catalogs)
     {
         Left = left;
         Right = right;
+        Operations = operations;
         Strings = strings;
         _catalogs = catalogs;
         Active = left;
@@ -28,6 +29,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     public PanelViewModel Right { get; }
 
     public Strings Strings { get; }
+
+    /// <summary>F5–F8 and undo, always from the active panel towards the other.</summary>
+    public OperationsViewModel Operations { get; }
 
     [ObservableProperty]
     public partial PanelViewModel Active { get; private set; }
@@ -61,6 +65,24 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
     [RelayCommand]
     public void SwitchPanel() => Activate(Inactive);
+
+    [RelayCommand]
+    public Task Copy() => Operations.CopyAsync(Active, Inactive);
+
+    [RelayCommand]
+    public Task Move() => Operations.MoveAsync(Active, Inactive);
+
+    [RelayCommand]
+    public Task NewFolder() => Operations.NewFolderAsync(Active, Inactive);
+
+    [RelayCommand]
+    public Task Delete() => Operations.DeleteAsync(Active, Inactive, permanent: false);
+
+    [RelayCommand]
+    public Task DeletePermanently() => Operations.DeleteAsync(Active, Inactive, permanent: true);
+
+    [RelayCommand]
+    public Task Undo() => Operations.UndoAsync(Active, Inactive);
 
     public void LoadLanguages()
     {

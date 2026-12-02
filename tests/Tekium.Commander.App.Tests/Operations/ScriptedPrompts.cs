@@ -1,0 +1,75 @@
+using Tekium.Commander.Abstractions.Files;
+using Tekium.Commander.App.Operations;
+using Tekium.Commander.Core.Transfers;
+
+namespace Tekium.Commander.App.Tests.Operations;
+
+/// <summary>Answers every question from a script and records what was asked. An unscripted question is a test bug.</summary>
+internal sealed class ScriptedPrompts : IOperationPrompts
+{
+    public Queue<string?> Targets { get; } = new();
+
+    public Queue<string?> FolderNames { get; } = new();
+
+    public Queue<bool> Deletes { get; } = new();
+
+    public Queue<ConflictAnswer> Conflicts { get; } = new();
+
+    public bool QuitWhileBusy { get; set; }
+
+    /// <summary>Every question, in order, as "kind detail".</summary>
+    public List<string> Asked { get; } = [];
+
+    public List<IReadOnlyList<string>> Reports { get; } = [];
+
+    /// <summary>The token the last conflict question was given: cancelled means the dialog was told to close.</summary>
+    public CancellationToken LastConflictToken { get; private set; }
+
+    /// <summary>Holds the conflict answer until set, so a test can act while an operation waits on the user.</summary>
+    public TaskCompletionSource? ConflictGate { get; set; }
+
+    public Task<string?> AskTargetAsync(TransferKind kind, int count, string suggestion, string? problem)
+    {
+        Asked.Add($"target {kind} {count} {suggestion} {problem}".TrimEnd());
+        return Task.FromResult(Next(Targets));
+    }
+
+    public Task<string?> AskFolderNameAsync()
+    {
+        Asked.Add("folder");
+        return Task.FromResult(Next(FolderNames));
+    }
+
+    public Task<bool> ConfirmDeleteAsync(DeleteKind kind, int count)
+    {
+        Asked.Add($"delete {kind} {count}");
+        return Task.FromResult(Next(Deletes));
+    }
+
+    public async Task<ConflictAnswer> AskConflictAsync(EntrySnapshot existing, EntrySnapshot incoming, CancellationToken cancellationToken)
+    {
+        Asked.Add($"conflict {existing.Path.Path}");
+        LastConflictToken = cancellationToken;
+        if (ConflictGate is { } gate)
+        {
+            await gate.Task;
+        }
+
+        return Next(Conflicts);
+    }
+
+    public Task ShowReportAsync(IReadOnlyList<string> lines)
+    {
+        Reports.Add(lines);
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> ConfirmQuitWhileBusyAsync()
+    {
+        Asked.Add("quit");
+        return Task.FromResult(QuitWhileBusy);
+    }
+
+    private static T Next<T>(Queue<T> answers) =>
+        answers.TryDequeue(out T? answer) ? answer : throw new InvalidOperationException("Unscripted question.");
+}

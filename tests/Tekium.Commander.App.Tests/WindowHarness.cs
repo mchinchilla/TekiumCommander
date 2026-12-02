@@ -8,6 +8,7 @@ using Tekium.Commander.App.Tests.Localization;
 using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.App.Views;
 using Tekium.Commander.Core.Modules;
+using Tekium.Commander.Operations;
 
 namespace Tekium.Commander.App.Tests;
 
@@ -24,7 +25,9 @@ internal sealed class WindowHarness : IDisposable
         RowFormat format = Formats.Invariant();
         _left = new PanelViewModel(catalog, format);
         _right = new PanelViewModel(catalog, format);
-        ViewModel = new MainWindowViewModel(_left, _right, format.Strings, languages ?? RepositoryCatalogs.Open());
+        Queue = new OperationQueue(catalog, TimeProvider.System);
+        Operations = new OperationsViewModel(Queue, catalog, format.Strings);
+        ViewModel = new MainWindowViewModel(_left, _right, Operations, format.Strings, languages ?? RepositoryCatalogs.Open());
         Window = new MainWindow(ViewModel, new StartupOptions(start, Stopwatch.GetTimestamp(), StartupTrace.Off))
         {
             Width = 1280,
@@ -33,6 +36,10 @@ internal sealed class WindowHarness : IDisposable
     }
 
     public MainWindowViewModel ViewModel { get; }
+
+    public OperationQueue Queue { get; }
+
+    public OperationsViewModel Operations { get; }
 
     public MainWindow Window { get; }
 
@@ -65,5 +72,6 @@ internal sealed class WindowHarness : IDisposable
         Window.Close();
         _left.Dispose();
         _right.Dispose();
+        Queue.Dispose();
     }
 }

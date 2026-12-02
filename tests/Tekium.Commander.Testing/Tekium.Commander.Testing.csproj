@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Test doubles shared by test projects: the in-memory file system with fault injection. A library, not a test
+       project: it has no tests and no runner. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tekium.Commander.Operations.Tests" />
+    <InternalsVisibleTo Include="Tekium.Commander.App.Tests" />
+  </ItemGroup>
+</Project>

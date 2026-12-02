@@ -3,7 +3,7 @@ using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Listing;
 
-namespace Tekium.Commander.Operations.Tests;
+namespace Tekium.Commander.Testing;
 
 /// <summary>
 /// A writable provider in memory that honors the contract the way a disk does (create-new, rename without replace,

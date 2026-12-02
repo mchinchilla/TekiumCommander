@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.VisualTree;
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Listing;
+using Tekium.Commander.App.Tests.Operations;
 using Xunit;
 
 namespace Tekium.Commander.App.Tests;
@@ -171,6 +172,53 @@ public sealed class KeyboardTests
         Assert.Equal(4, cursor);
         Assert.Equal(3, marksAfterSpaceInBox);
         Assert.Equal(1, marksAfterFilter);   // the filter hides b and d: their marks go (docs/adr/0014)
+    }
+
+    [Fact]
+    public async Task FunctionKeysAndUndoAskForTheirOperationButNotFromATextBox()
+    {
+        var provider = new ScriptedProvider();
+        provider.Answer(new Listed(Listings.With(Listings.Here, "a.txt", "b.txt")));
+        provider.Answer(new Listed(Listings.With(Listings.Here, "a.txt", "b.txt")));
+
+        List<string> asked = [];
+        int askedAfterTextBox = -1;
+        await Session().Dispatch(
+            async () =>
+            {
+                using var harness = new WindowHarness(provider, Listings.Here);
+                var prompts = new ScriptedPrompts();
+                prompts.Targets.Enqueue(null);
+                prompts.Targets.Enqueue(null);
+                prompts.FolderNames.Enqueue(null);
+                prompts.Deletes.Enqueue(false);
+                prompts.Deletes.Enqueue(false);
+                harness.Operations.Prompts = prompts;
+                await harness.ShowAsync();
+
+                Press(harness, PhysicalKey.ArrowDown);   // a.txt
+                Press(harness, PhysicalKey.F5);
+                Press(harness, PhysicalKey.F6);
+                Press(harness, PhysicalKey.F7);
+                Press(harness, PhysicalKey.F8);
+                Press(harness, PhysicalKey.F8, RawInputModifiers.Shift);
+                Press(harness, PhysicalKey.Z, RawInputModifiers.Control);   // nothing to undo: asks nothing
+                Press(harness, PhysicalKey.Z, RawInputModifiers.Meta);
+                await WindowHarness.Until(() => prompts.Asked.Count == 5);
+                asked = prompts.Asked;
+
+                TextBox box = harness.Window.GetVisualDescendants().OfType<TextBox>()
+                    .First(t => t.Name != "LocationBox" && ReferenceEquals(t.DataContext, harness.ViewModel.Left));
+                box.Focus();
+                Press(harness, PhysicalKey.F5);
+                Press(harness, PhysicalKey.F8);
+                askedAfterTextBox = prompts.Asked.Count;
+                return 0;
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(["target Copy 1 /here", "target Move 1 /here", "folder", "delete Trash 1", "delete Permanent 1"], asked);
+        Assert.Equal(5, askedAfterTextBox);
     }
 
     internal static HeadlessUnitTestSession Session() =>

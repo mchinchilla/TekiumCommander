@@ -26,7 +26,7 @@
       </StackPanel>
     </Border>
 
-    <!-- Function keys: F3-F8 arrive with the operations in M3; the bar shows them disabled until then. -->
+    <!-- Function keys: F5-F8 run the operations (docs/adr/0013); F3 and F4 stay disabled until the viewer and editor plugins. -->
     <UniformGrid DockPanel.Dock="Bottom" Rows="1" Margin="4">
       <Button Classes="fkey" IsEnabled="False" Focusable="False">
         <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F3" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysView}" /></StackPanel>
@@ -34,16 +34,16 @@
       <Button Classes="fkey" IsEnabled="False" Focusable="False">
         <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F4" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysEdit}" /></StackPanel>
       </Button>
-      <Button Classes="fkey" IsEnabled="False" Focusable="False">
+      <Button Classes="fkey" Command="{Binding CopyCommand}" Focusable="False">
         <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F5" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysCopy}" /></StackPanel>
       </Button>
-      <Button Classes="fkey" IsEnabled="False" Focusable="False">
+      <Button Classes="fkey" Command="{Binding MoveCommand}" Focusable="False">
         <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F6" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysMove}" /></StackPanel>
       </Button>
-      <Button Classes="fkey" IsEnabled="False" Focusable="False">
+      <Button Classes="fkey" Command="{Binding NewFolderCommand}" Focusable="False">
         <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F7" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysNewFolder}" /></StackPanel>
       </Button>
-      <Button Classes="fkey" IsEnabled="False" Focusable="False">
+      <Button Classes="fkey" Command="{Binding DeleteCommand}" Focusable="False">
         <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F8" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysDelete}" /></StackPanel>
       </Button>
       <Button Classes="fkey" Name="QuitButton" Focusable="False">

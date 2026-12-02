@@ -27,6 +27,30 @@ operación los dos paneles tienen que mostrar el disco tal como quedó, sin perd
   (después de F7, la carpeta nueva), o si no en el mismo nombre, o si ese nombre ya no está, en la misma posición.
 - Cada panel recarga **su propia** ruta actual, no la de la operación.
 
+### Operaciones desde la ventana
+- `OperationsViewModel` traduce F5 (copiar), F6 (mover), F7 (carpeta nueva), F8 (papelera), Shift+F8 (borrado
+  definitivo) y Ctrl/Cmd+Z (deshacer) en pedidos a la cola. Siempre del panel activo hacia el otro. Ninguna tecla actúa
+  dentro de un cuadro de texto.
+- Las preguntas pasan por `IOperationPrompts`: la ventana las implementa con diálogos y las pruebas con un guion. Así
+  todo el flujo (destino, conflictos, confirmaciones, informe) se prueba sin interfaz.
+- El destino que se escribe se verifica antes de encolar: debe ser una ruta **absoluta** a una carpeta existente (un
+  enlace a una carpeta vale). Una ruta relativa se resolvería contra el directorio de trabajo del proceso, un lugar que
+  el usuario no ve. Si no vale, se vuelve a preguntar con el motivo. La verificación corre en el pool: el proveedor
+  local hace `stat` en línea y un montaje caído no debe congelar la ventana.
+- Si F8 encuentra entradas en un volumen sin papelera, ofrece el borrado definitivo **solo para esas**, con la
+  confirmación fuerte de Shift+F8. Si se rechaza, quedan en el informe.
+- El informe lista fallos, omisiones (salvo las que eligió el usuario) y cambios que deshacer no pudo revertir, una
+  línea por entrada. Cada motivo tiene su texto en el catálogo. Los errores son una union y su `switch` es exhaustivo:
+  un caso nuevo no compila sin mensaje. Los motivos de omisión y de "no deshacible" son enums, que el compilador no
+  verifica: una prueba recorre todos sus valores.
+- El progreso llega por `Dispatcher.Post` y se descarta si la operación ya terminó en el hilo de UI, así una
+  actualización tardía no reaparece después del final.
+- **Cerrar con una operación en curso** pregunta. Si se confirma, se cancela la operación en curso y todas las que
+  esperan (`OperationQueue.CancelAll`), y la ventana cierra cuando se detuvieron: cada entrada en curso se limpia, así
+  que no queda ningún archivo a medio escribir. Un conflicto que llega mientras se cierra se responde Cancelar, y uno
+  que ya estaba abierto se responde Cancelar al cancelar (el diálogo recibe el token y debe cerrarse). No se
+  recarga ni se informa nada después de confirmar el cierre.
+
 ## Consecuencias
 - El conjunto de marcas cuesta memoria proporcional a lo marcado, no a la carpeta.
 - Cambiar el filtro puede quitar marcas: es intencional y lo cubre una prueba.

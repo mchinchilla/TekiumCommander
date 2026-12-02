@@ -13,6 +13,7 @@ internal sealed class OperationQueue(ModuleCatalog catalog, TimeProvider time) :
 
     private readonly Lock _gate = new();
     private readonly List<UndoJournal> _history = [];
+    private readonly List<QueuedOperation> _pending = [];
     private Task _tail = Task.CompletedTask;
 
     public bool CanUndo
@@ -26,11 +27,54 @@ internal sealed class OperationQueue(ModuleCatalog catalog, TimeProvider time) :
         }
     }
 
+    /// <summary>Some operation is running or waiting.</summary>
+    public bool IsBusy
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _pending.Count > 0;
+            }
+        }
+    }
+
+    /// <summary>Completes when every operation queued so far has ended.</summary>
+    public Task WhenIdle
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _tail;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Cancels the running operation and every waiting one: closing the window must not leave work running, nor
+    /// start work the user can no longer see (docs/adr/0014).
+    /// </summary>
+    public void CancelAll()
+    {
+        QueuedOperation[] pending;
+        lock (_gate)
+        {
+            pending = [.. _pending];
+        }
+
+        foreach (QueuedOperation operation in pending)
+        {
+            operation.Cancel();
+        }
+    }
+
     public QueuedOperation Enqueue(OperationRequest request, IOperationObserver observer)
     {
         var operation = new QueuedOperation(request);
         lock (_gate)
         {
+            _pending.Add(operation);
             // Each operation starts when the previous one ends, in the order they were queued: a copy queued before a
             // delete of its source must finish first. (A semaphore does not promise that order.)
             Task<OperationReport> run = RunAfterAsync(_tail, operation, observer);
@@ -97,6 +141,11 @@ internal sealed class OperationQueue(ModuleCatalog catalog, TimeProvider time) :
         }
         finally
         {
+            lock (_gate)
+            {
+                _pending.Remove(operation);
+            }
+
             operation.Dispose();
         }
     }

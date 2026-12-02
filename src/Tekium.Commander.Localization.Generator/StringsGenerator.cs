@@ -11,7 +11,7 @@ namespace Tekium.Commander.Localization.Generator;
 
 /// <summary>
 /// Reads the AdditionalFile named en.po and emits <c>Strings</c>: a property per plain key, a method per key with
-/// arguments, and a <c>(long count)</c> method per plural key. A key that is not in en.po does not compile.
+/// arguments, and a <c>(long count, ...)</c> method per plural key ({0} is the count). A key that is not in en.po does not compile.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class StringsGenerator : IIncrementalGenerator
@@ -28,7 +28,7 @@ public sealed class StringsGenerator : IIncrementalGenerator
         "TCL003", "Invalid key", "en.po line {0}: key '{1}' must be lowercase segments separated by '.' or '_'", "Localization", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor BadPlural = new DiagnosticDescriptor(
-        "TCL004", "Invalid plural", "en.po line {0}: plural key '{1}' may only use the count as {{0}}", "Localization", DiagnosticSeverity.Error, true);
+        "TCL004", "Invalid plural", "en.po line {0}: plural key '{1}' must read the same arguments in msgid and msgid_plural", "Localization", DiagnosticSeverity.Error, true);
 
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -61,7 +61,7 @@ public sealed class StringsGenerator : IIncrementalGenerator
             {
                 context.ReportDiagnostic(Diagnostic.Create(Duplicate, Location.None, entry.Line, entry.Key));
             }
-            else if (entry.Plural != null && (ArgumentCount(entry.Text) > 1 || ArgumentCount(entry.Plural) > 1))
+            else if (entry.Plural != null && ArgumentCount(entry.Text) != ArgumentCount(entry.Plural))
             {
                 context.ReportDiagnostic(Diagnostic.Create(BadPlural, Location.None, entry.Line, entry.Key));
             }
@@ -101,7 +101,11 @@ public sealed class StringsGenerator : IIncrementalGenerator
             code.AppendLine("    /// <summary>" + entry.Key + ": \"" + summary + "\"</summary>");
             if (entry.Plural != null)
             {
-                code.AppendLine("    public string " + name + "(long count) => Plural(" + i.ToString(CultureInfo.InvariantCulture) + ", count);");
+                // {0} is the count that picks the form; any further argument follows it.
+                int extra = Math.Max(0, ArgumentCount(entry.Plural) - 1);
+                string extraParameters = string.Concat(Enumerable.Range(1, extra).Select(a => ", object? arg" + a.ToString(CultureInfo.InvariantCulture)));
+                string extraArguments = string.Concat(Enumerable.Range(1, extra).Select(a => ", arg" + a.ToString(CultureInfo.InvariantCulture)));
+                code.AppendLine("    public string " + name + "(long count" + extraParameters + ") => Plural(" + i.ToString(CultureInfo.InvariantCulture) + ", count" + extraArguments + ");");
                 continue;
             }
 

@@ -16,6 +16,7 @@ internal sealed partial class MainWindow : Window
 {
     private readonly MainWindowViewModel? _viewModel;
     private readonly StartupOptions? _options;
+    private bool _closeConfirmed;
 
     /// <summary>Required by the XAML compiler and the previewer. The app always uses the injected constructor.</summary>
     public MainWindow() => InitializeComponent();
@@ -31,6 +32,7 @@ internal sealed partial class MainWindow : Window
         RightPanel.Activated += (_, _) => viewModel.Activate(viewModel.Right);
         QuitButton.Click += (_, _) => Close();
         Opened += OnOpened;
+        Closing += OnClosing;
     }
 
     private FilePanel ActiveView => ReferenceEquals(_viewModel?.Active, _viewModel?.Right) ? RightPanel : LeftPanel;
@@ -55,6 +57,25 @@ internal sealed partial class MainWindow : Window
         await _viewModel.Right.Completed;
         await FirstRenderProbe.MeasureNavigationAsync(this, _options, _viewModel.Left);
         Dispatcher.UIThread.Post(_viewModel.LoadLanguages, DispatcherPriority.Background);
+    }
+
+    /// <summary>
+    /// Closing while an operation runs asks first; on yes, everything is cancelled and the window closes once it has
+    /// stopped, so no file is left half-written (docs/adr/0014).
+    /// </summary>
+    private async void OnClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (_viewModel is null || _closeConfirmed || !_viewModel.Operations.IsBusy)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        if (await _viewModel.Operations.ConfirmCloseAsync())
+        {
+            _closeConfirmed = true;
+            Close();
+        }
     }
 
     private async void OnKeyDownTunnel(object? sender, KeyEventArgs e)
@@ -105,6 +126,38 @@ internal sealed partial class MainWindow : Window
             case Key.Space when !inTextBox && e.KeyModifiers == KeyModifiers.None:
                 e.Handled = true;
                 active.ToggleMarkAndMove(0);
+                break;
+            // Operations (docs/adr/0013). Each asks first, so none acts on a key typed in a text box.
+            case Key.F5 when !inTextBox && e.KeyModifiers == KeyModifiers.None:
+                e.Handled = true;
+                await _viewModel.Copy();
+                ActiveView.FocusRows();
+                break;
+            case Key.F6 when !inTextBox && e.KeyModifiers == KeyModifiers.None:
+                e.Handled = true;
+                await _viewModel.Move();
+                ActiveView.FocusRows();
+                break;
+            case Key.F7 when !inTextBox && e.KeyModifiers == KeyModifiers.None:
+                e.Handled = true;
+                await _viewModel.NewFolder();
+                ActiveView.FocusRows();
+                break;
+            case Key.F8 when !inTextBox && e.KeyModifiers == KeyModifiers.None:
+                e.Handled = true;
+                await _viewModel.Delete();
+                ActiveView.FocusRows();
+                break;
+            case Key.F8 when !inTextBox && e.KeyModifiers == KeyModifiers.Shift:
+                e.Handled = true;
+                await _viewModel.DeletePermanently();
+                ActiveView.FocusRows();
+                break;
+            // Ctrl+Z, or Cmd+Z on macOS. In a text box it undoes typing instead.
+            case Key.Z when !inTextBox && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
+                e.Handled = true;
+                await _viewModel.Undo();
+                ActiveView.FocusRows();
                 break;
             case Key.F10 when e.KeyModifiers == KeyModifiers.None:
                 e.Handled = true;

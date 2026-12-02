@@ -15,10 +15,12 @@ puede verificar.
    incremental). Por cada clave genera un miembro en `App.Localization.Strings`:
    - un texto sin argumentos genera una **propiedad**, enlazable con bindings compilados;
    - un texto con `{0}`… genera un **método** con esos argumentos;
-   - un plural (`msgid_plural`) genera un **método `(long count)`**, que solo puede usar `{0}`.
+   - un plural (`msgid_plural`) genera un **método `(long count, ...)`**: `{0}` es la cantidad, que elige la forma, y
+     `{1}`, `{2}`… son argumentos adicionales (por ejemplo "{1} de {0} archivos"). Así una frase con cantidad nunca se
+     arma pegando fragmentos traducidos.
 
-   Una clave que no está en `en.po` no compila. Clave duplicada, mal formada o un plural con más argumentos son errores
-   de build (TCL001–TCL004).
+   Una clave que no está en `en.po` no compila. Clave duplicada, mal formada o un plural cuyo singular y plural leen
+   argumentos distintos son errores de build (TCL001–TCL004).
 3. **`Strings` es una instancia observable, no una clase estática.** Al cambiar de idioma reemplaza su tabla y emite
    `PropertyChanged("")`, y Avalonia vuelve a evaluar todos sus bindings; está verificado con un test headless. Los
    textos que salen de métodos (plurales, mensajes con argumentos) los recalculan los view models al recibir

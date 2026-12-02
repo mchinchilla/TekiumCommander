@@ -25,6 +25,7 @@
     <Project Path="tests/Tekium.Commander.Core.Tests/Tekium.Commander.Core.Tests.csproj" />
     <Project Path="tests/Tekium.Commander.FileSystem.Tests/Tekium.Commander.FileSystem.Tests.csproj" />
     <Project Path="tests/Tekium.Commander.Operations.Tests/Tekium.Commander.Operations.Tests.csproj" />
+    <Project Path="tests/Tekium.Commander.Testing/Tekium.Commander.Testing.csproj" />
     <Project Path="tests/Tekium.Commander.Architecture.Tests/Tekium.Commander.Architecture.Tests.csproj" />
   </Folder>
 </Solution>

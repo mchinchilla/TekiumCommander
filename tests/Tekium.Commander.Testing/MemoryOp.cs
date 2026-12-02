@@ -1,4 +1,4 @@
-namespace Tekium.Commander.Operations.Tests;
+namespace Tekium.Commander.Testing;
 
 /// <summary>Where <see cref="MemoryFileSystem"/> can inject a fault.</summary>
 internal enum MemoryOp

@@ -39,7 +39,13 @@ internal sealed class TransferWalker(OperationContext context, bool move)
             return;
         }
 
-        List<(IFileSystemProvider Provider, EntrySnapshot Entry)> roots = await ResolveSourcesAsync(sources).ConfigureAwait(false);
+        List<(IFileSystemProvider Provider, EntrySnapshot Entry)>? roots = await ResolveSourcesAsync(sources).ConfigureAwait(false);
+        if (roots is null)
+        {
+            context.Finish(OperationEnd.Cancelled);
+            return;
+        }
+
         _targetLineage = await LineageAsync(writable, targetDirectory).ConfigureAwait(false);
         context.BeginScan();
         foreach ((IFileSystemProvider provider, EntrySnapshot entry) in roots)
@@ -61,7 +67,8 @@ internal sealed class TransferWalker(OperationContext context, bool move)
         context.Finish(OperationEnd.Completed);
     }
 
-    private async Task<List<(IFileSystemProvider, EntrySnapshot)>> ResolveSourcesAsync(IReadOnlyList<VfsPath> sources)
+    /// <returns>The sources that exist, or null when cancelled.</returns>
+    private async Task<List<(IFileSystemProvider, EntrySnapshot)>?> ResolveSourcesAsync(IReadOnlyList<VfsPath> sources)
     {
         List<(IFileSystemProvider, EntrySnapshot)> roots = [];
         foreach (VfsPath source in sources)
@@ -87,7 +94,7 @@ internal sealed class TransferWalker(OperationContext context, bool move)
             }
             else if (stat.Value is Cancelled)
             {
-                return roots;
+                return null;
             }
         }
 

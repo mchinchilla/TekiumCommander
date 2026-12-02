@@ -44,6 +44,36 @@ public sealed class QueueTests : IDisposable
     }
 
     [Fact]
+    public async Task CancelAllStopsTheRunningOperationAndTheWaitingOnes()
+    {
+        // Closing the window while busy (docs/adr/0014): nothing may keep running, and nothing waiting may start.
+        using var release = new ManualResetEventSlim();
+        int calls = 0;
+        _fs.BeforeCall = _ =>
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                release.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            }
+        };
+        _fs.AddFile("/src/b.txt", "b");
+
+        QueuedOperation running = _queue.Enqueue(new CopyRequest([_fs.Path("/src/a.txt")], _fs.Path("/dst")), _engine.Observer);
+        QueuedOperation waiting = _queue.Enqueue(new DeleteRequest([_fs.Path("/src/b.txt")], Permanent: true), _engine.Observer);
+
+        Assert.True(_queue.IsBusy);
+        _queue.CancelAll();
+        release.Set();
+        OperationReport first = await running.Completion;
+        OperationReport second = await waiting.Completion;
+
+        Assert.Equal(OperationEnd.Cancelled, first.End);
+        Assert.Equal(OperationEnd.Cancelled, second.End);
+        Assert.True(_fs.Exists("/src/b.txt"));
+        Assert.False(_queue.IsBusy);
+    }
+
+    [Fact]
     public async Task OperationsRunOneAfterAnotherInOrder()
     {
         QueuedOperation copy = _queue.Enqueue(new CopyRequest([_fs.Path("/src/a.txt")], _fs.Path("/dst")), _engine.Observer);

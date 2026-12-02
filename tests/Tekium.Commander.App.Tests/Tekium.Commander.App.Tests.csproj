@@ -12,5 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Tekium.Commander.App/Tekium.Commander.App.csproj" />
+    <!-- The in-memory file system, for operations driven from the view models. -->
+    <ProjectReference Include="../Tekium.Commander.Testing/Tekium.Commander.Testing.csproj" />
   </ItemGroup>
 </Project>

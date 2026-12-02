@@ -1,0 +1,337 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.Files;
+using Tekium.Commander.Abstractions.FileSystem;
+using Tekium.Commander.App.Localization;
+using Tekium.Commander.App.Operations;
+using Tekium.Commander.Core.Modules;
+using Tekium.Commander.Core.Paths;
+using Tekium.Commander.Core.Transfers;
+using Tekium.Commander.Operations;
+
+namespace Tekium.Commander.App.ViewModels;
+
+/// <summary>
+/// F5–F8 and undo: asks what it needs, queues the operation, shows its progress, reloads both panels and reports what
+/// went wrong (docs/adr/0013, 0014). Runs on the UI thread; the engine runs on the pool.
+/// </summary>
+internal sealed partial class OperationsViewModel : ObservableObject
+{
+    private readonly OperationQueue _queue;
+    private readonly ModuleCatalog _catalog;
+    private readonly Strings _strings;
+    private readonly ReportText _report;
+    private Task _settled = Task.CompletedTask;
+    private int _running;
+
+    public OperationsViewModel(OperationQueue queue, ModuleCatalog catalog, Strings strings)
+    {
+        _queue = queue;
+        _catalog = catalog;
+        _strings = strings;
+        _report = new ReportText(strings);
+    }
+
+    /// <summary>Set by the window once it exists; tests script it. Without it nothing that needs an answer runs.</summary>
+    public IOperationPrompts? Prompts { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsBusy { get; private set; }
+
+    [ObservableProperty]
+    public partial string ProgressTitle { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ProgressText { get; private set; } = string.Empty;
+
+    /// <summary>0 to 1: bytes when there are any, else entries.</summary>
+    [ObservableProperty]
+    public partial double ProgressFraction { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsScanning { get; private set; }
+
+    [ObservableProperty]
+    public partial string CurrentPath { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool CanUndo { get; private set; }
+
+    /// <summary>The window is closing: conflicts are answered Cancel, nothing is reloaded or reported.</summary>
+    public bool IsClosing { get; private set; }
+
+    /// <summary>Completes when every command started so far has ended: operation, reloads and report. For tests.</summary>
+    public Task Settled => _settled;
+
+    public Task CopyAsync(PanelViewModel from, PanelViewModel to) => Track(TransferAsync(TransferKind.Copy, from, to));
+
+    public Task MoveAsync(PanelViewModel from, PanelViewModel to) => Track(TransferAsync(TransferKind.Move, from, to));
+
+    public Task NewFolderAsync(PanelViewModel panel, PanelViewModel other) => Track(NewFolderCoreAsync(panel, other));
+
+    public Task DeleteAsync(PanelViewModel panel, PanelViewModel other, bool permanent) => Track(DeleteCoreAsync(panel, other, permanent));
+
+    public Task UndoAsync(PanelViewModel panel, PanelViewModel other) => Track(UndoCoreAsync(panel, other));
+
+    /// <summary>Cancels what is running and everything waiting.</summary>
+    [RelayCommand]
+    public void Cancel() => _queue.CancelAll();
+
+    /// <summary>
+    /// Before the window closes. Idle: close. Busy: ask; on yes, cancel everything, wait for it to stop (each entry in
+    /// hand is cleaned up), then close (docs/adr/0014).
+    /// </summary>
+    /// <returns>True to close.</returns>
+    public async Task<bool> ConfirmCloseAsync()
+    {
+        if (!_queue.IsBusy)
+        {
+            return true;
+        }
+
+        if (Prompts is { } prompts && !await prompts.ConfirmQuitWhileBusyAsync())
+        {
+            return false;
+        }
+
+        IsClosing = true;
+        _queue.CancelAll();
+        await _queue.WhenIdle;
+        return true;
+    }
+
+    internal Task<ConflictAnswer> AskConflictAsync(EntrySnapshot existing, EntrySnapshot incoming, CancellationToken cancellationToken) =>
+        IsClosing || Prompts is not { } prompts
+            ? Task.FromResult(new ConflictAnswer(ConflictAction.Cancel, ForAll: true))
+            : prompts.AskConflictAsync(existing, incoming, cancellationToken);
+
+    /// <summary>Progress of the running operation, on the UI thread.</summary>
+    internal void Show(UiObserver observer, in OperationProgress progress)
+    {
+        ProgressTitle = observer.Title;
+        IsScanning = progress.Scanning;
+        CurrentPath = progress.Current.Path;
+        ProgressText = progress.Scanning
+            ? _strings.ProgressScanning
+            : _strings.ProgressFiles(progress.FilesTotal, progress.FilesDone.ToString("N0", _strings.Formatting));
+        ProgressFraction = progress.BytesTotal > 0 ? (double)progress.BytesDone / progress.BytesTotal
+            : progress.FilesTotal > 0 ? (double)progress.FilesDone / progress.FilesTotal
+            : 0;
+    }
+
+    private async Task TransferAsync(TransferKind kind, PanelViewModel from, PanelViewModel to)
+    {
+        IReadOnlyList<VfsPath> sources = from.Selection();
+        if (sources.Count == 0 || Prompts is not { } prompts)
+        {
+            return;
+        }
+
+        string? problem = null;
+        VfsPath target;
+        while (true)
+        {
+            string? typed = await prompts.AskTargetAsync(kind, sources.Count, to.Path.Path, problem);
+            if (typed is null)
+            {
+                return;
+            }
+
+            target = to.Path with { Path = typed.Trim() };
+            if (await IsFolderAsync(target))
+            {
+                break;
+            }
+
+            problem = _strings.DialogTargetNotAFolder(typed.Trim());
+        }
+
+        OperationRequest request = kind == TransferKind.Copy ? new CopyRequest(sources, target) : new MoveRequest(sources, target);
+        string title = kind == TransferKind.Copy ? _strings.ProgressCopy : _strings.ProgressMove;
+        OperationReport? report = await RunAsync(request, title);
+        if (report is null)
+        {
+            return;
+        }
+
+        from.ClearMarks();
+        await FinishAsync(from, to, _report.Lines(report));
+    }
+
+    private async Task DeleteCoreAsync(PanelViewModel panel, PanelViewModel other, bool permanent)
+    {
+        IReadOnlyList<VfsPath> items = panel.Selection();
+        if (items.Count == 0 || Prompts is not { } prompts
+            || !await prompts.ConfirmDeleteAsync(permanent ? DeleteKind.Permanent : DeleteKind.Trash, items.Count))
+        {
+            return;
+        }
+
+        OperationReport? report = await RunAsync(new DeleteRequest(items, permanent), permanent ? _strings.ProgressDelete : _strings.ProgressTrash);
+        if (report is null)
+        {
+            return;
+        }
+
+        // Entries whose location has no trash were left alone: offer permanent deletion for those alone, with the
+        // same strong confirmation as Shift+F8. Declined, they stay in the report.
+        List<VfsPath> noTrash = report.Failed.FindAll(f => f.Error.Value is TrashUnavailable).ConvertAll(f => f.Path);
+        if (noTrash.Count > 0 && report.End == OperationEnd.Completed && await prompts.ConfirmDeleteAsync(DeleteKind.NoTrash, noTrash.Count))
+        {
+            OperationReport? second = await RunAsync(new DeleteRequest(noTrash, Permanent: true), _strings.ProgressDelete);
+            if (second is null)
+            {
+                return;
+            }
+
+            report = Merged(report, second);
+        }
+
+        panel.ClearMarks();
+        await FinishAsync(panel, other, _report.Lines(report));
+    }
+
+    private async Task NewFolderCoreAsync(PanelViewModel panel, PanelViewModel other)
+    {
+        if (Prompts is not { } prompts || await prompts.AskFolderNameAsync() is not { } typed)
+        {
+            return;
+        }
+
+        string name = typed.Trim();
+        if (name.Length == 0)
+        {
+            return;
+        }
+
+        if (!IsValidName(name, panel.Path))
+        {
+            await prompts.ShowReportAsync([_strings.ReportLine(name, _strings.ErrorInvalidName)]);
+            return;
+        }
+
+        OperationReport? report = await RunAsync(new CreateDirectoryRequest(VfsPaths.Child(panel.Path, name)), _strings.ProgressNewFolder);
+        if (report is null)
+        {
+            return;
+        }
+
+        await FinishAsync(panel, other, _report.Lines(report), focus: name);
+    }
+
+    private async Task UndoCoreAsync(PanelViewModel panel, PanelViewModel other)
+    {
+        var observer = new UiObserver(this, _strings.ProgressUndo);
+        QueuedOperation? operation = _queue.UndoLast(observer);
+        if (operation is null)
+        {
+            return;
+        }
+
+        OperationReport? report = await AwaitAsync(operation, observer);
+        if (report is not null)
+        {
+            await FinishAsync(panel, other, _report.Lines(report));
+        }
+    }
+
+    /// <summary>
+    /// One report for F8 and the permanent deletion that followed it: the trash failures the second one handled are
+    /// replaced by its own outcome, so the user reads a single list.
+    /// </summary>
+    private static OperationReport Merged(OperationReport trash, OperationReport permanent)
+    {
+        var merged = new OperationReport { End = permanent.End, Done = trash.Done + permanent.Done };
+        merged.Failed.AddRange(trash.Failed.FindAll(f => f.Error.Value is not TrashUnavailable));
+        merged.Failed.AddRange(permanent.Failed);
+        merged.Skipped.AddRange(trash.Skipped);
+        merged.Skipped.AddRange(permanent.Skipped);
+        return merged;
+    }
+
+    /// <returns>The report, or null when the window is closing (nothing more to show).</returns>
+    private Task<OperationReport?> RunAsync(OperationRequest request, string title)
+    {
+        var observer = new UiObserver(this, title);
+        return AwaitAsync(_queue.Enqueue(request, observer), observer);
+    }
+
+    private async Task<OperationReport?> AwaitAsync(QueuedOperation operation, UiObserver observer)
+    {
+        _running++;
+        IsBusy = true;
+        ProgressTitle = observer.Title;
+        OperationReport report;
+        try
+        {
+            report = await operation.Completion;
+        }
+        finally
+        {
+            observer.Ended = true;
+            _running--;
+            IsBusy = _running > 0;
+            if (!IsBusy)
+            {
+                ProgressTitle = ProgressText = CurrentPath = string.Empty;
+                ProgressFraction = 0;
+                IsScanning = false;
+            }
+
+            CanUndo = _queue.CanUndo;
+        }
+
+        return IsClosing ? null : report;
+    }
+
+    /// <summary>Each panel lists its own folder again; then the report, if anything went wrong.</summary>
+    private async Task FinishAsync(PanelViewModel panel, PanelViewModel other, List<string> lines, string? focus = null)
+    {
+        await Task.WhenAll(panel.ReloadAsync(focus), other.ReloadAsync());
+        if (lines.Count > 0 && Prompts is { } prompts && !IsClosing)
+        {
+            await prompts.ShowReportAsync(lines);
+        }
+    }
+
+    /// <summary>
+    /// The typed target must be an absolute path to an existing folder. A relative one would resolve against the
+    /// process's working directory, a place the user never saw. Checked on the pool: a provider may stat inline, and a
+    /// dead mount must not freeze the window.
+    /// </summary>
+    private Task<bool> IsFolderAsync(VfsPath path) =>
+        IsAbsolute(path) && _catalog.TryGetFileSystem(path.Scheme, out IFileSystemProvider? provider)
+            ? Task.Run(() => IsFolderAsync(provider, path))
+            : Task.FromResult(false);
+
+    private static bool IsAbsolute(VfsPath path) =>
+        path.Scheme == VfsPath.LocalScheme ? Path.IsPathFullyQualified(path.Path) : path.Path.StartsWith('/', StringComparison.Ordinal);
+
+    private static async Task<bool> IsFolderAsync(IFileSystemProvider provider, VfsPath path)
+    {
+        // A link to a folder is a valid target: follow it where the provider can.
+        VfsPath real = provider is IWritableFileSystemProvider writable
+            && await writable.ResolveAsync(path, CancellationToken.None) is { Value: Resolved resolved }
+            ? resolved.Path
+            : path;
+        return await provider.StatAsync(real, CancellationToken.None) is { Value: Found { Entry.Kind: Abstractions.Listing.FileEntryKind.Directory } };
+    }
+
+    /// <summary>One name, not a path: no separator, not "." or "..". The OS rejects the rest itself.</summary>
+    private static bool IsValidName(string name, VfsPath folder)
+    {
+        if (name is "." or ".." || name.Contains('/', StringComparison.Ordinal) || name.Contains('\0', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return !(OperatingSystem.IsWindows() && folder.Scheme == VfsPath.LocalScheme && name.AsSpan().IndexOfAny(Path.GetInvalidFileNameChars()) >= 0);
+    }
+
+    private Task Track(Task work)
+    {
+        _settled = _settled.IsCompleted ? work : Task.WhenAll(_settled, work);
+        return work;
+    }
+}

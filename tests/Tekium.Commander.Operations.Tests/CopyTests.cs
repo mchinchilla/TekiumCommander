@@ -103,6 +103,25 @@ public sealed class CopyTests
     }
 
     [Fact]
+    public async Task CancelledWhileResolvingTheSourcesEndsCancelled()
+    {
+        _fs.AddFile("/src/a.txt", "a");
+        using var cancel = new CancellationTokenSource();
+        _fs.BeforeCall = call =>
+        {
+            if (call.StartsWith("stat /src/a.txt", StringComparison.Ordinal))
+            {
+                cancel.Cancel();
+            }
+        };
+
+        OperationReport report = await _engine.CancellableAsync(new CopyRequest([_fs.Path("/src/a.txt")], _fs.Path("/dst")), cancel.Token);
+
+        Assert.Equal(OperationEnd.Cancelled, report.End);
+        Assert.False(_fs.Exists("/dst/a.txt"));
+    }
+
+    [Fact]
     public async Task AFolderIsNeverCopiedIntoItself()
     {
         _fs.AddDirectory("/src/d");

@@ -5,7 +5,9 @@ Producto de la línea Tekium.
 
 **Estado:** M0 y M1 hechos el 2026-12-01; M2 el 2026-12-02. Verificado en macOS (Apple Silicon); M0–M1 también en Linux
 (contenedor del SDK 11). Windows sin verificar hasta que corra la CI. M3 en curso: contrato 0.3, motor de operaciones y adaptador local de
-escritura y papelera (macOS y Linux) hechos y probados; faltan papelera de Windows, UI y benchmark de copia (ADR 0013).
+escritura y papelera (macOS y Linux) hechos y probados; marcado, recarga y la lógica de F5–F8 y deshacer en la ventana
+hechos y probados contra preguntas guionadas (ADR 0014); faltan los diálogos reales, la papelera de Windows y el
+benchmark de copia (ADR 0013).
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---
@@ -39,7 +41,7 @@ escritura y papelera (macOS y Linux) hechos y probados; faltan papelera de Windo
 | D23 | **El primer panel empieza a listar en `Main`** ([ADR 0011](docs/adr/0011-carga-anticipada-y-cache-de-vnodes.md)) | El listado se solapa con el arranque del framework sin tocar el contrato del puerto. En macOS listar depende de si el directorio tiene vnodes vivos: los números se reportan con ese estado |
 | D24 | **Nombres primero en directorios grandes; `ListNamesAsync` con implementación por defecto (contrato 0.2)** ([ADR 0012](docs/adr/0012-nombres-primero.md)) | Primer render de 100 000 entradas en ~100 ms aun en primera visita; los plugins no implementan nada; carpetas normales sin parpadeo |
 | D25 | **Escritura en interfaces opcionales, una entrada por llamada; el motor garantiza temporal + rename atómico, conflictos y deshacer (contrato 0.3)** ([ADR 0013](docs/adr/0013-operaciones-y-puerto-de-escritura.md)) | Un proveedor de escritura implementa seis métodos simples; ningún archivo truncado con el nombre real; P/Invoke en los tres SO sin excepciones |
-| D26 | **Se marca por nombre; una operación actúa sobre lo marcado o el cursor, nunca sobre lo que no se ve; recarga sin historial que conserva el lugar** ([ADR 0014](docs/adr/0014-marcado-y-recarga-de-paneles.md)) | Marcar 100 000 entradas no cuesta una cadena por fila; el filtro nunca deja marcas invisibles |
+| D26 | **Se marca por nombre; una operación actúa sobre lo marcado o el cursor, nunca sobre lo que no se ve; recarga sin historial que conserva el lugar; las preguntas de una operación pasan por `IOperationPrompts`; cerrar con una operación en curso pregunta, cancela todo y espera** ([ADR 0014](docs/adr/0014-marcado-y-recarga-de-paneles.md)) | Marcar 100 000 entradas no cuesta una cadena por fila; el filtro nunca deja marcas invisibles; todo el flujo de F5–F8 se prueba sin interfaz; cerrar nunca deja un archivo a medio escribir |
 
 ### Descartado explícitamente
 MediatR / CQRS (no hay escrituras que separar de lecturas) · Event sourcing · Repositorios sobre el filesystem · Fody · `DllImport` con marshalling clásico · `ReflectionBinding` en XAML · `.resx` con satellite assemblies · `ResourceManager`.

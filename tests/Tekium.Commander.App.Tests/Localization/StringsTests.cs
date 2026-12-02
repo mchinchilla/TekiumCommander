@@ -88,6 +88,29 @@ public sealed class StringsTests
     }
 
     [Fact]
+    public void PluralsTakeMoreArgumentsThanTheCount()
+    {
+        var strings = new Strings(CultureInfo.InvariantCulture);
+        Assert.Equal("3 of 1,200 files", strings.ProgressFiles(1200, 3));
+        Assert.Equal("0 of 1 file", strings.ProgressFiles(1, 0));
+
+        strings.Use(CultureInfo.GetCultureInfo("ru"), Catalog("""
+            msgid ""
+            msgstr "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+            msgctxt "progress.files"
+            msgid "{1} of {0} file"
+            msgid_plural "{1} of {0} files"
+            msgstr[0] "{1} из {0} файла"
+            msgstr[1] "{1} из {0} файлов"
+            msgstr[2] "{1} из {0} файлов"
+            """));
+
+        Assert.Equal("2 из 21 файла", strings.ProgressFiles(21, 2));
+        Assert.Equal("2 из 5 файлов", strings.ProgressFiles(5, 2));
+    }
+
+    [Fact]
     public void BadTranslationsFallBackPerKey()
     {
         var strings = new Strings(Spanish);

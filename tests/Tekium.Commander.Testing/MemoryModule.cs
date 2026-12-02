@@ -1,7 +1,7 @@
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Modules;
 
-namespace Tekium.Commander.Operations.Tests;
+namespace Tekium.Commander.Testing;
 
 internal sealed class MemoryModule(params IFileSystemProvider[] providers) : ITekiumModule
 {

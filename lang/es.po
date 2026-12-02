@@ -151,3 +151,341 @@ msgstr "Archivos ocultos"
 msgctxt "toolbar.language"
 msgid "Language"
 msgstr "Idioma"
+
+#. Dialog button
+msgctxt "dialog.ok"
+msgid "OK"
+msgstr "Aceptar"
+
+#. Dialog button
+msgctxt "dialog.cancel"
+msgid "Cancel"
+msgstr "Cancelar"
+
+#. Copy dialog title
+msgctxt "dialog.copy.title"
+msgid "Copy"
+msgstr "Copiar"
+
+#. Copy dialog: {0} number of entries; the target folder is typed below
+msgctxt "dialog.copy.prompt"
+msgid "Copy {0} item to:"
+msgid_plural "Copy {0} items to:"
+msgstr[0] "Copiar {0} elemento a:"
+msgstr[1] "Copiar {0} elementos a:"
+
+#. Move dialog title
+msgctxt "dialog.move.title"
+msgid "Move"
+msgstr "Mover"
+
+#. Move dialog: {0} number of entries; the target folder is typed below
+msgctxt "dialog.move.prompt"
+msgid "Move {0} item to:"
+msgid_plural "Move {0} items to:"
+msgstr[0] "Mover {0} elemento a:"
+msgstr[1] "Mover {0} elementos a:"
+
+#. {0}: the typed path, never translated
+msgctxt "dialog.target.not_a_folder"
+msgid "“{0}” is not an existing folder."
+msgstr "“{0}” no es una carpeta existente."
+
+#. New folder dialog title
+msgctxt "dialog.new_folder.title"
+msgid "New folder"
+msgstr "Carpeta nueva"
+
+#. New folder dialog
+msgctxt "dialog.new_folder.prompt"
+msgid "Name of the new folder:"
+msgstr "Nombre de la carpeta nueva:"
+
+#. Delete (to trash) dialog title
+msgctxt "dialog.delete.title"
+msgid "Move to trash"
+msgstr "Enviar a la papelera"
+
+#. {0}: number of entries
+msgctxt "dialog.delete.prompt"
+msgid "Move {0} item to the trash?"
+msgid_plural "Move {0} items to the trash?"
+msgstr[0] "¿Enviar {0} elemento a la papelera?"
+msgstr[1] "¿Enviar {0} elementos a la papelera?"
+
+#. Button that confirms moving to the trash
+msgctxt "dialog.delete.confirm"
+msgid "Move to trash"
+msgstr "Enviar a la papelera"
+
+#. Permanent delete dialog title
+msgctxt "dialog.delete_permanent.title"
+msgid "Delete permanently"
+msgstr "Borrar definitivamente"
+
+#. {0}: number of entries
+msgctxt "dialog.delete_permanent.prompt"
+msgid "Permanently delete {0} item? This cannot be undone."
+msgid_plural "Permanently delete {0} items? This cannot be undone."
+msgstr[0] "¿Borrar definitivamente {0} elemento? No se puede deshacer."
+msgstr[1] "¿Borrar definitivamente {0} elementos? No se puede deshacer."
+
+#. Button that confirms permanent deletion
+msgctxt "dialog.delete_permanent.confirm"
+msgid "Delete permanently"
+msgstr "Borrar definitivamente"
+
+#. {0}: entries whose location has no trash; offers permanent deletion instead
+msgctxt "dialog.no_trash.prompt"
+msgid "{0} item could not go to the trash: its location has none. Delete it permanently? This cannot be undone."
+msgid_plural "{0} items could not go to the trash: their location has none. Delete them permanently? This cannot be undone."
+msgstr[0] "{0} elemento no pudo ir a la papelera: su ubicación no tiene. ¿Borrarlo definitivamente? No se puede deshacer."
+msgstr[1] "{0} elementos no pudieron ir a la papelera: su ubicación no tiene. ¿Borrarlos definitivamente? No se puede deshacer."
+
+#. Conflict dialog title
+msgctxt "dialog.conflict.title"
+msgid "Already exists"
+msgstr "Ya existe"
+
+#. {0}: file or folder name, never translated
+msgctxt "dialog.conflict.prompt"
+msgid "“{0}” already exists in the target folder."
+msgstr "“{0}” ya existe en la carpeta de destino."
+
+#. {0}: size, {1}: date and time
+msgctxt "dialog.conflict.existing"
+msgid "Existing: {0}, {1}"
+msgstr "Existente: {0}, {1}"
+
+#. {0}: size, {1}: date and time
+msgctxt "dialog.conflict.incoming"
+msgid "Incoming: {0}, {1}"
+msgstr "Entrante: {0}, {1}"
+
+#. Conflict button
+msgctxt "dialog.conflict.overwrite"
+msgid "Overwrite"
+msgstr "Sobrescribir"
+
+#. Conflict button: overwrite only when the existing file is older
+msgctxt "dialog.conflict.overwrite_older"
+msgid "Overwrite if older"
+msgstr "Sobrescribir si es más antiguo"
+
+#. Conflict button
+msgctxt "dialog.conflict.skip"
+msgid "Skip"
+msgstr "Omitir"
+
+#. Conflict button: keep both, the incoming one gets a new name
+msgctxt "dialog.conflict.rename"
+msgid "Keep both"
+msgstr "Conservar ambos"
+
+#. Conflict button: stops the whole operation
+msgctxt "dialog.conflict.cancel"
+msgid "Cancel operation"
+msgstr "Cancelar operación"
+
+#. Conflict check box
+msgctxt "dialog.conflict.for_all"
+msgid "Apply to all conflicts"
+msgstr "Aplicar a todos los conflictos"
+
+#. Quitting while an operation runs: title
+msgctxt "dialog.quit_busy.title"
+msgid "Operation in progress"
+msgstr "Operación en curso"
+
+#. Quitting while an operation runs
+msgctxt "dialog.quit_busy.prompt"
+msgid "An operation is still running. Cancel it and quit? Files already handled stay as they are."
+msgstr "Todavía hay una operación en curso. ¿Cancelarla y salir? Los archivos ya procesados quedan como están."
+
+#. Button
+msgctxt "dialog.quit_busy.confirm"
+msgid "Cancel and quit"
+msgstr "Cancelar y salir"
+
+#. Progress title
+msgctxt "progress.copy"
+msgid "Copying"
+msgstr "Copiando"
+
+#. Progress title
+msgctxt "progress.move"
+msgid "Moving"
+msgstr "Moviendo"
+
+#. Progress title
+msgctxt "progress.trash"
+msgid "Moving to trash"
+msgstr "Enviando a la papelera"
+
+#. Progress title
+msgctxt "progress.delete"
+msgid "Deleting"
+msgstr "Borrando"
+
+#. Progress title
+msgctxt "progress.new_folder"
+msgid "Creating folder"
+msgstr "Creando carpeta"
+
+#. Progress title
+msgctxt "progress.undo"
+msgid "Undoing"
+msgstr "Deshaciendo"
+
+#. Progress: counting what to do before starting
+msgctxt "progress.scanning"
+msgid "Counting…"
+msgstr "Contando…"
+
+#. {0}: total entries (picks the plural form), {1}: entries done
+msgctxt "progress.files"
+msgid "{1} of {0} file"
+msgid_plural "{1} of {0} files"
+msgstr[0] "{1} de {0} archivo"
+msgstr[1] "{1} de {0} archivos"
+
+#. Progress button
+msgctxt "progress.cancel"
+msgid "Cancel"
+msgstr "Cancelar"
+
+#. Title of the report shown when an operation had problems
+msgctxt "report.title"
+msgid "Operation finished with problems"
+msgstr "La operación terminó con problemas"
+
+#. Report line
+msgctxt "report.cancelled"
+msgid "The operation was cancelled."
+msgstr "Se canceló la operación."
+
+#. {0}: number of entries
+msgctxt "report.failed"
+msgid "{0} item failed:"
+msgid_plural "{0} items failed:"
+msgstr[0] "{0} elemento falló:"
+msgstr[1] "{0} elementos fallaron:"
+
+#. {0}: number of entries
+msgctxt "report.skipped"
+msgid "{0} item was left alone:"
+msgid_plural "{0} items were left alone:"
+msgstr[0] "{0} elemento quedó sin tocar:"
+msgstr[1] "{0} elementos quedaron sin tocar:"
+
+#. {0}: number of changes
+msgctxt "report.not_undone"
+msgid "{0} change cannot be undone:"
+msgid_plural "{0} changes cannot be undone:"
+msgstr[0] "{0} cambio no se puede deshacer:"
+msgstr[1] "{0} cambios no se pueden deshacer:"
+
+#. One report line: {0} name, never translated; {1} the reason
+msgctxt "report.line"
+msgid "{0}: {1}"
+msgstr "{0}: {1}"
+
+#. Why an entry failed
+msgctxt "error.not_found"
+msgid "It no longer exists."
+msgstr "Ya no existe."
+
+#. Why an entry failed
+msgctxt "error.not_a_file"
+msgid "It is not a file."
+msgstr "No es un archivo."
+
+#. Why an entry failed
+msgctxt "error.not_empty"
+msgid "The folder is not empty."
+msgstr "La carpeta no está vacía."
+
+#. Why an entry failed
+msgctxt "error.already_exists"
+msgid "Something else already has that name."
+msgstr "Otra cosa ya tiene ese nombre."
+
+#. Why an entry failed
+msgctxt "error.denied"
+msgid "Permission denied."
+msgstr "Permiso denegado."
+
+#. Why an entry failed
+msgctxt "error.locked"
+msgid "Another program is using it."
+msgstr "Otro programa lo está usando."
+
+#. Why an entry failed
+msgctxt "error.no_space"
+msgid "Not enough space at the target."
+msgstr "No hay espacio suficiente en el destino."
+
+#. Why an entry failed
+msgctxt "error.invalid_name"
+msgid "That name is not valid there."
+msgstr "Ese nombre no es válido ahí."
+
+#. Why an entry failed
+msgctxt "error.not_writable"
+msgid "That location cannot be written to."
+msgstr "En esa ubicación no se puede escribir."
+
+#. Why an entry failed
+msgctxt "error.trash_unavailable"
+msgid "Its location has no trash."
+msgstr "Su ubicación no tiene papelera."
+
+#. {0}: native error code
+msgctxt "error.failed"
+msgid "System error {0}."
+msgstr "Error del sistema {0}."
+
+#. Why an entry was left alone
+msgctxt "skip.same_entry"
+msgid "It is the same file."
+msgstr "Es el mismo archivo."
+
+#. Why an entry was left alone
+msgctxt "skip.kind_mismatch"
+msgid "A file and a folder have the same name."
+msgstr "Un archivo y una carpeta tienen el mismo nombre."
+
+#. Why an entry was left alone
+msgctxt "skip.into_itself"
+msgid "A folder cannot go inside itself."
+msgstr "Una carpeta no puede ir dentro de sí misma."
+
+#. Why an entry was left alone
+msgctxt "skip.link"
+msgid "Links are not copied yet."
+msgstr "Los enlaces todavía no se copian."
+
+#. Why an entry was left alone (undo)
+msgctxt "skip.changed_since"
+msgid "It changed after the operation."
+msgstr "Cambió después de la operación."
+
+#. Why an entry was left alone (undo)
+msgctxt "skip.no_longer_empty"
+msgid "The folder now holds other entries."
+msgstr "La carpeta ahora tiene otras entradas."
+
+#. Why an entry was left alone (undo)
+msgctxt "skip.place_taken"
+msgid "Something else now occupies its place."
+msgstr "Otra cosa ocupa ahora su lugar."
+
+#. Why a change cannot be undone
+msgctxt "not_undone.overwritten"
+msgid "It overwrote a file that was not kept."
+msgstr "Sobrescribió un archivo que no se conservó."
+
+#. Why a change cannot be undone
+msgctxt "not_undone.deleted_permanently"
+msgid "It was deleted permanently."
+msgstr "Se borró definitivamente."

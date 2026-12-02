@@ -85,11 +85,22 @@ internal sealed partial class Strings : INotifyPropertyChanged
     private string Format(int index, params ReadOnlySpan<object?> arguments) =>
         string.Format(Formatting, _resolved[index].Forms[0], arguments);
 
-    private string Plural(int index, long count)
+    /// <summary>{0} is the count, which picks the plural form; further arguments follow it as {1}, {2}...</summary>
+    private string Plural(int index, long count, params ReadOnlySpan<object?> extra)
     {
         Resolved resolved = _resolved[index];
+        string template = resolved.Forms[resolved.Rule.Select(count)];
         // The count is shown grouped ("12,345 files"); templates write it as a plain {0}.
-        return string.Format(Formatting, resolved.Forms[resolved.Rule.Select(count)], count.ToString("N0", Formatting));
+        string grouped = count.ToString("N0", Formatting);
+        if (extra.IsEmpty)
+        {
+            return string.Format(Formatting, template, grouped);
+        }
+
+        var arguments = new object?[extra.Length + 1];
+        arguments[0] = grouped;
+        extra.CopyTo(arguments.AsSpan(1));
+        return string.Format(Formatting, template, arguments);
     }
 
     private readonly record struct SourceEntry(string Key, string Text, string? Plural);
