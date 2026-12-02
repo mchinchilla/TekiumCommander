@@ -35,8 +35,19 @@ internal sealed class EnumeratorDirectoryReader : IDirectoryReader
             return OpenErrors.Classify(path, openError);
         }
 
-        return enumerator.ReadError is int readError
-            ? new Incomplete(builder.Build(path), readError)
-            : new Listed(builder.Build(path));
+        if (enumerator.ReadError is int readError)
+        {
+            // Nothing read: not a partial listing but a failed open. On Windows a file opens fine as a directory
+            // handle (CreateFile) and the error only surfaces on the first read, with a code that does not say
+            // "not a directory"; checking the path itself is reliable on every OS. Error path only.
+            if (builder.Count == 0)
+            {
+                return File.Exists(path.Path) ? new NotADirectory(path) : OpenErrors.Classify(path, readError);
+            }
+
+            return new Incomplete(builder.Build(path), readError);
+        }
+
+        return new Listed(builder.Build(path));
     }
 }
