@@ -316,7 +316,7 @@ en primera visita. Sin decisión tomada: si el presupuesto se refiere a ese prim
 | **M1 — Enumeración** ✅ | `IFileSystemProvider` local, `FileEntry` struct, panel virtualizado, benchmark con presupuesto | 100 000 entradas listadas dentro del presupuesto |
 | **M2 — Navegación + i18n** ✅ | Dos paneles, teclado completo (Tab, F-keys, barra de ruta), orden y filtro, historial. Motor de localización, `en` + `es`, cambio en caliente | Usable para navegar sin ratón; alternar idioma sin reiniciar |
 | **M3 — Operaciones** ✅ | Cola de comandos: copiar, mover, borrar, crear carpeta. Conflictos, progreso, cancelación, undo | Copia masiva con conflictos resuelta sin perder ningún archivo |
-| **M4 — VFS plugins** | Host ALC colectible + plugin de archivos ZIP/TAR | Entrar a un `.zip` como si fuera carpeta; descargar el plugin sin fugas |
+| **M4 — VFS plugins** ✅ | Host ALC colectible + plugin de archivos ZIP/TAR | Entrar a un `.zip` como si fuera carpeta; descargar el plugin sin fugas |
 | **M5 — Remoto** | Plugin SFTP | Copiar entre local y remoto con la misma cola |
 | **M6 — Empaque** | `.app` firmado, `.msi`/portable, AppImage y `.deb`. Íconos por SO | Instalable en las tres plataformas |
 | **M7 — Búsqueda indexada** *(condicional)* | Indexador por SO (USN journal / FSEvents / fanotify), reconciliación tras pérdida de eventos, dos backends medidos | Buscar en todo el disco < 100 ms con índice caliente, y el índice sobrevive 24 h de uso sin desincronizarse |
