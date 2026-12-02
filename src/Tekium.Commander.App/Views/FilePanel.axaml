@@ -17,6 +17,7 @@
       <Border DockPanel.Dock="Bottom" Background="{StaticResource TcSurfaceBrush}" Padding="8,4">
         <StackPanel Spacing="2">
           <TextBlock Text="{Binding Summary}" Foreground="{StaticResource TcMutedBrush}" />
+          <TextBlock Text="{Binding MarkedSummary}" Foreground="{StaticResource TcTargetBrush}" IsVisible="{Binding HasMarks}" />
           <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasProblem}">
             <PathIcon Data="{StaticResource TcWarningGlyph}" Foreground="{StaticResource TcWarningBrush}" Width="14" Height="14" />
             <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
@@ -59,7 +60,7 @@
                Background="Transparent" SelectionMode="Single">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="panels:FileRow">
-            <Grid ColumnDefinitions="16,*,56,96,140" ColumnSpacing="10" Opacity="{Binding Opacity}">
+            <Grid ColumnDefinitions="16,*,56,96,140" ColumnSpacing="10" Opacity="{Binding Opacity}" Classes.marked="{Binding IsMarked}">
               <PathIcon Data="{StaticResource TcFolderGlyph}" Foreground="{StaticResource TcAccentBrush}"
                         Width="14" Height="12" IsVisible="{Binding ShowFolderGlyph}" />
               <PathIcon Data="{StaticResource TcParentGlyph}" Foreground="{StaticResource TcMutedBrush}"

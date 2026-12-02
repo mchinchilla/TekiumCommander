@@ -92,6 +92,13 @@ internal sealed class SortedView : IDisposable
         return _order[viewIndex];
     }
 
+    /// <summary>The name at a view position, as decoded for sorting: no string is created.</summary>
+    public ReadOnlySpan<char> NameAt(int viewIndex)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)viewIndex, (uint)Count, nameof(viewIndex));
+        return _names[_order[viewIndex]];
+    }
+
     /// <summary>Row showing <paramref name="name"/> (exact, ordinal), or -1. Used to keep the cursor on the folder just left.</summary>
     public int IndexOfName(string name)
     {

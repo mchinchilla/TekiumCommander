@@ -88,6 +88,17 @@ public sealed class SortedViewTests
     }
 
     [Fact]
+    public void GivesTheNameAtAViewPositionWithoutAllocating()
+    {
+        using DirectoryListing listing = Build(F("b"), F("a"), D("d"));
+        using SortedView view = SortedView.Create(listing, SortSpec.ByName, ViewFilter.Default, Spanish);
+
+        Assert.Equal("d", view.NameAt(0).ToString());
+        Assert.Equal("a", view.NameAt(1).ToString());
+        Assert.Equal("b", view.NameAt(2).ToString());
+    }
+
+    [Fact]
     public void LargeListingMatchesAReferenceSort()
     {
         // Large enough to take the parallel path and cross key-buffer growth.

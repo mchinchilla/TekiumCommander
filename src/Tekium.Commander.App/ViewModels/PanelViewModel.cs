@@ -36,6 +36,9 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     private PanelState _state;
     private SortSpec _sort = SortSpec.ByName;
 
+    /// <summary>Names marked for the next operation, only ever names the view shows (docs/adr/0014).</summary>
+    private readonly HashSet<string> _marked = new(StringComparer.Ordinal);
+
     public PanelViewModel(ModuleCatalog catalog, RowFormat format)
     {
         _catalog = catalog;
@@ -64,6 +67,14 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial string Summary { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial int MarkedCount { get; private set; }
+
+    /// <summary>"3 selected" while anything is marked; empty otherwise.</summary>
+    public string MarkedSummary => MarkedCount == 0 ? string.Empty : Strings.StatusMarked(MarkedCount);
+
+    public bool HasMarks => MarkedCount > 0;
 
     [ObservableProperty]
     public partial bool IsActive { get; set; }
@@ -128,6 +139,75 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// showing both would blink the size and date columns (docs/adr/0012).
     /// </summary>
     internal const int ProvisionalMinimum = 10_000;
+
+    /// <summary>
+    /// Toggles the mark of the cursor row (never "..") and moves the cursor by <paramref name="step"/>, clamped:
+    /// Insert and Shift+Down use +1, Shift+Up -1, Space 0.
+    /// </summary>
+    public void ToggleMarkAndMove(int step)
+    {
+        if ((uint)SelectedIndex >= (uint)Rows.Count)
+        {
+            return;
+        }
+
+        FileRow row = Rows[SelectedIndex];
+        if (!row.IsParent)
+        {
+            if (!_marked.Remove(row.Name))
+            {
+                _marked.Add(row.Name);
+            }
+
+            row.IsMarked = _marked.Contains(row.Name);
+            MarkedCount = _marked.Count;
+        }
+
+        SelectedIndex = Math.Clamp(SelectedIndex + step, 0, Rows.Count - 1);
+    }
+
+    public void ClearMarks()
+    {
+        _marked.Clear();
+        Rows.UnmarkRealized();
+        MarkedCount = 0;
+    }
+
+    /// <summary>
+    /// What an operation acts on, snapshotted now: the marked entries in view order, or else the cursor row ("..":
+    /// nothing).
+    /// </summary>
+    public IReadOnlyList<VfsPath> Selection()
+    {
+        if (_marked.Count > 0 && _view is not null)
+        {
+            var paths = new List<VfsPath>(_marked.Count);
+            HashSet<string>.AlternateLookup<ReadOnlySpan<char>> lookup = _marked.GetAlternateLookup<ReadOnlySpan<char>>();
+            for (int i = 0; i < _view.Count && paths.Count < _marked.Count; i++)
+            {
+                if (lookup.TryGetValue(_view.NameAt(i), out string? name))
+                {
+                    paths.Add(VfsPaths.Child(_path, name));
+                }
+            }
+
+            return paths;
+        }
+
+        return (uint)SelectedIndex < (uint)Rows.Count && Rows[SelectedIndex] is { IsParent: false } row
+            ? [VfsPaths.Child(_path, row.Name)]
+            : [];
+    }
+
+    /// <summary>
+    /// Lists the current folder again, after an operation changed it: no history entry, marks kept where their
+    /// entries remain, cursor on <paramref name="focus"/> or else on the same name, or else at the same position.
+    /// </summary>
+    public Task ReloadAsync(string? focus = null)
+    {
+        string? keep = focus ?? ((uint)SelectedIndex < (uint)Rows.Count ? Rows[SelectedIndex].Name : null);
+        return NavigateAsync(_path, record: false, keep, Math.Max(SelectedIndex, 0));
+    }
 
     /// <summary>Lists <paramref name="path"/> and records it in the history.</summary>
     /// <returns>Completion; never faults for I/O outcomes.</returns>
@@ -211,6 +291,12 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         _listing = null;
     }
 
+    partial void OnMarkedCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(MarkedSummary));
+        OnPropertyChanged(nameof(HasMarks));
+    }
+
     partial void OnShowHiddenChanged(bool value) => _settled = RefreshViewAsync();
 
     partial void OnFilterTextChanged(string value) => _settled = RefreshViewAsync();
@@ -236,7 +322,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         _early = new EarlyLoad(path, _sort, ShowHidden, FilterText, loading, Fetch(provider, path, _sort, Filter, _format.Collation, namesFirst: true, loading.Token));
     }
 
-    private async Task NavigateAsync(VfsPath path, bool record)
+    private async Task NavigateAsync(VfsPath path, bool record, string? focus = null, int fallbackIndex = 0)
     {
         EarlyLoad? early = _early;
         _early = null;
@@ -255,7 +341,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
         var loading = early?.Loading ?? new CancellationTokenSource();
         _loading = loading;
-        string? focusName = VfsPaths.TryGetParent(_path, out VfsPath parent, out string? child) && parent == path ? child : null;
+        string? focusName = focus ?? (VfsPaths.TryGetParent(_path, out VfsPath parent, out string? child) && parent == path ? child : null);
         Location = path.Path;
         State = new PanelLoading();
 
@@ -263,12 +349,12 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         if (!_catalog.TryGetFileSystem(path.Scheme, out IFileSystemProvider? provider))
         {
             Trace.TraceWarning("panel: no provider for scheme '{0}'", path.Scheme);
-            Arrive(path, record, null, null, new PanelNoProvider(path.Scheme), null);
+            Arrive(path, record, null, null, new PanelNoProvider(path.Scheme), null, 0);
             return;
         }
 
         PanelFetch fetch = await (early?.Work ?? Fetch(provider, path, _sort, Filter, _format.Collation, namesFirst: true, loading.Token));
-        if (!Show(fetch, path, record, focusName, loading))
+        if (!Show(fetch, path, record, focusName, loading, fallbackIndex))
         {
             return;
         }
@@ -290,7 +376,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         PanelFetch fetch = await Fetch(provider, path, _sort, Filter, _format.Collation, namesFirst: false, loading.Token);
         string? keep = (uint)SelectedIndex < (uint)Rows.Count ? Rows[SelectedIndex].Name : null;
         bool resort = generation != _viewGeneration;
-        if (Show(fetch, path, record: false, keep, loading) && resort)
+        if (Show(fetch, path, record: false, keep, loading, Math.Max(SelectedIndex, 0)) && resort)
         {
             _settled = RefreshViewAsync();
         }
@@ -298,7 +384,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
     /// <summary>Presents what a fetch brought back, unless a newer navigation superseded it or it was cancelled.</summary>
     /// <returns>True when it was presented.</returns>
-    private bool Show(PanelFetch fetch, VfsPath path, bool record, string? focusName, CancellationTokenSource loading)
+    private bool Show(PanelFetch fetch, VfsPath path, bool record, string? focusName, CancellationTokenSource loading, int fallbackIndex)
     {
         ListResult result = fetch.Result;
         if (!ReferenceEquals(_loading, loading))
@@ -330,7 +416,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             Trace.TraceWarning("panel: listing {0} ended as {1}", path, result.Value?.GetType().Name);
         }
 
-        Arrive(path, record, listing, fetch.View, state, focusName);
+        Arrive(path, record, listing, fetch.View, state, focusName, fallbackIndex);
         return true;
     }
 
@@ -385,11 +471,16 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
 
-    private void Arrive(VfsPath path, bool record, DirectoryListing? listing, SortedView? view, PanelState state, string? focusName)
+    private void Arrive(VfsPath path, bool record, DirectoryListing? listing, SortedView? view, PanelState state, string? focusName, int fallbackIndex)
     {
         if (record)
         {
             _history.Visit(path);
+        }
+
+        if (path != _path)
+        {
+            _marked.Clear();
         }
 
         _path = path;
@@ -399,7 +490,8 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         SortedView? previousView = _view;
         _listing = listing;
         _view = view;
-        Present(focusName);
+        KeepVisibleMarks();
+        Present(focusName, fallbackIndex);
         State = state;
         Release(previousView, previousListing);
     }
@@ -428,6 +520,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
         SortedView? previous = _view;
         _view = view;
+        KeepVisibleMarks();
         Present(keep);
         previous?.Dispose();
     }
@@ -437,6 +530,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     {
         int selected = SelectedIndex;
         Present(null, selected);
+        OnPropertyChanged(nameof(MarkedSummary));
         OnPropertyChanged(nameof(Message));
         OnPropertyChanged(nameof(HasProblem));
     }
@@ -444,7 +538,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     private void Present(string? focusName, int fallbackIndex = 0)
     {
         bool withParent = _listing is not null && VfsPaths.TryGetParent(_path, out _, out _);
-        var rows = _listing is null ? FileRowCollection.Empty : new FileRowCollection(_listing, _view, withParent, _format);
+        var rows = _listing is null ? FileRowCollection.Empty : new FileRowCollection(_listing, _view, withParent, _format, _marked);
         int target = focusName is null ? -1 : rows.IndexOfName(focusName);
         if (target < 0)
         {
@@ -476,6 +570,37 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         }
 
         return Strings.StatusSummary(Strings.StatusFolders(folders), Strings.StatusFiles(_view.Count - folders));
+    }
+
+    /// <summary>
+    /// Drops marks whose entries the view no longer shows (gone, filtered out, hidden): an operation must never act on
+    /// what the user cannot see. One pass over the view, no string per row.
+    /// </summary>
+    private void KeepVisibleMarks()
+    {
+        if (_marked.Count > 0)
+        {
+            if (_view is null)
+            {
+                _marked.Clear();
+            }
+            else
+            {
+                var visible = new HashSet<string>(_marked.Count, StringComparer.Ordinal);
+                HashSet<string>.AlternateLookup<ReadOnlySpan<char>> lookup = _marked.GetAlternateLookup<ReadOnlySpan<char>>();
+                for (int i = 0; i < _view.Count && visible.Count < _marked.Count; i++)
+                {
+                    if (lookup.TryGetValue(_view.NameAt(i), out string? name))
+                    {
+                        visible.Add(name);
+                    }
+                }
+
+                _marked.IntersectWith(visible);
+            }
+        }
+
+        MarkedCount = _marked.Count;
     }
 
     /// <summary>Disposes a replaced view and listing once no sort still reads the listing.</summary>

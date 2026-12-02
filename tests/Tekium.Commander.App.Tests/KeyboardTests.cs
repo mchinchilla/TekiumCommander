@@ -130,6 +130,49 @@ public sealed class KeyboardTests
         Assert.Equal(4, rows);
     }
 
+    [Fact]
+    public async Task InsertShiftArrowsAndSpaceMarkRowsButNotInATextBox()
+    {
+        var provider = new ScriptedProvider();
+        provider.Answer(new Listed(Listings.With(Listings.Here, "a.txt", "b.txt", "c.txt", "d.txt")));
+        provider.Answer(new Listed(Listings.With(Listings.Here, "a.txt", "b.txt", "c.txt", "d.txt")));
+
+        string[] marked = [];
+        int cursor = -1, marksAfterSpaceInBox = -1, marksAfterFilter = -1;
+        await Session().Dispatch(
+            async () =>
+            {
+                using var harness = new WindowHarness(provider, Listings.Here);
+                await harness.ShowAsync();
+                var left = harness.ViewModel.Left;
+
+                Press(harness, PhysicalKey.ArrowDown);                          // a.txt
+                Press(harness, PhysicalKey.Insert);                             // mark a, to b
+                Press(harness, PhysicalKey.ArrowDown, RawInputModifiers.Shift); // mark b, to c
+                Press(harness, PhysicalKey.ArrowDown);                          // d
+                Press(harness, PhysicalKey.Space);                              // mark d, stay
+                marked = [.. left.Selection().Select(p => p.Path)];
+                cursor = left.SelectedIndex;
+
+                TextBox box = harness.Window.GetVisualDescendants().OfType<TextBox>()
+                    .First(t => t.Name != "LocationBox" && ReferenceEquals(t.DataContext, left));
+                box.Focus();
+                Press(harness, PhysicalKey.Space);   // typing, not marking: d stays marked
+                marksAfterSpaceInBox = left.MarkedCount;
+
+                box.Text = "a";
+                await left.Settled;
+                marksAfterFilter = left.MarkedCount;
+                return 0;
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(["/here/a.txt", "/here/b.txt", "/here/d.txt"], marked);
+        Assert.Equal(4, cursor);
+        Assert.Equal(3, marksAfterSpaceInBox);
+        Assert.Equal(1, marksAfterFilter);   // the filter hides b and d: their marks go (docs/adr/0014)
+    }
+
     internal static HeadlessUnitTestSession Session() =>
         HeadlessUnitTestSession.GetOrStartForAssembly(typeof(KeyboardTests).Assembly);
 

@@ -9,7 +9,7 @@ namespace Tekium.Commander.App.Views;
 
 /// <summary>
 /// Window-level keyboard map, handled in the tunnel phase so Tab reaches us before Avalonia's focus navigation.
-/// Wired in M2: Tab, Enter, Backspace, Alt+Left/Right, F10. F3-F8 arrive with the operations in M3.
+/// Tab, Enter, Backspace, Alt+Left/Right, F10; marking with Insert, Shift+Up/Down and Space (docs/adr/0014).
 /// Shortcuts are never translated (invariant 11).
 /// </summary>
 internal sealed partial class MainWindow : Window
@@ -89,6 +89,22 @@ internal sealed partial class MainWindow : Window
             case Key.Right when !inTextBox && e.KeyModifiers == KeyModifiers.Alt:
                 e.Handled = true;
                 await active.ForwardAsync();
+                break;
+            // Marking (docs/adr/0014). Insert as in other commanders; Shift+arrows too, since Mac keyboards lack Insert.
+            case Key.Insert when !inTextBox && e.KeyModifiers == KeyModifiers.None:
+            case Key.Down when !inTextBox && e.KeyModifiers == KeyModifiers.Shift:
+                e.Handled = true;
+                active.ToggleMarkAndMove(1);
+                ActiveView.FocusRows();
+                break;
+            case Key.Up when !inTextBox && e.KeyModifiers == KeyModifiers.Shift:
+                e.Handled = true;
+                active.ToggleMarkAndMove(-1);
+                ActiveView.FocusRows();
+                break;
+            case Key.Space when !inTextBox && e.KeyModifiers == KeyModifiers.None:
+                e.Handled = true;
+                active.ToggleMarkAndMove(0);
                 break;
             case Key.F10 when e.KeyModifiers == KeyModifiers.None:
                 e.Handled = true;

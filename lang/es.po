@@ -72,6 +72,13 @@ msgid_plural "{0} files"
 msgstr[0] "{0} archivo"
 msgstr[1] "{0} archivos"
 
+#. Status line: how many entries are marked for the next operation
+msgctxt "status.marked"
+msgid "{0} selected"
+msgid_plural "{0} selected"
+msgstr[0] "{0} seleccionado"
+msgstr[1] "{0} seleccionados"
+
 #. Joins the folder and file counts: {0} folders part, {1} files part
 msgctxt "status.summary"
 msgid "{0}, {1}"

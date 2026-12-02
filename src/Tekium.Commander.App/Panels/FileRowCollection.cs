@@ -17,10 +17,17 @@ internal sealed class FileRowCollection : IList, IReadOnlyList<FileRow>
     private readonly RowFormat? _format;
     private readonly int _offset;
     private readonly FileRow?[] _rows;
+    private readonly IReadOnlySet<string>? _marked;
 
-    public FileRowCollection(DirectoryListing? listing, SortedView? view, bool withParent, RowFormat format)
+    /// <param name="listing">Entries, or null for an empty panel.</param>
+    /// <param name="view">Order and filter over <paramref name="listing"/>.</param>
+    /// <param name="withParent">Whether a ".." row comes first.</param>
+    /// <param name="format">Size and date texts.</param>
+    /// <param name="marked">Names marked in the panel; rows created later read it (docs/adr/0014).</param>
+    public FileRowCollection(DirectoryListing? listing, SortedView? view, bool withParent, RowFormat format, IReadOnlySet<string>? marked = null)
     {
         ArgumentNullException.ThrowIfNull(format);
+        _marked = marked;
         _listing = listing;
         _view = view;
         _format = format;
@@ -59,7 +66,7 @@ internal sealed class FileRowCollection : IList, IReadOnlyList<FileRow>
             {
                 row = index < _offset
                     ? FileRow.Parent(index)
-                    : FileRow.FromListing(index, _listing!, _view!.ListingIndex(index - _offset), _format!);
+                    : FileRow.FromListing(index, _listing!, _view!.ListingIndex(index - _offset), _format!, _marked);
                 _rows[index] = row;
                 MaterializedCount++;
             }
@@ -72,6 +79,18 @@ internal sealed class FileRowCollection : IList, IReadOnlyList<FileRow>
     {
         get => this[index];
         set => throw new NotSupportedException();
+    }
+
+    /// <summary>Clears the mark of every row created so far; rows created later read the (now empty) marks.</summary>
+    public void UnmarkRealized()
+    {
+        foreach (FileRow? row in _rows)
+        {
+            if (row is not null)
+            {
+                row.IsMarked = false;
+            }
+        }
     }
 
     /// <summary>Row showing <paramref name="name"/>, or -1.</summary>
