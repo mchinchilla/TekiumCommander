@@ -7,7 +7,8 @@ Producto de la línea Tekium.
 (contenedor del SDK 11). Windows sin verificar hasta que corra la CI. M3 en curso: contrato 0.3, motor de operaciones y adaptador local de
 escritura y papelera (macOS y Linux) hechos y probados; marcado, recarga y la lógica de F5–F8 y deshacer en la ventana
 y diálogos reales hechos y probados, incluida la aceptación sobre la ventana real (copia masiva con conflictos sin
-perder archivos, ADR 0014); faltan la papelera de Windows y el benchmark de copia (ADR 0013).
+perder archivos, ADR 0014) y benchmark de copia de 1 GB contra `cp` dentro del presupuesto en macOS y Linux (§4);
+falta la papelera de Windows (ADR 0013).
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---
@@ -277,7 +278,16 @@ El 90 % del rendimiento percibido está en listar un directorio grande. El resto
 | Listar 100 000 entradas (local, SSD) | < 200 ms hasta primer render | M1: 94 ms el listado, ~160 ms navegar → frame; Linux (contenedor) 139 ms el listado. **M2** (con orden y filtro, ADR 0011). Directorio recién creado: listado 94–99 ms, listar + ordenar 115–121 ms (presupuesto derivado 140 ms), navegar → frame 160–176 ms. **Sin vnodes vivos** (primera visita): listado ~232 ms, listar + ordenar ~257 ms (**no cumple**). Con nombres primero (ADR 0012): navegar → frame con nombres 99–103 ms, listado completo en pantalla a los 378–389 ms; `NamesAndSort100k` 72,5 ms. **El primer render es el vistazo con nombres** (presupuesto derivado 140 ms en `NamesAndSort100k`); el listado completo se informa sin presupuesto | Benchmarks (aserción `NamesAndSort100k`; `List100k` y `ListAndSort100k` informativos) + `FirstRenderProbe` |
 | Asignaciones al listar 100 000 entradas | < 8 MB | macOS 5,17 MB / Linux 4,93 MB en frío; 2,5 KB en caliente | Benchmarks (aserción, proceso nuevo) |
 | Arranque en frío hasta panel usable | < 400 ms | M1: home ~260 ms; 100 000 entradas 365–490 ms; primera ejecución tras publicar 1,0–1,9 s (causa no determinada). **M2** (dos paneles uno tras otro; el izquierdo empieza a listar en `Main`, ADR 0011): home ~281 ms; 100 000 entradas 290–302 ms recién creado (primera corrida 358 ms), 345–440 ms sin vnodes vivos. **M3** (con la cola de operaciones y los diálogos registrados): home 286–296 ms con vnodes vivos (corridas repetidas); primera ejecución tras publicar 1,08 s | `FirstRenderProbe` (manual) |
-| Copia de 1 GB en un archivo | ≥ 85 % del throughput de `cp` nativo | M3 | — |
+| Copia de 1 GB en un archivo | ≥ 85 % del throughput de `cp` nativo | **M3**, mismo volumen, origen en caché (recién escrito o leído), sin `fsync` en ninguno de los dos lados: el mejor caso. macOS (APFS): motor 166–175 ms (mediana de 7), `cp` 313–325 ms → **183–195 %**; la causa de que `cp` sea más lento no se investigó. Linux arm64 (contenedor del SDK, overlay): motor 179 ms, `cp --reflink=never` 183 ms → **102 %** | Benchmarks (aserción `Copy1GB`, `--only Copy1GB`) |
+
+`Copy1GB` mide a mano, no con BenchmarkDotNet: una ronda de calentamiento que además compara byte a byte las dos
+copias, y 7 rondas que alternan quién va primero, con `sync` sin cronometrar entre ellas; cuenta el cociente de las
+medianas. Cada ronda se valida (operación completa, un archivo, mismo tamaño, `cp` con código 0) antes de contar: una
+copia que falla rápido pasaría cualquier presupuesto. Corre por el motor completo (`OperationRunner`), como F5. En
+Linux se compara con `cp --reflink=never`: un clon no es una copia. En una corrida completa va al final, porque su
+gigabyte de caché desplaza el estado del directorio de listado. Sin medir (y con código 1): compilación Debug, Windows
+(sin `cp`) o menos de 3 GB libres. Deja `source.bin` de 1 GB en el temporal (`TEKIUM_COPY_DIR` para moverlo).
+Verificado que detecta una regresión: con un búfer de 4 KB el motor cae al 26,7 % y la corrida termina con código 1.
 
 Los dos primeros son aserciones en `tests/Tekium.Commander.Benchmarks` (código de salida 1). El de primer render y el
 de arranque se miden en la app real: `TEKIUM_EXIT_AFTER_FIRST_RENDER=1 TekiumCommander <ruta>`. Queda sin explicar

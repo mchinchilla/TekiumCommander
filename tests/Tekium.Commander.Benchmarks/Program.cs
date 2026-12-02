@@ -9,6 +9,19 @@ using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Benchmarks;
 using Tekium.Commander.FileSystem;
 
+// `--only <name>` runs a single benchmark, to measure it without the others' heap and pool state.
+int only = Array.IndexOf(args, "--only");
+string? wanted = only >= 0 && only + 1 < args.Length ? args[only + 1] : null;
+bool quick = args.Contains("--quick");
+var failures = new List<string>();
+
+// The 1 GB copy against cp alone. In a full run it goes last: its gigabytes of page cache would evict the cached
+// state of the listing directory and change what the listing benchmarks measure (docs/adr/0011).
+if (wanted == CopyBenchmark.Name)
+{
+    return Report(await CopyBenchmark.RunAsync(quick).ConfigureAwait(false));
+}
+
 // 1) Cold allocations, first thing in a fresh process so the array pools are empty. A warm benchmark reuses
 //    pooled chunks and would hide this cost.
 string directory = BenchmarkDirectory.Ensure();
@@ -21,7 +34,6 @@ using (DirectoryListing listing = ((Listed)cold.Value!).Listing)
     Console.WriteLine($"budget: cold listing of {listing.Count} entries allocated {coldAllocated / 1024.0 / 1024.0:F2} MB (budget {Budgets.List100kAllocatedBytes / 1024.0 / 1024.0:F0} MB)");
 }
 
-var failures = new List<string>();
 if (coldAllocated > Budgets.List100kAllocatedBytes)
 {
     failures.Add($"cold allocations {coldAllocated} B > {Budgets.List100kAllocatedBytes} B");
@@ -32,14 +44,11 @@ if (coldAllocated > Budgets.List100kAllocatedBytes)
 //    release supports .NET 11.
 //    Arguments are not forwarded: a CLI-defined job would use the default toolchain and crash. `--quick` runs a dry job
 //    (one iteration) to check the plumbing, not the numbers.
-Job job = args.Contains("--quick") ? Job.Dry : Job.Default;
+Job job = quick ? Job.Dry : Job.Default;
 IConfig config = DefaultConfig.Instance.AddJob(job.WithToolchain(InProcessEmitToolchain.Instance));
 
-// `--only <name>` runs a single benchmark, to measure it without the others' heap and pool state.
-int only = Array.IndexOf(args, "--only");
-if (only >= 0 && only + 1 < args.Length)
+if (wanted is not null)
 {
-    string wanted = args[only + 1];
     config = config.AddFilter(new NameFilter(name => name.EndsWith(wanted, StringComparison.Ordinal)));
 }
 Summary summary = BenchmarkRunner.Run<ListingBenchmarks>(config);
@@ -68,9 +77,19 @@ foreach (BenchmarkReport report in summary.Reports)
     }
 }
 
-foreach (string failure in failures)
+if (wanted is null)
 {
-    await Console.Error.WriteLineAsync($"BUDGET EXCEEDED: {failure}").ConfigureAwait(false);
+    failures.AddRange(await CopyBenchmark.RunAsync(quick).ConfigureAwait(false));
 }
 
-return failures.Count == 0 ? 0 : 1;
+return Report(failures);
+
+static int Report(List<string> failures)
+{
+    foreach (string failure in failures)
+    {
+        Console.Error.WriteLine($"BUDGET EXCEEDED: {failure}");
+    }
+
+    return failures.Count == 0 ? 0 : 1;
+}

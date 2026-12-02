@@ -13,6 +13,12 @@ internal static class Budgets
     /// </summary>
     public static readonly TimeSpan NamesAndSort100k = TimeSpan.FromMilliseconds(140);
 
+    /// <summary>
+    /// Copying one 1 GB file through the engine, as a fraction of the native <c>cp</c> throughput on the same machine
+    /// and volume (PLAN.md §4). Ratio of the median times; do not lower it.
+    /// </summary>
+    public const double Copy1GbVersusCp = 0.85;
+
     /// <summary>Managed allocations for one cold listing of 100 000 entries (fresh process, empty pools).</summary>
     public const long List100kAllocatedBytes = 8L * 1024 * 1024;
 }

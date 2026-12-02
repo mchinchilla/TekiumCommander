@@ -63,6 +63,7 @@ dotnet test                                             # suite completa
 dotnet test tests/Tekium.Commander.Core.Tests           # núcleo puro, rápido
 dotnet run -c Release --project tests/Tekium.Commander.Benchmarks             # todos, con presupuestos
 dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only List100k   # uno solo, aislado
+dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only Copy1GB    # copia de 1 GB contra cp (deja 1 GB en el temporal)
 TEKIUM_SNAPSHOT_DIR=<dir> dotnet test tests/Tekium.Commander.App.Tests      # además guarda capturas PNG de la ventana
 dotnet run --project src/Tekium.Commander.Host [ruta]   # la app; Host es el ejecutable
 dotnet publish src/Tekium.Commander.Host -c Release     # R2R composite, NO AOT
