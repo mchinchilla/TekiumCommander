@@ -45,8 +45,8 @@ internal sealed class AppPlugins(PluginHost host, string directory)
 
     /// <summary>
     /// Unloads plugin <paramref name="id"/> from a running app: waits for running operations (they may hold the
-    /// plugin's handles), removes its registrations, and moves any panel left inside one of its paths out to the folder
-    /// holding the archive. Its context is collected once the returned reference dies; alive afterwards is a leak.
+    /// plugin's handles), removes its registrations, lets the module shut down (docs/adr/0022), and moves any panel left
+    /// inside one of its paths out: to the folder holding the archive, or home from a server. Its context is collected once the returned reference dies; alive afterwards is a leak.
     /// </summary>
     /// <param name="id">The plugin's id.</param>
     /// <param name="window">The panels and operations that may still use it.</param>
@@ -55,9 +55,14 @@ internal sealed class AppPlugins(PluginHost host, string directory)
     {
         ArgumentNullException.ThrowIfNull(window);
         await window.Operations.Settled;
-        PluginUnloadResult result = host.Unload(id);
-        if (result.Value is PluginUnloading)
+        PluginUnloadResult result = await host.UnloadAsync(id);
+        if (result.Value is PluginUnloading unloading)
         {
+            if (unloading.ShutdownProblem is { } problem)
+            {
+                Trace.TraceWarning("plugins: '{0}' did not shut down cleanly: {1}", id, problem);
+            }
+
             Trace.TraceInformation("plugins: unloaded '{0}'", id);
             await window.Left.LeaveUnservedAsync();
             await window.Right.LeaveUnservedAsync();

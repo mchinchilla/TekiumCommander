@@ -10,9 +10,11 @@ namespace Tekium.Commander.Operations;
 /// <summary>
 /// State of one running operation: providers, conflict policy, counters, the report and its journal. Progress goes to
 /// the observer at most every <see cref="ProgressInterval"/>. One operation at a time uses it: not thread-safe.
+/// The first entry failing as <see cref="Unavailable"/> stops the operation (<see cref="OperationEnd.Interrupted"/>):
+/// its token is cancelled, so the walk unwinds instead of failing every remaining entry against a server that is gone.
 /// </summary>
 internal sealed class OperationContext(ModuleCatalog catalog, IOperationObserver observer, TimeProvider time, CancellationToken cancellationToken)
-    : ICopyProgress
+    : ICopyProgress, IDisposable
 {
     public static readonly TimeSpan ProgressInterval = TimeSpan.FromMilliseconds(100);
 
@@ -24,8 +26,11 @@ internal sealed class OperationContext(ModuleCatalog catalog, IOperationObserver
     private VfsPath _current;
     private bool _scanning;
     private long _lastReport = long.MinValue;
+    private bool _interrupted;
+    private readonly CancellationTokenSource _stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-    public CancellationToken Token => cancellationToken;
+    /// <summary>The caller's cancellation, or this operation stopping on an unreachable file system.</summary>
+    public CancellationToken Token => _stop.Token;
 
     public OperationReport Report { get; } = new();
 
@@ -81,12 +86,17 @@ internal sealed class OperationContext(ModuleCatalog catalog, IOperationObserver
     {
         Report.Failed.Add(new ItemFailed(path, error));
         _filesDone++;
+        if (error.Value is Unavailable && !_interrupted)
+        {
+            _interrupted = true;
+            _stop.Cancel();
+        }
     }
 
     /// <summary>Final progress: whatever the walk could not count (a folder moved by one rename) is done now.</summary>
     public void Finish(OperationEnd end)
     {
-        Report.End = end;
+        Report.End = _interrupted ? OperationEnd.Interrupted : end;
         if (end == OperationEnd.Completed)
         {
             _filesDone = Math.Max(_filesDone, _filesTotal);
@@ -107,9 +117,11 @@ internal sealed class OperationContext(ModuleCatalog catalog, IOperationObserver
             return decision;
         }
 
-        ConflictAnswer answer = await observer.ConflictAsync(existing, incoming, cancellationToken).ConfigureAwait(false);
+        ConflictAnswer answer = await observer.ConflictAsync(existing, incoming, Token).ConfigureAwait(false);
         return _policy.Answer(answer, existing, incoming);
     }
+
+    public void Dispose() => _stop.Dispose();
 
     private void Tick(bool force)
     {

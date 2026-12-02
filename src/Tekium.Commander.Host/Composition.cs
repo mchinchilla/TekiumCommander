@@ -52,9 +52,13 @@ internal sealed partial class Composition
     private static AppPlugins CreatePlugins(ModuleCatalog catalog) =>
         new(new PluginHost(catalog), Path.Combine(AppContext.BaseDirectory, "plugins"));
 
+    /// <summary>
+    /// Modules keep what they store between sessions under the app's data folder, one folder each; questions they ask
+    /// are declined until the window attaches (docs/adr/0022).
+    /// </summary>
     private static ModuleCatalog CreateCatalog()
     {
-        var catalog = new ModuleCatalog();
+        var catalog = new ModuleCatalog(new PromptRelay(), Path.Combine(DataDirectory(), "modules"));
         ITekiumModule[] builtIn = [new LocalFileSystemModule()];
         foreach (ITekiumModule module in builtIn)
         {
@@ -62,5 +66,19 @@ internal sealed partial class Composition
         }
 
         return catalog;
+    }
+
+    /// <summary>
+    /// Where the app keeps its own data, by OS convention: <c>~/Library/Application Support</c> on macOS,
+    /// <c>%APPDATA%</c> on Windows, <c>$XDG_DATA_HOME</c> (by default <c>~/.local/share</c>) elsewhere. Created on demand.
+    /// </summary>
+    private static string DataDirectory()
+    {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string root = OperatingSystem.IsMacOS() ? Path.Combine(home, "Library", "Application Support")
+            : OperatingSystem.IsWindows() ? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)
+            : Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } data ? data
+            : Path.Combine(home, ".local", "share");
+        return Path.Combine(root, "TekiumCommander");
     }
 }

@@ -30,6 +30,7 @@ internal sealed class DeleteWalker(OperationContext context, bool permanent)
                 NotFound notFound => Failing(item, notFound),
                 Denied denied => Failing(item, denied),
                 Unreadable unreadable => Failing(item, unreadable),
+                Unavailable unavailable => Failing(item, unavailable),
                 Failed failed => Failing(item, failed),
                 Cancelled => null,
             };
@@ -169,6 +170,7 @@ internal sealed class DeleteWalker(OperationContext context, bool permanent)
             NotEmpty notEmpty => Fail(entry.Path, notEmpty),
             Denied denied => Fail(entry.Path, denied),
             Locked locked => Fail(entry.Path, locked),
+            Unavailable unavailable => Fail(entry.Path, unavailable),
             Failed failed => Fail(entry.Path, failed),
             Cancelled => Step.Stop,
         };

@@ -1,8 +1,13 @@
 using Tekium.Commander.Abstractions.FileSystem;
+using Tekium.Commander.Abstractions.Prompts;
 
 namespace Tekium.Commander.Abstractions.Modules;
 
-/// <summary>What a module can contribute. Grows with the milestones (commands, viewers, catalogs).</summary>
+/// <summary>
+/// What a module can contribute, and what the host offers it. Grows with the milestones (commands, viewers, catalogs).
+/// A module holding resources (connections, threads, timers) implements <see cref="IAsyncDisposable"/> on its
+/// <see cref="ITekiumModule"/>: the host awaits it before unloading the plugin (docs/adr/0022).
+/// </summary>
 public interface IModuleRegistry
 {
     /// <summary>Every loaded provider, including those of modules loaded later. Safe to keep for the module's life.</summary>
@@ -18,4 +23,22 @@ public interface IModuleRegistry
     /// <returns>Whether the suffix was free.</returns>
     /// <exception cref="ArgumentException">The suffix is not a dot followed by a name.</exception>
     RegistrationResult AddArchiveFormat(ArchiveFormat format);
+
+    /// <summary>Marks a scheme as a remote file system, whose paths carry a server (docs/adr/0022).</summary>
+    /// <param name="scheme">The scheme and its default port.</param>
+    /// <returns>Whether the scheme was free as a remote scheme.</returns>
+    /// <exception cref="ArgumentException">No scheme, or the port is not 1 to 65535.</exception>
+    RegistrationResult AddRemoteScheme(RemoteScheme scheme);
+
+    /// <summary>
+    /// Asks the user what only they can answer: trusting a server's key, a password or a passphrase. Safe to keep for
+    /// the module's life; with no window to ask in, every question is declined (docs/adr/0022).
+    /// </summary>
+    IUserPrompts Prompts { get; }
+
+    /// <summary>
+    /// A folder of the module's own for what it keeps between sessions (the server keys the user trusted), created on
+    /// demand by the module; null when the host keeps nothing on disk (tests), and the module then keeps it in memory.
+    /// </summary>
+    string? StorageDirectory { get; }
 }

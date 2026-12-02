@@ -11,4 +11,4 @@ namespace Tekium.Commander.App.Panels;
     "CA1815:Override equals and operator equals on value types",
     Justification = "C# 15 union: consumed by exhaustive pattern matching, never compared. The analyzer predates unions.")]
 internal union PanelState(
-    PanelLoading, PanelReady, PanelPartial, PanelNotFound, PanelNotADirectory, PanelDenied, PanelUnreadable, PanelFailed, PanelNoProvider);
+    PanelLoading, PanelReady, PanelPartial, PanelNotFound, PanelNotADirectory, PanelDenied, PanelUnreadable, PanelUnavailable, PanelFailed, PanelNoProvider);

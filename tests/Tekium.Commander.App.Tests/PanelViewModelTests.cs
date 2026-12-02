@@ -98,7 +98,8 @@ public sealed class PanelViewModelTests : IDisposable
         Assert.True(_panel.HasProblem);
     });
 
-    public static TheoryData<string> Errors => ["notfound", "notdir", "denied", "damaged", "encrypted", "unsupported", "failed"];
+    public static TheoryData<string> Errors =>
+        ["notfound", "notdir", "denied", "damaged", "encrypted", "unsupported", "unreachable", "auth", "keydeclined", "keychanged", "lost", "failed"];
 
     [Theory]
     [MemberData(nameof(Errors))]
@@ -112,6 +113,11 @@ public sealed class PanelViewModelTests : IDisposable
             "damaged" => new Unreadable(Listings.Here, UnreadableReason.Damaged),
             "encrypted" => new Unreadable(Listings.Here, UnreadableReason.Encrypted),
             "unsupported" => new Unreadable(Listings.Here, UnreadableReason.Unsupported),
+            "unreachable" => new Unavailable(Listings.Here, UnavailableReason.Unreachable),
+            "auth" => new Unavailable(Listings.Here, UnavailableReason.AuthenticationFailed),
+            "keydeclined" => new Unavailable(Listings.Here, UnavailableReason.HostKeyDeclined),
+            "keychanged" => new Unavailable(Listings.Here, UnavailableReason.HostKeyChanged),
+            "lost" => new Unavailable(Listings.Here, UnavailableReason.ConnectionLost),
             _ => new Failed(Listings.Here, 77),
         };
         string expected = kind switch
@@ -122,6 +128,11 @@ public sealed class PanelViewModelTests : IDisposable
             "damaged" => _panel.Strings.PanelErrorUnreadableDamaged,
             "encrypted" => _panel.Strings.PanelErrorUnreadableEncrypted,
             "unsupported" => _panel.Strings.PanelErrorUnreadableUnsupported,
+            "unreachable" => _panel.Strings.PanelErrorUnavailableUnreachable,
+            "auth" => _panel.Strings.PanelErrorUnavailableAuthenticationFailed,
+            "keydeclined" => _panel.Strings.PanelErrorUnavailableHostKeyDeclined,
+            "keychanged" => _panel.Strings.PanelErrorUnavailableHostKeyChanged,
+            "lost" => _panel.Strings.PanelErrorUnavailableConnectionLost,
             _ => _panel.Strings.PanelErrorFailed(77),
         };
         _provider.Answer(new Listed(Listings.Of(1)));
@@ -142,6 +153,57 @@ public sealed class PanelViewModelTests : IDisposable
 
         Assert.IsType<PanelNoProvider>(_panel.State.Value);
         Assert.Contains("sftp", _panel.Message, StringComparison.Ordinal);
+    });
+
+    [Theory]
+    [InlineData("sftp://ana:secret@example.com/x", "password")]
+    [InlineData("sftp://ana@example.com/x", "scheme")]
+    [InlineData("sftp://[::1/x", "malformed")]
+    public Task ARefusedAddressStaysPutSaysWhyAndKeepsTheText(string typed, string problem) => UiThread.Run(async () =>
+    {
+        _provider.Answer(new Listed(Listings.Of(2)));
+        await _panel.LoadAsync(Listings.Here);
+        int requests = _provider.Requests.Count;
+
+        _panel.Location = typed;
+        await _panel.GoToLocationAsync();
+
+        string expected = problem switch
+        {
+            "password" => _panel.Strings.AddressPasswordInAddress,
+            "scheme" => _panel.Strings.AddressUnknownScheme,
+            _ => _panel.Strings.AddressMalformed(typed),
+        };
+        Assert.Equal(expected, _panel.Message);
+        Assert.Equal(typed, _panel.Location);
+        Assert.Equal(Listings.Here, _panel.Path);
+        Assert.Equal(requests, _provider.Requests.Count);
+        Assert.Equal(3, _panel.Rows.Count);
+
+        _provider.Answer(new Listed(Listings.Of(2)));
+        await _panel.LoadAsync(Listings.Here);
+        Assert.False(_panel.HasProblem);   // gone with the next navigation
+    });
+
+    [Fact]
+    public Task APanelOnAServerWhoseModuleIsUnloadedGoesHome() => UiThread.Run(async () =>
+    {
+        var catalog = new ModuleCatalog();
+        var server = new ScriptedProvider("sftp");
+        catalog.Load(new SingleProviderModule(server, "tekium.sftp"));
+        catalog.Load(new SingleProviderModule(_provider));
+        var panel = new PanelViewModel(catalog, _format);
+        Assert.True(VfsAuthority.TryCreate("ana", "example.com", 22, out VfsAuthority? authority));
+        VfsPath remote = new("sftp", "/srv") { Authority = authority };
+        server.Answer(new Listed(Listings.With(remote, "a.txt")));
+        await panel.LoadAsync(remote);
+        Assert.Equal("sftp://ana@example.com:22/srv", panel.Location);
+
+        catalog.Unload("tekium.sftp");
+        _provider.Answer(new Listed(Listings.Of(1)));
+        await panel.LeaveUnservedAsync();
+
+        Assert.Equal(VfsPath.Local(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), panel.Path);
     });
 
     [Fact]

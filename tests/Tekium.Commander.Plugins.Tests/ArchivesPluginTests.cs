@@ -59,7 +59,7 @@ public sealed class ArchivesPluginTests : IDisposable
         }
 
         Assert.Equal(Text, Read(zip, root with { Path = "/docs/guide.txt" }));
-        return Assert.IsType<PluginUnloading>(host.Unload("tekium.archives").Value).Context;
+        return Assert.IsType<PluginUnloading>(host.UnloadAsync("tekium.archives").GetAwaiter().GetResult().Value).Context;
     }
 
     private static readonly string Text = string.Concat(Enumerable.Range(0, 2000).Select(i => $"line {i}\n"));

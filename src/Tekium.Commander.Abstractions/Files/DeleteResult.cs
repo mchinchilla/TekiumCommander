@@ -11,4 +11,4 @@ namespace Tekium.Commander.Abstractions.Files;
     "Performance",
     "CA1815:Override equals and operator equals on value types",
     Justification = "C# 15 union: consumed by exhaustive pattern matching, never compared. The analyzer predates unions.")]
-public union DeleteResult(Deleted, NotFound, NotEmpty, Denied, Locked, Failed, Cancelled);
+public union DeleteResult(Deleted, NotFound, NotEmpty, Denied, Locked, Unavailable, Failed, Cancelled);

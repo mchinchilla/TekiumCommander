@@ -18,7 +18,8 @@ no.
 - `TryGetParent` devuelve además el nombre del hijo, que el panel usa para dejar el cursor sobre la carpeta de la que
   salió.
 - La barra de ruta navega dentro del esquema actual: lo que se escribe es la parte `Path`. Un esquema escrito a mano
-  (`sftp://…`) se decidirá con el primer plugin remoto, M5.
+  (`sftp://…`) se decidirá con el primer plugin remoto, M5. **Decidido en ADR 0022:** `esquema://[usuario@]host[:puerto]/ruta`
+  lleva a otro sistema de archivos y `file://` al disco local; una ruta sin esquema sigue siendo del sistema actual.
 
 ## Consecuencias
 - Los tests de rutas de Windows se omiten en macOS y Linux. Por eso la suite reporta 3 omitidos; se verifican cuando

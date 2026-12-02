@@ -2,6 +2,7 @@ using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Listing;
+using Tekium.Commander.Core.Paths;
 
 namespace Tekium.Commander.Operations;
 
@@ -52,6 +53,7 @@ internal sealed class UndoPlayer(OperationContext context)
             NotFound => Undone(),
             Denied denied => Fail(created.Path, denied),
             Unreadable unreadable => Fail(created.Path, unreadable),
+            Unavailable unavailable => Fail(created.Path, unavailable),
             Failed failed => Fail(created.Path, failed),
             Cancelled => Step.Stop,
         };
@@ -69,7 +71,7 @@ internal sealed class UndoPlayer(OperationContext context)
             return Step.NotDone;
         }
 
-        if (ReferenceEquals(from, to))
+        if (ReferenceEquals(from, to) && VfsPaths.SameFileSystem(current, original))
         {
             RenameResult renamed = await from.RenameAsync(current, original, RenameMode.NoReplace, context.Token).ConfigureAwait(false);
             Step? ended = renamed switch
@@ -81,6 +83,7 @@ internal sealed class UndoPlayer(OperationContext context)
                 Denied denied => Fail(current, denied),
                 Locked locked => Fail(current, locked),
                 InvalidName invalid => Fail(current, invalid),
+                Unavailable unavailable => Fail(current, unavailable),
                 Failed failed => Fail(current, failed),
                 Cancelled => Step.Stop,
             };
@@ -110,6 +113,7 @@ internal sealed class UndoPlayer(OperationContext context)
             NoSpace noSpace => Fail(current, noSpace),
             InvalidName invalid => Fail(current, invalid),
             Unreadable unreadable => Fail(current, unreadable),
+            Unavailable unavailable => Fail(current, unavailable),
             Failed failed => Fail(current, failed),
             Cancelled => Step.Stop,
         };
@@ -132,6 +136,7 @@ internal sealed class UndoPlayer(OperationContext context)
             Denied denied => Fail(current, denied),
             Locked locked => Fail(current, locked),
             InvalidName invalid => Fail(current, invalid),
+            Unavailable unavailable => Fail(current, unavailable),
             Failed failed => Fail(current, failed),
             Cancelled => Step.Stop,
         };
@@ -159,6 +164,7 @@ internal sealed class UndoPlayer(OperationContext context)
             Denied denied => Fail(original, denied),
             NoSpace noSpace => Fail(original, noSpace),
             InvalidName invalid => Fail(original, invalid),
+            Unavailable unavailable => Fail(original, unavailable),
             Failed failed => Fail(original, failed),
             Cancelled => Step.Stop,
         };
@@ -197,6 +203,7 @@ internal sealed class UndoPlayer(OperationContext context)
             NotEmpty => Skip(path, whenNotEmpty),
             Denied denied => Fail(path, denied),
             Locked locked => Fail(path, locked),
+            Unavailable unavailable => Fail(path, unavailable),
             Failed failed => Fail(path, failed),
             Cancelled => Step.Stop,
         };

@@ -11,4 +11,4 @@ namespace Tekium.Commander.Abstractions.Files;
     "Performance",
     "CA1815:Override equals and operator equals on value types",
     Justification = "C# 15 union: consumed by exhaustive pattern matching, never compared. The analyzer predates unions.")]
-public union RenameResult(Renamed, AlreadyExists, NotFound, CrossDevice, Denied, Locked, InvalidName, Failed, Cancelled);
+public union RenameResult(Renamed, AlreadyExists, NotFound, CrossDevice, Denied, Locked, InvalidName, Unavailable, Failed, Cancelled);

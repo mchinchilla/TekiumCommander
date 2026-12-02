@@ -15,16 +15,15 @@ internal static class OperationRunner
         TimeProvider time,
         CancellationToken cancellationToken)
     {
-        var context = new OperationContext(catalog, observer, time, cancellationToken);
-        Task run = request switch
+        using var context = new OperationContext(catalog, observer, time, cancellationToken);
+        await (request switch
         {
             CopyRequest copy => new TransferWalker(context, move: false).RunAsync(copy.Sources, copy.TargetDirectory),
             MoveRequest moving => new TransferWalker(context, move: true).RunAsync(moving.Sources, moving.TargetDirectory),
             DeleteRequest delete => new DeleteWalker(context, delete.Permanent).RunAsync(delete.Items),
             CreateDirectoryRequest folder => CreateDirectoryAsync(context, folder),
             UndoRequest undo => new UndoPlayer(context).RunAsync(undo.Journal),
-        };
-        await run.ConfigureAwait(false);
+        }).ConfigureAwait(false);
         return context.Report;
     }
 
@@ -46,6 +45,7 @@ internal static class OperationRunner
             Denied denied => denied,
             NoSpace noSpace => noSpace,
             InvalidName invalid => invalid,
+            Unavailable unavailable => unavailable,
             Failed failed => failed,
             Cancelled => null,
         };

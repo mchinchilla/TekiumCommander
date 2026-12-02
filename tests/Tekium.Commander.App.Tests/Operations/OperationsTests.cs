@@ -45,7 +45,7 @@ public sealed class OperationsTests : IDisposable
 
         await _operations.CopyAsync(_left, _right);
 
-        Assert.Equal(["target Copy 2 /dst"], _prompts.Asked);
+        Assert.Equal(["target Copy 2 mem:///dst"], _prompts.Asked);
         Assert.Equal("a", _fs.Content("/dst/a.txt"));
         Assert.Equal("c", _fs.Content("/dst/c.txt"));
         Assert.False(_fs.Exists("/dst/b.txt"));
@@ -82,7 +82,7 @@ public sealed class OperationsTests : IDisposable
         await _operations.CopyAsync(_left, _right);
 
         Assert.Equal(
-            ["target Copy 1 /dst", "target Copy 1 /dst “/nowhere” is not an existing folder.", "target Copy 1 /dst “/src/b.txt” is not an existing folder."],
+            ["target Copy 1 mem:///dst", "target Copy 1 mem:///dst “/nowhere” is not an existing folder.", "target Copy 1 mem:///dst “/src/b.txt” is not an existing folder."],
             _prompts.Asked);
         Assert.False(_operations.CanUndo);
         Assert.DoesNotContain(_fs.Calls, c => c.StartsWith("open ", StringComparison.Ordinal));
@@ -101,7 +101,7 @@ public sealed class OperationsTests : IDisposable
         await _operations.CopyAsync(_left, _right);
 
         Assert.Equal(
-            ["target Copy 1 /dst", "target Copy 1 /dst “dst” is not an existing folder.", "target Copy 1 /dst “~/dst” is not an existing folder."],
+            ["target Copy 1 mem:///dst", "target Copy 1 mem:///dst “dst” is not an existing folder.", "target Copy 1 mem:///dst “~/dst” is not an existing folder."],
             _prompts.Asked);
         Assert.False(_fs.Exists("/dst/a.txt"));
     });
@@ -117,7 +117,7 @@ public sealed class OperationsTests : IDisposable
 
         await _operations.CopyAsync(_left, _right);
 
-        Assert.Equal(["target Copy 1 /dst", "conflict /dst/a.txt"], _prompts.Asked);
+        Assert.Equal(["target Copy 1 mem:///dst", "conflict /dst/a.txt"], _prompts.Asked);
         Assert.Equal("a", _fs.Content("/dst/a.txt"));
     });
 
@@ -229,7 +229,7 @@ public sealed class OperationsTests : IDisposable
         await _operations.DeleteAsync(_left, _right, permanent: false);
 
         Assert.True(_fs.Exists("/src/a.txt"));
-        Assert.Equal([["1 item failed:", "/src/a.txt: Its location has no trash."]], _prompts.Reports);
+        Assert.Equal([["1 item failed:", "mem:///src/a.txt: Its location has no trash."]], _prompts.Reports);
     });
 
     [Fact]
@@ -249,8 +249,8 @@ public sealed class OperationsTests : IDisposable
         IReadOnlyList<string> report = Assert.Single(_prompts.Reports);
         Assert.Equal(3, report.Count);
         Assert.Equal("2 items failed:", report[0]);
-        Assert.Contains("/src/a.txt: Its location has no trash.", report);
-        Assert.Contains("/src/b.txt: It no longer exists.", report);
+        Assert.Contains("mem:///src/a.txt: Its location has no trash.", report);
+        Assert.Contains("mem:///src/b.txt: It no longer exists.", report);
     });
 
     [Fact]
@@ -267,7 +267,7 @@ public sealed class OperationsTests : IDisposable
         await _operations.DeleteAsync(_left, _right, permanent: false);
 
         Assert.False(_fs.Exists("/src/a.txt"));
-        Assert.Equal([["1 item failed:", "/src/b.txt: It no longer exists."]], _prompts.Reports);
+        Assert.Equal([["1 item failed:", "mem:///src/b.txt: It no longer exists."]], _prompts.Reports);
     });
 
     [Fact]
@@ -283,7 +283,7 @@ public sealed class OperationsTests : IDisposable
         await _operations.CopyAsync(_left, _right);
 
         Assert.Equal(
-            [["1 item failed:", "/src/a.txt: Permission denied.", "1 item was left alone:", "/src/link: Links are not copied yet."]],
+            [["1 item failed:", "mem:///src/a.txt: Permission denied.", "1 item was left alone:", "mem:///src/link: Links are not copied yet."]],
             _prompts.Reports);
     });
 
@@ -321,7 +321,7 @@ public sealed class OperationsTests : IDisposable
         await copy;
         Assert.False(_fs.Exists("/dst/a.txt"));
         Assert.Empty(_prompts.Reports);
-        Assert.Equal(["target Copy 1 /dst", "quit", "quit"], _prompts.Asked);
+        Assert.Equal(["target Copy 1 mem:///dst", "quit", "quit"], _prompts.Asked);
     });
 
     [Fact]

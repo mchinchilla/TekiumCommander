@@ -47,7 +47,7 @@ internal sealed class FreedesktopTrash(ILocalFiles files, string homeTrash) : IL
                 NotFound notFound => notFound,
                 Denied denied => denied,
                 Unreadable => new Failed(path, 0),   // the local stat never reads content
-
+                Unavailable => new Failed(path, 0),   // the local disk is never out of reach
                 Failed failed => failed,
                 Cancelled cancelled => cancelled,
             };
@@ -101,6 +101,7 @@ internal sealed class FreedesktopTrash(ILocalFiles files, string homeTrash) : IL
                 Denied denied => denied,
                 Locked locked => locked,
                 InvalidName => new Failed(path, 0),
+                Unavailable => new Failed(path, 0),   // the local disk is never out of reach
                 Failed failed => failed,
                 Cancelled cancelled => cancelled,
             };
@@ -142,6 +143,7 @@ internal sealed class FreedesktopTrash(ILocalFiles files, string homeTrash) : IL
                 FileCreated => (false, new Failed(path, 0)),
                 AlreadyExists => (false, null),
                 NotFound or Denied or Locked or InvalidName or NoSpace => (false, new NoTrash(path)),
+                Unavailable => (false, new Failed(path, 0)),   // the local disk is never out of reach
                 Failed failed => (false, failed),
                 Cancelled cancelled => (false, cancelled),
             };

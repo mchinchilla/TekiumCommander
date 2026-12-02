@@ -24,6 +24,7 @@ internal static class TrashRestore
             Locked locked => new Failed(locked.Path, 0),
             CrossDevice => new Failed(entry.Original, 0),
             InvalidName => new Failed(entry.Original, 0),
+            Unavailable => new Failed(entry.Original, 0),   // the local disk is never out of reach
             Failed failed => failed,
             Cancelled cancelled => cancelled,
         };

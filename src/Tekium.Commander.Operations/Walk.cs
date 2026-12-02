@@ -26,6 +26,7 @@ internal static class Walk
             NotADirectory => (null, new NotAFile(folder), false),
             Denied denied => (null, denied, false),
             Unreadable unreadable => (null, unreadable, false),
+            Unavailable unavailable => (null, unavailable, false),
             Failed failed => (null, failed, false),
             Cancelled => (null, default, true),
         };

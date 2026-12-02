@@ -220,7 +220,7 @@ public sealed class KeyboardTests
             },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(["target Copy 1 /here", "target Move 1 /here", "folder", "delete Trash 1", "delete Permanent 1"], asked);
+        Assert.Equal(["target Copy 1 mem:///here", "target Move 1 mem:///here", "folder", "delete Trash 1", "delete Permanent 1"], asked);
         Assert.Equal(5, askedAfterTextBox);
     }
 

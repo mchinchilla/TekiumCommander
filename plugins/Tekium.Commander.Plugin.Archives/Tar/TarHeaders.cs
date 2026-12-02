@@ -204,6 +204,7 @@ internal static class TarHeaders
     {
         BytesRead bytes => bytes.Count == expected ? null : damaged,
         Unreadable unreadable => unreadable,
+        Unavailable unavailable => unavailable,
         Failed failed => failed,
         Cancelled cancelled => cancelled,
     };

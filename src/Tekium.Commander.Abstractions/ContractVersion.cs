@@ -10,5 +10,5 @@ public static class ContractVersion
     public const int Major = 0;
 
     /// <summary>Incremented on additive, non-breaking changes.</summary>
-    public const int Minor = 4;
+    public const int Minor = 5;
 }

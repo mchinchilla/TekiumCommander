@@ -12,7 +12,8 @@ de Windows (hoy responde "sin papelera" y se ofrece el borrado definitivo). M4 h
 (ADR 0015); contrato 0.4 (ADR 0016); proveedor ZIP (ADR 0017); Enter entra al zip y F5–F8 respetan su solo lectura; la
 app carga los plugins después del primer frame (ADR 0018); TAR sin comprimir (ADR 0019); aceptación: tras entrar,
 salir y copiar desde un zip en la ventana real, el plugin se descarga y su contexto se recolecta (ADR 0020). Fuera de
-M4: `.tar.gz` y una interfaz para descargar plugins.
+M4: `.tar.gz` y una interfaz para descargar plugins. M5 en curso: SFTP con SSH.NET, agente propio y claves de host
+(ADR 0021); contrato 0.5 para sistemas remotos (ADR 0022); falta el plugin.
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---
@@ -54,6 +55,7 @@ M4: `.tar.gz` y una interfaz para descargar plugins.
 | D31 | **Proveedor TAR solo para `.tar` sin comprimir, con lector de cabeceras propio; árbol, caché y listar/stat/abrir comunes a los formatos (`ArchiveFileSystem<T>`); en tar gana la última de dos entradas con el mismo nombre** ([ADR 0019](docs/adr/0019-proveedor-tar.md)) | `.tar.gz` no tiene acceso aleatorio: cada lectura descomprimiría desde el inicio y copiar un árbol sería cuadrático; `TarReader` lanza ante datos dañados |
 | D32 | **Descargar un plugin espera las operaciones, quita sus registros y saca los paneles de sus rutas; la app solo guarda datos del contrato** ([ADR 0020](docs/adr/0020-descarga-de-plugins-tras-uso.md)) | Aceptación de M4: tras uso real el contexto se recolecta; un panel no queda mostrando una ubicación sin proveedor |
 | D33 | **SFTP con SSH.NET 2026.0.0 (cero advertencias de recorte); agente SSH propio; confiar en `~/.ssh/known_hosts` sin escribirlo, aceptar en un archivo propio, clave cambiada siempre rechazada; contraseñas solo en memoria; cierre del módulo antes de descargar** ([ADR 0021](docs/adr/0021-sftp-biblioteca-claves-y-credenciales.md)) | Un cliente SSH conectado retiene el contexto del plugin (spike); SSH.NET no trae agente ni `known_hosts` |
+| D34 | **Contrato 0.5: `VfsPath.Authority` normalizada en un solo lugar y resuelta al escribirla; `esquema://` y `file://` en la barra; `Unavailable` detiene la operación; preguntas tipadas de una en una (`PromptRelay`, sin ventana: rechazo); cierre del módulo con `IAsyncDisposable` antes de descargar; carpeta propia por módulo** ([ADR 0022](docs/adr/0022-contrato-0-5-sistemas-remotos.md)) | Un proveedor sirve a muchos servidores; un servidor caído no debe costar un tiempo de espera por archivo; un cliente conectado retiene el plugin |
 
 ### Descartado explícitamente
 MediatR / CQRS (no hay escrituras que separar de lecturas) · Event sourcing · Repositorios sobre el filesystem · Fody · `DllImport` con marshalling clásico · `ReflectionBinding` en XAML · `.resx` con satellite assemblies · `ResourceManager`.

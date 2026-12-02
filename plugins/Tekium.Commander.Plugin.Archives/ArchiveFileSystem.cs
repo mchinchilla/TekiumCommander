@@ -35,6 +35,7 @@ internal abstract class ArchiveFileSystem<T>(IFileSystemLookup fileSystems) : IF
                 Denied denied => denied,
                 Locked => new Denied(path),   // listing has no "in use"; the archive cannot be read either way
                 Unreadable unreadable => unreadable,
+                Unavailable unavailable => unavailable,
                 Failed failed => failed,
                 Cancelled cancelled => cancelled,
             };
@@ -75,6 +76,7 @@ internal abstract class ArchiveFileSystem<T>(IFileSystemLookup fileSystems) : IF
                 Denied denied => denied,
                 Locked => new Denied(path),
                 Unreadable unreadable => unreadable,
+                Unavailable unavailable => unavailable,
                 Failed failed => failed,
                 Cancelled cancelled => cancelled,
             };
@@ -103,6 +105,7 @@ internal abstract class ArchiveFileSystem<T>(IFileSystemLookup fileSystems) : IF
                 Denied denied => denied,
                 Locked locked => locked,
                 Unreadable unreadable => unreadable,
+                Unavailable unavailable => unavailable,
                 Failed failed => failed,
                 Cancelled cancelled => cancelled,
             };
@@ -164,6 +167,7 @@ internal abstract class ArchiveFileSystem<T>(IFileSystemLookup fileSystems) : IF
                 NotFound => new NotFound(path),
                 Denied => new Denied(path),
                 Unreadable unreadable => unreadable,
+                Unavailable unavailable => unavailable,
                 Failed failed => failed,
                 Cancelled cancelled => cancelled,
             };
@@ -191,6 +195,7 @@ internal abstract class ArchiveFileSystem<T>(IFileSystemLookup fileSystems) : IF
                 Denied => new Denied(path),
                 Locked locked => locked,
                 Unreadable unreadable => unreadable,
+                Unavailable unavailable => unavailable,
                 Failed failed => failed,
                 Cancelled cancelled => cancelled,
             };
@@ -213,6 +218,7 @@ internal abstract class ArchiveFileSystem<T>(IFileSystemLookup fileSystems) : IF
                 {
                     ArchiveParsed<T> => throw new InvalidOperationException("Handled above."),
                     Unreadable unreadable => unreadable,
+                    Unavailable unavailable => unavailable,
                     Failed failed => failed,
                     Cancelled cancelled => cancelled,
                 };

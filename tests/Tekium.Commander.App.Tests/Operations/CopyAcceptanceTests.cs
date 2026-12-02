@@ -44,7 +44,7 @@ public sealed class CopyAcceptanceTests
 
         Press(harness.Window, PhysicalKey.F5);
         DialogWindow target = await DialogAsync(harness.Window);
-        Assert.Equal("/dst", target.FindControl<TextBox>("InputBox")!.Text);
+        Assert.Equal("mem:///dst", target.FindControl<TextBox>("InputBox")!.Text);   // another file system shows its scheme (docs/adr/0022)
         Press(target, PhysicalKey.Enter);
 
         DialogWindow conflict = await DialogAsync(harness.Window);
@@ -80,7 +80,7 @@ public sealed class CopyAcceptanceTests
         DialogWindow report = await DialogAsync(harness.Window);
         string[] lines = [.. report.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? string.Empty)];
         Assert.Contains("1 change cannot be undone:", lines);
-        Assert.Contains("/dst/a.txt: It overwrote a file that was not kept.", lines);
+        Assert.Contains("mem:///dst/a.txt: It overwrote a file that was not kept.", lines);
         Press(report, PhysicalKey.Enter);
         await harness.Operations.Settled;
 

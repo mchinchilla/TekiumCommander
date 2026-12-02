@@ -11,12 +11,12 @@ namespace Tekium.Commander.App.Tests;
 /// from the pool: a test that has two loads in flight waits (<see cref="WaitForRequestsAsync"/>) for the first to take
 /// its answer before scripting the second, or the second may take the first one's.
 /// </summary>
-internal sealed class ScriptedProvider : IFileSystemProvider
+internal sealed class ScriptedProvider(string scheme = VfsPath.LocalScheme) : IFileSystemProvider
 {
     private readonly Queue<Task<ListResult>> _answers = new();
     private readonly Queue<ListResult> _nameAnswers = new();
 
-    public string Scheme => VfsPath.LocalScheme;
+    public string Scheme => scheme;
 
     public FileSystemCapabilities Capabilities => FileSystemCapabilities.None;
 

@@ -100,32 +100,68 @@ internal sealed class PluginHost(ModuleCatalog catalog, Version contract)
             }
 
             var context = new PluginLoadContext(Path.GetFullPath(assemblyPath));
-            if (Start(context, Path.GetFullPath(assemblyPath), moduleType, id) is { } failure)
+            if (Start(context, Path.GetFullPath(assemblyPath), moduleType, id, out ITekiumModule? module) is { } failure)
             {
                 context.Unload();
                 return failure;
             }
 
-            _loaded.Add(id, new Loaded(context));
+            _loaded.Add(id, new Loaded(context, module!));
             return new PluginLoaded(id);
         }
     }
 
+    /// <summary>How long a module may take to shut down before its plugin is unloaded anyway.</summary>
+    public TimeSpan ShutdownTimeout { get; init; } = TimeSpan.FromSeconds(5);
+
     /// <summary>
-    /// Removes the plugin's module from the catalog and unloads its context. The caller must first let go of anything
-    /// the plugin gave it (a panel inside one of its paths, an open handle); the returned reference tells whether it did.
+    /// Removes the plugin's module from the catalog, lets it shut down (<see cref="IAsyncDisposable"/>: close its
+    /// connections, stop its threads and timers) and unloads its context (docs/adr/0022). The caller must first let go
+    /// of anything the plugin gave it (a panel inside one of its paths, an open handle); the returned reference tells
+    /// whether it did. A shutdown that throws or hangs is reported, never thrown, and does not stop the unload.
     /// </summary>
-    public PluginUnloadResult Unload(string id)
+    public async Task<PluginUnloadResult> UnloadAsync(string id)
     {
+        Loaded? loaded;
         lock (_gate)
         {
-            if (!_loaded.Remove(id, out Loaded? loaded))
+            if (!_loaded.Remove(id, out loaded))
             {
                 return new PluginNotLoaded(id);
             }
 
+            // First out of the catalog: no new call reaches the module while it shuts down.
             catalog.Unload(id);
-            return new PluginUnloading(Release(loaded));
+        }
+
+        string? problem = await ShutDownAsync(loaded).ConfigureAwait(false);
+        return new PluginUnloading(Release(loaded), problem);
+    }
+
+    /// <summary>The plugin's own code runs here, as in <see cref="Start"/>: whatever it throws is its bug, reported.</summary>
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "Plugin boundary: a module's shutdown that throws is its bug, reported so the host keeps running and still unloads it (docs/adr/0022).")]
+    private async Task<string?> ShutDownAsync(Loaded loaded)
+    {
+        if (loaded.TakeModule() is not IAsyncDisposable module)
+        {
+            return null;
+        }
+
+        try
+        {
+            await module.DisposeAsync().AsTask().WaitAsync(ShutdownTimeout).ConfigureAwait(false);
+            return null;
+        }
+        catch (TimeoutException)
+        {
+            return $"did not shut down within {ShutdownTimeout.TotalSeconds:F0} s";
+        }
+        catch (Exception exception)
+        {
+            return exception.GetType().Name + ": " + exception.Message;
         }
     }
 
@@ -147,8 +183,9 @@ internal sealed class PluginHost(ModuleCatalog catalog, Version contract)
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Plugins are loaded by name at run time; the host is not trimmed (PLAN.md §3).")]
     [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Same: the module type is only known from the manifest.")]
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private PluginFailed? Start(PluginLoadContext context, string assemblyPath, string moduleType, string id)
+    private PluginFailed? Start(PluginLoadContext context, string assemblyPath, string moduleType, string id, out ITekiumModule? started)
     {
+        started = null;
         bool registered = false;
         try
         {
@@ -165,6 +202,7 @@ internal sealed class PluginHost(ModuleCatalog catalog, Version contract)
 
             registered = true;
             catalog.Load(module);
+            started = module;
             return null;
         }
         catch (Exception exception)
@@ -225,8 +263,13 @@ internal sealed class PluginHost(ModuleCatalog catalog, Version contract)
         }
     }
 
-    private sealed class Loaded(PluginLoadContext context)
+    private sealed class Loaded(PluginLoadContext context, ITekiumModule module)
     {
+        private ITekiumModule? _module = module;
+
         public PluginLoadContext Context { get; } = context;
+
+        /// <summary>The module, once: after shutdown nothing here keeps it.</summary>
+        public ITekiumModule? TakeModule() => Interlocked.Exchange(ref _module, null);
     }
 }

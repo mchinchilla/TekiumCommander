@@ -229,4 +229,65 @@ public sealed class ModuleCatalogTests
         Assert.True(archives.Lookup!.TryGet("file", out IFileSystemProvider? found));
         Assert.Same(local, found);
     }
+
+    // ---- remote schemes, prompts and storage (docs/adr/0022) ----
+
+    [Fact]
+    public void ARemoteSchemeGivesItsDefaultPortUntilItsModuleIsUnloaded()
+    {
+        var catalog = new ModuleCatalog();
+        var module = new FakeModule("tekium.sftp") { Remotes = [new RemoteScheme("sftp", 22)] };
+
+        catalog.Load(module);
+
+        Assert.IsType<Registered>(module.Results[0].Value);
+        Assert.True(catalog.TryGetDefaultPort("SFTP", out int port));
+        Assert.Equal(22, port);
+        catalog.Unload("tekium.sftp");
+        Assert.False(catalog.TryGetDefaultPort("sftp", out _));
+    }
+
+    [Fact]
+    public void TheFirstRemoteRegistrationOfASchemeWins()
+    {
+        var catalog = new ModuleCatalog();
+        var loser = new FakeModule("second") { Remotes = [new RemoteScheme("sftp", 2222)] };
+
+        catalog.Load(new FakeModule("first") { Remotes = [new RemoteScheme("sftp", 22)] });
+        catalog.Load(loser);
+
+        Assert.Equal(new SchemeTaken("sftp", "first"), Assert.IsType<SchemeTaken>(loser.Results[0].Value));
+        Assert.True(catalog.TryGetDefaultPort("sftp", out int port));
+        Assert.Equal(22, port);
+    }
+
+    [Theory]
+    [InlineData("", 22)]
+    [InlineData("sftp", 0)]
+    [InlineData("sftp", 65536)]
+    public void AnInvalidRemoteSchemeIsABug(string scheme, int port) =>
+        Assert.Throws<ArgumentException>(() => new ModuleCatalog().Load(new FakeModule("m") { Remotes = [new RemoteScheme(scheme, port)] }));
+
+    [Fact]
+    public void EveryModuleGetsTheCatalogsPromptsAndAFolderOfItsOwn()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "tekium-storage");
+        var catalog = new ModuleCatalog(new PromptRelay(), root);
+        var module = new FakeModule("tekium.sftp");
+
+        catalog.Load(module);
+
+        Assert.Same(catalog.Prompts, module.Registry!.Prompts);
+        Assert.Equal(Path.Combine(root, "tekium.sftp"), module.Registry.StorageDirectory);
+        Assert.False(Directory.Exists(Path.Combine(root, "tekium.sftp")));   // created by the module, on demand
+    }
+
+    [Fact]
+    public void WithoutAStorageRootModulesKeepNothingOnDisk()
+    {
+        var module = new FakeModule("m");
+        new ModuleCatalog().Load(module);
+
+        Assert.Null(module.Registry!.StorageDirectory);
+    }
 }

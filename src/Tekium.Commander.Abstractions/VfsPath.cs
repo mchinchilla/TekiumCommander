@@ -14,6 +14,12 @@ public readonly record struct VfsPath(string Scheme, string Path)
     /// </summary>
     public VfsContainer? Container { get; init; }
 
+    /// <summary>
+    /// The server and account, for a remote file system (<c>sftp</c>); null for local paths and archives. Moving
+    /// within the file system (<c>with { Path = ... }</c>) keeps it (docs/adr/0022).
+    /// </summary>
+    public VfsAuthority? Authority { get; init; }
+
     /// <summary>Creates a path on the local file system.</summary>
     /// <param name="path">Absolute OS path.</param>
     /// <returns>The path under <see cref="LocalScheme"/>.</returns>
@@ -27,5 +33,7 @@ public readonly record struct VfsPath(string Scheme, string Path)
 
     /// <inheritdoc />
     public override string ToString() =>
-        Container is null ? string.Concat(Scheme, "://", Path) : string.Concat(Container.File.ToString(), "!", Scheme, "://", Path);
+        Container is null
+            ? string.Concat(Scheme, "://", Authority?.ToString(), Path)
+            : string.Concat(Container.File.ToString(), "!", Scheme, "://", Path);
 }

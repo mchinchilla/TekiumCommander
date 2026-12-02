@@ -84,6 +84,7 @@ internal sealed class WindowsFiles : ILocalFiles
                 NotFound notFound => notFound,
                 Denied denied => denied,
                 Unreadable unreadable => unreadable,
+                Unavailable unavailable => unavailable,
                 Failed failed => failed,
                 Cancelled cancelled => cancelled,
             };

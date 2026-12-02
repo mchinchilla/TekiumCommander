@@ -66,6 +66,7 @@ internal sealed class UnixFiles : ILocalFiles
                 NotFound notFound => notFound,
                 Denied denied => denied,
                 Unreadable unreadable => unreadable,
+                Unavailable unavailable => unavailable,
                 Failed failed => failed,
                 Cancelled cancelled => cancelled,
             };

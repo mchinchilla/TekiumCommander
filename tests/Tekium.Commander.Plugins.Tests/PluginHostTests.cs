@@ -52,12 +52,12 @@ public sealed class PluginHostTests : IDisposable
     }
 
     [Fact]
-    public void AnUnloadedPluginCanBeLoadedAgain()
+    public async Task AnUnloadedPluginCanBeLoadedAgain()
     {
         var catalog = new ModuleCatalog();
         var host = new PluginHost(catalog);
         host.Load(Probe);
-        host.Unload("tekium.probe");
+        Assert.IsType<PluginUnloading>((await host.UnloadAsync("tekium.probe")).Value);
 
         Assert.IsType<PluginLoaded>(host.Load(Probe).Value);
         Assert.True(catalog.TryGetFileSystem("probe", out _));
@@ -73,8 +73,8 @@ public sealed class PluginHostTests : IDisposable
     }
 
     [Fact]
-    public void UnloadingWhatIsNotLoadedIsReported() =>
-        Assert.Equal(new PluginNotLoaded("nothing"), new PluginHost(new ModuleCatalog()).Unload("nothing").Value);
+    public async Task UnloadingWhatIsNotLoadedIsReported() =>
+        Assert.Equal(new PluginNotLoaded("nothing"), (await new PluginHost(new ModuleCatalog()).UnloadAsync("nothing")).Value);
 
     [Fact]
     public void TheContractAssemblyCarriesTheContractVersion()
@@ -135,6 +135,24 @@ public sealed class PluginHostTests : IDisposable
     public void AMissingPluginsDirectoryLoadsNothing() =>
         Assert.Empty(new PluginHost(new ModuleCatalog()).LoadAll(Path.Combine(_scratch, "absent")));
 
+    [Theory]
+    [InlineData("hang", "did not shut down")]
+    [InlineData("throw", "InvalidOperationException")]
+    public async Task AShutdownThatHangsOrThrowsIsReportedAndTheUnloadGoesOn(string behavior, string problem)
+    {
+        string folder = CopyProbe(manifest => manifest);
+        await File.WriteAllTextAsync(Path.Combine(folder, "probe-shutdown"), behavior, TestContext.Current.CancellationToken);
+        var catalog = new ModuleCatalog();
+        var host = new PluginHost(catalog) { ShutdownTimeout = TimeSpan.FromMilliseconds(200) };
+        Assert.IsType<PluginLoaded>(host.Load(folder).Value);
+
+        PluginUnloading unloading = Assert.IsType<PluginUnloading>((await host.UnloadAsync("tekium.probe")).Value);
+
+        Assert.Contains(problem, unloading.ShutdownProblem, StringComparison.Ordinal);
+        Assert.False(catalog.TryGetFileSystem("probe", out _));
+        Assert.Empty(host.LoadedIds);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_scratch))
@@ -150,7 +168,10 @@ public sealed class PluginHostTests : IDisposable
         host.Load(Probe);
         catalog.TryGetFileSystem("probe", out IFileSystemProvider? provider);
         Assert.Equal(1, ListCount(provider!));
-        return Assert.IsType<PluginUnloading>(host.Unload("tekium.probe").Value).Context;
+        // Waited synchronously: an async helper's state would outlive the call and could root the plugin.
+        PluginUnloading unloading = Assert.IsType<PluginUnloading>(host.UnloadAsync("tekium.probe").GetAwaiter().GetResult().Value);
+        Assert.Null(unloading.ShutdownProblem);
+        return unloading.Context;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -1,5 +1,6 @@
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Modules;
+using Tekium.Commander.Abstractions.Prompts;
 using Xunit;
 
 namespace Tekium.Commander.Plugin.Archives.Tests;
@@ -55,5 +56,18 @@ public sealed class ArchivesModuleTests
             Formats.Add(format);
             return new Registered();
         }
+
+        public RegistrationResult AddRemoteScheme(RemoteScheme scheme) => throw new InvalidOperationException("The archives module serves no remote scheme.");
+
+        public IUserPrompts Prompts { get; } = new NoPrompts();
+
+        public string? StorageDirectory => null;
+    }
+
+    private sealed class NoPrompts : IUserPrompts
+    {
+        public ValueTask<HostKeyAnswer> AskHostKeyAsync(HostKeyQuestion question, CancellationToken cancellationToken) => throw new InvalidOperationException("Archives ask nothing.");
+
+        public ValueTask<SecretAnswer> AskSecretAsync(SecretQuestion question, CancellationToken cancellationToken) => throw new InvalidOperationException("Archives ask nothing.");
     }
 }

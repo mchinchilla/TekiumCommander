@@ -44,6 +44,7 @@ public static class StreamedCopy
             NotFound notFound => (false, default, notFound),
             Denied denied => (false, default, denied),
             Unreadable unreadable => (false, default, unreadable),
+            Unavailable unavailable => (false, default, unavailable),
             Failed failed => (false, default, failed),
             Cancelled cancelled => (false, default, cancelled),
         };
@@ -61,6 +62,7 @@ public static class StreamedCopy
             Denied denied => (null, denied),
             Locked locked => (null, locked),
             Unreadable unreadable => (null, unreadable),
+            Unavailable unavailable => (null, unavailable),
             Failed failed => (null, failed),
             Cancelled cancelled => (null, cancelled),
         };
@@ -81,6 +83,7 @@ public static class StreamedCopy
                 Locked locked => (null, locked),
                 NoSpace noSpace => (null, noSpace),
                 InvalidName invalid => (null, invalid),
+                Unavailable unavailable => (null, unavailable),
                 Failed failed => (null, failed),
                 Cancelled cancelled => (null, cancelled),
             };
@@ -120,6 +123,7 @@ public static class StreamedCopy
                     {
                         BytesRead bytes => (bytes.Count, default(CopyFileResult)),
                         Unreadable unreadable => (-1, unreadable),
+                        Unavailable unavailable => (-1, unavailable),
                         Failed failed => (-1, failed),
                         Cancelled cancelled => (-1, cancelled),
                     };
@@ -138,6 +142,7 @@ public static class StreamedCopy
                     {
                         Written => (true, default(CopyFileResult)),
                         NoSpace noSpace => (false, noSpace),
+                        Unavailable unavailable => (false, unavailable),
                         Failed failed => (false, failed),
                         Cancelled cancelled => (false, cancelled),
                     };
@@ -155,6 +160,7 @@ public static class StreamedCopy
                 {
                     Committed => new Copied(total),
                     NoSpace noSpace => noSpace,
+                    Unavailable unavailable => unavailable,
                     Failed failed => failed,
                     Cancelled cancelled => cancelled,
                 };

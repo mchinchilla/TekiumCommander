@@ -37,6 +37,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     }
 
     private readonly ModuleCatalog _catalog;
+    private string? _addressProblem;
     private readonly RowFormat _format;
     private readonly NavigationHistory _history = new();
     private CancellationTokenSource? _loading;
@@ -115,6 +116,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         private set
         {
             _state = value;
+            _addressProblem = null;
             OnPropertyChanged();
             OnPropertyChanged(nameof(Message));
             OnPropertyChanged(nameof(HasProblem));
@@ -122,7 +124,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>What went wrong, in the current language; null when nothing did.</summary>
-    public string? Message => _state switch
+    public string? Message => _addressProblem ?? _state switch
     {
         PanelLoading or PanelReady => null,
         PanelPartial partial => Strings.PanelErrorIncomplete(partial.NativeErrorCode),
@@ -135,6 +137,15 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             UnreadableReason.Encrypted => Strings.PanelErrorUnreadableEncrypted,
             UnreadableReason.Unsupported => Strings.PanelErrorUnreadableUnsupported,
             _ => throw new InvalidOperationException("Unknown unreadable reason."),
+        },
+        PanelUnavailable unavailable => unavailable.Reason switch
+        {
+            UnavailableReason.Unreachable => Strings.PanelErrorUnavailableUnreachable,
+            UnavailableReason.AuthenticationFailed => Strings.PanelErrorUnavailableAuthenticationFailed,
+            UnavailableReason.HostKeyDeclined => Strings.PanelErrorUnavailableHostKeyDeclined,
+            UnavailableReason.HostKeyChanged => Strings.PanelErrorUnavailableHostKeyChanged,
+            UnavailableReason.ConnectionLost => Strings.PanelErrorUnavailableConnectionLost,
+            _ => throw new InvalidOperationException("Unknown unavailable reason."),
         },
         PanelFailed failed => Strings.PanelErrorFailed(failed.NativeErrorCode),
         PanelNoProvider missing => Strings.PanelErrorNoProvider(missing.Scheme),
@@ -265,12 +276,12 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// When nothing serves this panel's location any more (its plugin was unloaded): to the folder holding the
-    /// outermost archive, with the cursor on it, so the panel stops showing what the plugin gave it (docs/adr/0020).
+    /// outermost archive, with the cursor on it, or home when the server itself is no longer served (docs/adr/0020, 0022).
     /// </summary>
     /// <returns>Completion; nothing to do while the location is served.</returns>
     public Task LeaveUnservedAsync()
     {
-        if (_path.Container is null || IsServed(_path))
+        if (IsServed(_path))
         {
             return Task.CompletedTask;
         }
@@ -281,9 +292,10 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             file = container.File;
         }
 
-        return VfsPaths.TryGetParent(file, out VfsPath folder, out string? name)
+        // Out of an archive to the folder holding it, if that folder is still served; off a server, home.
+        return file != _path && _catalog.TryGetFileSystem(file.Scheme, out _) && VfsPaths.TryGetParent(file, out VfsPath folder, out string? name)
             ? NavigateAsync(folder, record: true, name)
-            : Task.CompletedTask;
+            : NavigateAsync(VfsPath.Local(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), record: true, null);
     }
 
     /// <summary>Backspace: to the parent, with the cursor on the folder just left.</summary>
@@ -299,8 +311,27 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
     /// <summary>Navigates to what the user typed in the path bar: inside the current archive or out of it (docs/adr/0016).</summary>
     [RelayCommand]
-    public Task GoToLocationAsync() =>
-        Location.Length == 0 || Location == VfsPaths.Display(_path) ? Task.CompletedTask : LoadAsync(VfsPaths.FromTyped(_path, Location));
+    public Task GoToLocationAsync()
+    {
+        if (Location.Length == 0 || Location == VfsPaths.Display(_path))
+        {
+            return Task.CompletedTask;
+        }
+
+        switch (VfsPaths.FromTyped(_path, Location, new AddressDefaults(Environment.UserName, _catalog)))
+        {
+            case TypedPath typed:
+                return LoadAsync(typed.Path);
+            case AddressRejected rejected:
+                // Stays where it is; the bar keeps the text to fix, the panel says why (docs/adr/0022).
+                _addressProblem = AddressProblemText.For(Strings, rejected.Problem, Location);
+                OnPropertyChanged(nameof(Message));
+                OnPropertyChanged(nameof(HasProblem));
+                return Task.CompletedTask;
+        }
+
+        throw new InvalidOperationException("Unknown typed location.");
+    }
 
     [RelayCommand]
     public Task SortByNameAsync() => SortByAsync(SortColumn.Name);
@@ -458,6 +489,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             NotADirectory => (null, new PanelNotADirectory()),
             Denied => (null, new PanelDenied()),
             Unreadable unreadable => (null, new PanelUnreadable(unreadable.Reason)),
+            Unavailable unavailable => (null, new PanelUnavailable(unavailable.Reason)),
             Failed failed => (null, new PanelFailed(failed.NativeErrorCode)),
             Cancelled => (null, new PanelLoading()),
         };
@@ -683,6 +715,6 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     {
         Listed listed => listed.Listing,
         Incomplete partial => partial.Listing,
-        NotFound or NotADirectory or Denied or Unreadable or Failed or Cancelled => null,
+        NotFound or NotADirectory or Denied or Unreadable or Unavailable or Failed or Cancelled => null,
     };
 }

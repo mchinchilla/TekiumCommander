@@ -86,6 +86,7 @@ internal sealed class TransferWalker(OperationContext context, bool move)
                 NotFound notFound => Failing(source, notFound),
                 Denied denied => Failing(source, denied),
                 Unreadable unreadable => Failing(source, unreadable),
+                Unavailable unavailable => Failing(source, unavailable),
                 Failed failed => Failing(source, failed),
                 Cancelled => null,
             };
@@ -118,7 +119,8 @@ internal sealed class TransferWalker(OperationContext context, bool move)
     private async ValueTask<Step> FolderAsync(IFileSystemProvider from, EntrySnapshot entry, IWritableFileSystemProvider to, VfsPath folder, string name)
     {
         VfsPath target = VfsPaths.Child(folder, name);
-        bool sameProvider = ReferenceEquals(from, to);
+        // One provider can serve many servers: renaming or copying by the provider itself needs one file system.
+        bool sameProvider = ReferenceEquals(from, to) && VfsPaths.SameFileSystem(entry.Path, target);
         if (sameProvider && VfsPaths.IsSameOrUnder(target, entry.Path))
         {
             return await Skipped(entry.Path, target == entry.Path ? SkipReason.SameEntry : SkipReason.IntoItself).ConfigureAwait(false);
@@ -145,6 +147,7 @@ internal sealed class TransferWalker(OperationContext context, bool move)
                 Denied denied => Fail(entry.Path, denied),
                 Locked locked => Fail(entry.Path, locked),
                 InvalidName invalid => Fail(entry.Path, invalid),
+                Unavailable unavailable => Fail(entry.Path, unavailable),
                 Failed failed => Fail(entry.Path, failed),
                 Cancelled => Step.Stop,
             };
@@ -207,6 +210,7 @@ internal sealed class TransferWalker(OperationContext context, bool move)
             NotEmpty notEmpty => Fail(entry.Path, notEmpty),
             Denied denied => Fail(entry.Path, denied),
             Locked locked => Fail(entry.Path, locked),
+            Unavailable unavailable => Fail(entry.Path, unavailable),
             Failed failed => Fail(entry.Path, failed),
             Cancelled => Step.Stop,
         };
@@ -224,6 +228,7 @@ internal sealed class TransferWalker(OperationContext context, bool move)
             Denied denied => Fail(entry.Path, denied),
             NoSpace noSpace => Fail(entry.Path, noSpace),
             InvalidName invalid => Fail(entry.Path, invalid),
+            Unavailable unavailable => Fail(entry.Path, unavailable),
             Failed failed => Fail(entry.Path, failed),
             Cancelled => Step.Stop,
         };
@@ -261,7 +266,8 @@ internal sealed class TransferWalker(OperationContext context, bool move)
     private async ValueTask<Step> FileAsync(IFileSystemProvider from, EntrySnapshot entry, IWritableFileSystemProvider to, VfsPath folder, string name)
     {
         VfsPath target = VfsPaths.Child(folder, name);
-        bool sameProvider = ReferenceEquals(from, to);
+        // One provider can serve many servers: renaming or copying by the provider itself needs one file system.
+        bool sameProvider = ReferenceEquals(from, to) && VfsPaths.SameFileSystem(entry.Path, target);
         RenameMode mode = RenameMode.NoReplace;
 
         if (move && sameProvider)
@@ -304,6 +310,7 @@ internal sealed class TransferWalker(OperationContext context, bool move)
             NoSpace noSpace => Fail(entry.Path, noSpace),
             InvalidName invalid => Fail(entry.Path, invalid),
             Unreadable unreadable => Fail(entry.Path, unreadable),
+            Unavailable unavailable => Fail(entry.Path, unavailable),
             Failed failed => Fail(entry.Path, failed),
             Cancelled => Step.Stop,
         };
@@ -335,6 +342,7 @@ internal sealed class TransferWalker(OperationContext context, bool move)
             NotEmpty notEmpty => await KeptBothAsync(to, target, mode, entry.Path, notEmpty).ConfigureAwait(false),
             Denied denied => await KeptBothAsync(to, target, mode, entry.Path, denied).ConfigureAwait(false),
             Locked locked => await KeptBothAsync(to, target, mode, entry.Path, locked).ConfigureAwait(false),
+            Unavailable unavailable => await KeptBothAsync(to, target, mode, entry.Path, unavailable).ConfigureAwait(false),
             Failed failed => await KeptBothAsync(to, target, mode, entry.Path, failed).ConfigureAwait(false),
             Cancelled => Step.Stop,
         };
@@ -361,6 +369,7 @@ internal sealed class TransferWalker(OperationContext context, bool move)
                 Denied denied => Fail(entry.Path, denied),
                 Locked locked => Fail(entry.Path, locked),
                 InvalidName invalid => Fail(entry.Path, invalid),
+                Unavailable unavailable => Fail(entry.Path, unavailable),
                 Failed failed => Fail(entry.Path, failed),
                 Cancelled => Step.Stop,
             };
@@ -422,6 +431,7 @@ internal sealed class TransferWalker(OperationContext context, bool move)
                 Denied denied => (false, denied),
                 Locked locked => (false, locked),
                 InvalidName invalid => (false, invalid),
+                Unavailable unavailable => (false, unavailable),
                 Failed failed => (false, failed),
                 Cancelled => (false, new Failed(target, 89)),   // never: the rename runs with CancellationToken.None
             };
@@ -534,6 +544,7 @@ internal sealed class TransferWalker(OperationContext context, bool move)
             NotFound => (null, Step.Done),
             Denied denied => (null, Fail(source, denied)),
             Unreadable unreadable => (null, Fail(source, unreadable)),
+            Unavailable unavailable => (null, Fail(source, unavailable)),
             Failed failed => (null, Fail(source, failed)),
             Cancelled => (null, Step.Stop),
         };

@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Modules;
+using Tekium.Commander.Abstractions.Prompts;
+using Tekium.Commander.Core.Paths;
 
 namespace Tekium.Commander.Core.Modules;
 
@@ -13,10 +15,24 @@ namespace Tekium.Commander.Core.Modules;
 /// Copy-on-write: lookups run on any thread (operations resolve providers on the pool) without a lock, against an
 /// immutable snapshot; loading and unloading build a new one under a lock and publish it whole.
 /// </remarks>
-internal sealed class ModuleCatalog : IFileSystemLookup
+/// <param name="prompts">What every module asks the user through.</param>
+/// <param name="storageRoot">Where each module gets a folder of its own; null keeps nothing on disk (tests).</param>
+internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : IFileSystemLookup, IRemoteSchemes
 {
     private readonly Lock _gate = new();
-    private volatile Snapshot _snapshot = new(new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), []);
+    private volatile Snapshot _snapshot = new(
+        new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), []);
+
+    /// <summary>A catalog whose modules keep nothing on disk and whose questions are declined until a window attaches.</summary>
+    public ModuleCatalog()
+        : this(new PromptRelay(), null)
+    {
+    }
+
+    private readonly string? _storageRoot = storageRoot;
+
+    /// <summary>The questions modules ask; the window attaches to answer them.</summary>
+    public PromptRelay Prompts => prompts;
 
     /// <summary>Ids of the loaded modules, in load order.</summary>
     public IReadOnlyList<string> ModuleIds => _snapshot.ModuleIds;
@@ -52,6 +68,7 @@ internal sealed class ModuleCatalog : IFileSystemLookup
             _snapshot = new Snapshot(
                 Without(current.FileSystems, moduleId),
                 Without(current.Formats, moduleId),
+                Without(current.Remotes, moduleId),
                 [.. current.ModuleIds[..index], .. current.ModuleIds[(index + 1)..]]);
             return true;
         }
@@ -97,6 +114,39 @@ internal sealed class ModuleCatalog : IFileSystemLookup
         }
 
         return scheme is not null;
+    }
+
+    /// <summary>The port used for <paramref name="scheme"/> when none is typed, if it is a remote scheme (docs/adr/0022).</summary>
+    public bool TryGetDefaultPort(string scheme, out int port)
+    {
+        if (_snapshot.Remotes.TryGetValue(scheme, out Owned<int> registration))
+        {
+            port = registration.Value;
+            return true;
+        }
+
+        port = 0;
+        return false;
+    }
+
+    private RegistrationResult AddRemoteScheme(string moduleId, RemoteScheme remote)
+    {
+        if (string.IsNullOrEmpty(remote.Scheme) || remote.DefaultPort is < 1 or > 65535)
+        {
+            throw new ArgumentException($"A remote scheme has a name and a port from 1 to 65535: '{remote.Scheme}', {remote.DefaultPort}.", nameof(remote));
+        }
+
+        lock (_gate)
+        {
+            Snapshot current = _snapshot;
+            if (current.Remotes.TryGetValue(remote.Scheme, out Owned<int> existing))
+            {
+                return new SchemeTaken(remote.Scheme, existing.OwnerModuleId);
+            }
+
+            _snapshot = current with { Remotes = With(current.Remotes, remote.Scheme, new(remote.DefaultPort, moduleId)) };
+            return new Registered();
+        }
     }
 
     private RegistrationResult AddFileSystem(string moduleId, IFileSystemProvider provider)
@@ -157,6 +207,7 @@ internal sealed class ModuleCatalog : IFileSystemLookup
     private sealed record Snapshot(
         Dictionary<string, Owned<IFileSystemProvider>> FileSystems,
         Dictionary<string, Owned<string>> Formats,
+        Dictionary<string, Owned<int>> Remotes,
         string[] ModuleIds);
 
     private readonly record struct Owned<T>(T Value, string OwnerModuleId);
@@ -169,5 +220,11 @@ internal sealed class ModuleCatalog : IFileSystemLookup
         public RegistrationResult AddFileSystem(IFileSystemProvider provider) => catalog.AddFileSystem(moduleId, provider);
 
         public RegistrationResult AddArchiveFormat(ArchiveFormat format) => catalog.AddArchiveFormat(moduleId, format);
+
+        public RegistrationResult AddRemoteScheme(RemoteScheme scheme) => catalog.AddRemoteScheme(moduleId, scheme);
+
+        public IUserPrompts Prompts => catalog.Prompts;
+
+        public string? StorageDirectory => catalog._storageRoot is { } root ? Path.Combine(root, moduleId) : null;
     }
 }

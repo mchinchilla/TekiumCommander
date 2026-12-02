@@ -186,12 +186,24 @@ public sealed class VfsPathsTests
     {
         VfsPath current = new("zip", "/x") { Container = new VfsContainer(Archive) };
 
-        VfsPath result = VfsPaths.FromTyped(current, typed);
+        VfsPath result = Typed(current, typed);
 
         Assert.Equal(new VfsPath(scheme, path) { Container = inside ? new VfsContainer(Archive) : null }, result);
     }
 
     [Fact]
     public void TypingOutsideAnArchiveKeepsTheScheme() =>
-        Assert.Equal(new VfsPath("sftp", "/b"), VfsPaths.FromTyped(new VfsPath("sftp", "/a"), "/b"));
+        Assert.Equal(new VfsPath("sftp", "/b"), Typed(new VfsPath("sftp", "/a"), "/b"));
+
+    private static VfsPath Typed(VfsPath current, string typed) =>
+        Assert.IsType<TypedPath>(VfsPaths.FromTyped(current, typed, new AddressDefaults("me", new NoRemoteSchemes())).Value).Path;
+
+    private sealed class NoRemoteSchemes : IRemoteSchemes
+    {
+        public bool TryGetDefaultPort(string scheme, out int port)
+        {
+            port = 0;
+            return false;
+        }
+    }
 }

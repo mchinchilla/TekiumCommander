@@ -77,6 +77,46 @@ msgctxt "panel.error.no_provider"
 msgid "No installed module can open “{0}” locations."
 msgstr ""
 
+#. The server of this remote location does not answer
+msgctxt "panel.error.unavailable.unreachable"
+msgid "The server cannot be reached."
+msgstr ""
+
+#. The server refused every way of signing in that was tried
+msgctxt "panel.error.unavailable.authentication_failed"
+msgid "The server did not accept the sign-in."
+msgstr ""
+
+#. The user did not trust the server's key
+msgctxt "panel.error.unavailable.host_key_declined"
+msgid "The server’s key was not trusted, so nothing was sent to it."
+msgstr ""
+
+#. The server offered a key other than the one trusted for it: a possible attack
+msgctxt "panel.error.unavailable.host_key_changed"
+msgid "The server’s key has changed since it was trusted. Someone may be in between, so the connection was refused."
+msgstr ""
+
+#. The connection dropped while in use
+msgctxt "panel.error.unavailable.connection_lost"
+msgid "The connection to the server was lost."
+msgstr ""
+
+#. Typed address in the path bar or a copy target. {0}: the address as typed
+msgctxt "address.malformed"
+msgid "“{0}” is not a valid address. Write it as scheme://user@host:port/path."
+msgstr ""
+
+#. A typed address contained user:password@
+msgctxt "address.password_in_address"
+msgid "An address never includes a password: it is asked for when needed."
+msgstr ""
+
+#. A typed address names a server for a kind of location no installed module serves
+msgctxt "address.unknown_scheme"
+msgid "No installed module connects to servers of this kind."
+msgstr ""
+
 msgctxt "status.folders"
 msgid "{0} folder"
 msgid_plural "{0} folders"
@@ -396,6 +436,11 @@ msgctxt "report.cancelled"
 msgid "The operation was cancelled."
 msgstr ""
 
+#. Report line: the operation stopped at the first entry whose location became unreachable
+msgctxt "report.interrupted"
+msgid "The operation stopped: a location could no longer be reached."
+msgstr ""
+
 #. {0}: number of entries
 msgctxt "report.failed"
 msgid "{0} item failed:"
@@ -485,6 +530,31 @@ msgstr ""
 #. Why an entry failed: compression this version cannot read
 msgctxt "error.unreadable.unsupported"
 msgid "Its format cannot be read."
+msgstr ""
+
+#. Why an entry failed: the server does not answer
+msgctxt "error.unavailable.unreachable"
+msgid "The server cannot be reached."
+msgstr ""
+
+#. Why an entry failed: sign-in refused
+msgctxt "error.unavailable.authentication_failed"
+msgid "The server did not accept the sign-in."
+msgstr ""
+
+#. Why an entry failed: the server's key was not trusted
+msgctxt "error.unavailable.host_key_declined"
+msgid "The server’s key was not trusted."
+msgstr ""
+
+#. Why an entry failed: the server's key changed, the connection was refused
+msgctxt "error.unavailable.host_key_changed"
+msgid "The server’s key has changed; the connection was refused."
+msgstr ""
+
+#. Why an entry failed: the connection dropped
+msgctxt "error.unavailable.connection_lost"
+msgid "The connection to the server was lost."
 msgstr ""
 
 #. {0}: native error code

@@ -51,6 +51,10 @@ internal sealed class ReportText(Strings strings)
         {
             lines.Insert(0, strings.ReportCancelled);
         }
+        else if (report.End == OperationEnd.Interrupted)
+        {
+            lines.Insert(0, strings.ReportInterrupted);
+        }
 
         return lines;
     }
@@ -76,6 +80,15 @@ internal sealed class ReportText(Strings strings)
             UnreadableReason.Encrypted => strings.ErrorUnreadableEncrypted,
             UnreadableReason.Unsupported => strings.ErrorUnreadableUnsupported,
             _ => throw new InvalidOperationException("Unknown unreadable reason."),
+        },
+        Unavailable unavailable => unavailable.Reason switch
+        {
+            UnavailableReason.Unreachable => strings.ErrorUnavailableUnreachable,
+            UnavailableReason.AuthenticationFailed => strings.ErrorUnavailableAuthenticationFailed,
+            UnavailableReason.HostKeyDeclined => strings.ErrorUnavailableHostKeyDeclined,
+            UnavailableReason.HostKeyChanged => strings.ErrorUnavailableHostKeyChanged,
+            UnavailableReason.ConnectionLost => strings.ErrorUnavailableConnectionLost,
+            _ => throw new InvalidOperationException("Unknown unavailable reason."),
         },
         Failed failed => strings.ErrorFailed(failed.NativeErrorCode),
     };

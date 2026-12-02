@@ -5,6 +5,7 @@ using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Operations;
+using Tekium.Commander.App.Panels;
 using Tekium.Commander.Core.Modules;
 using Tekium.Commander.Core.Paths;
 using Tekium.Commander.Core.Transfers;
@@ -145,7 +146,14 @@ internal sealed partial class OperationsViewModel : ObservableObject
                 return;
             }
 
-            target = VfsPaths.FromTyped(to.Path, typed.Trim());
+            TypedLocation location = VfsPaths.FromTyped(to.Path, typed.Trim(), Addresses);
+            if (location.Value is AddressRejected rejected)
+            {
+                problem = AddressProblemText.For(_strings, rejected.Problem, typed.Trim());
+                continue;
+            }
+
+            target = ((TypedPath)location.Value!).Path;
             if (!await IsFolderAsync(target))
             {
                 problem = _strings.DialogTargetNotAFolder(typed.Trim());
@@ -342,6 +350,9 @@ internal sealed partial class OperationsViewModel : ObservableObject
     /// <summary>Whether the provider of <paramref name="path"/> can write at all: an archive cannot (docs/adr/0017).</summary>
     private bool IsWritable(VfsPath path) =>
         _catalog.TryGetFileSystem(path.Scheme, out IFileSystemProvider? provider) && provider is IWritableFileSystemProvider;
+
+    /// <summary>What fills in a typed server address: this account's name and each remote scheme's port.</summary>
+    private AddressDefaults Addresses => new(Environment.UserName, _catalog);
 
     private static bool IsAbsolute(VfsPath path) =>
         path.Scheme == VfsPath.LocalScheme ? Path.IsPathFullyQualified(path.Path) : path.Path.StartsWith('/', StringComparison.Ordinal);

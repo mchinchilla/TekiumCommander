@@ -75,6 +75,46 @@ msgctxt "panel.error.no_provider"
 msgid "No installed module can open “{0}” locations."
 msgstr "Ningún módulo instalado puede abrir ubicaciones “{0}”."
 
+#. The server of this remote location does not answer
+msgctxt "panel.error.unavailable.unreachable"
+msgid "The server cannot be reached."
+msgstr "No se puede contactar con el servidor."
+
+#. The server refused every way of signing in that was tried
+msgctxt "panel.error.unavailable.authentication_failed"
+msgid "The server did not accept the sign-in."
+msgstr "El servidor no aceptó el inicio de sesión."
+
+#. The user did not trust the server's key
+msgctxt "panel.error.unavailable.host_key_declined"
+msgid "The server’s key was not trusted, so nothing was sent to it."
+msgstr "No se confió en la clave del servidor, así que no se le envió nada."
+
+#. The server offered a key other than the one trusted for it: a possible attack
+msgctxt "panel.error.unavailable.host_key_changed"
+msgid "The server’s key has changed since it was trusted. Someone may be in between, so the connection was refused."
+msgstr "La clave del servidor cambió desde que se confió en ella. Podría haber alguien en medio, así que se rechazó la conexión."
+
+#. The connection dropped while in use
+msgctxt "panel.error.unavailable.connection_lost"
+msgid "The connection to the server was lost."
+msgstr "Se perdió la conexión con el servidor."
+
+#. Typed address in the path bar or a copy target. {0}: the address as typed
+msgctxt "address.malformed"
+msgid "“{0}” is not a valid address. Write it as scheme://user@host:port/path."
+msgstr "“{0}” no es una dirección válida. Escríbela como esquema://usuario@servidor:puerto/ruta."
+
+#. A typed address contained user:password@
+msgctxt "address.password_in_address"
+msgid "An address never includes a password: it is asked for when needed."
+msgstr "Una dirección nunca lleva contraseña: se pide cuando hace falta."
+
+#. A typed address names a server for a kind of location no installed module serves
+msgctxt "address.unknown_scheme"
+msgid "No installed module connects to servers of this kind."
+msgstr "Ningún módulo instalado se conecta a servidores de este tipo."
+
 msgctxt "status.folders"
 msgid "{0} folder"
 msgid_plural "{0} folders"
@@ -394,6 +434,11 @@ msgctxt "report.cancelled"
 msgid "The operation was cancelled."
 msgstr "Se canceló la operación."
 
+#. Report line: the operation stopped at the first entry whose location became unreachable
+msgctxt "report.interrupted"
+msgid "The operation stopped: a location could no longer be reached."
+msgstr "La operación se detuvo: una ubicación dejó de estar al alcance."
+
 #. {0}: number of entries
 msgctxt "report.failed"
 msgid "{0} item failed:"
@@ -484,6 +529,31 @@ msgstr "Está cifrado."
 msgctxt "error.unreadable.unsupported"
 msgid "Its format cannot be read."
 msgstr "Su formato no se puede leer."
+
+#. Why an entry failed: the server does not answer
+msgctxt "error.unavailable.unreachable"
+msgid "The server cannot be reached."
+msgstr "No se puede contactar con el servidor."
+
+#. Why an entry failed: sign-in refused
+msgctxt "error.unavailable.authentication_failed"
+msgid "The server did not accept the sign-in."
+msgstr "El servidor no aceptó el inicio de sesión."
+
+#. Why an entry failed: the server's key was not trusted
+msgctxt "error.unavailable.host_key_declined"
+msgid "The server’s key was not trusted."
+msgstr "No se confió en la clave del servidor."
+
+#. Why an entry failed: the server's key changed, the connection was refused
+msgctxt "error.unavailable.host_key_changed"
+msgid "The server’s key has changed; the connection was refused."
+msgstr "La clave del servidor cambió; se rechazó la conexión."
+
+#. Why an entry failed: the connection dropped
+msgctxt "error.unavailable.connection_lost"
+msgid "The connection to the server was lost."
+msgstr "Se perdió la conexión con el servidor."
 
 #. {0}: native error code
 msgctxt "error.failed"

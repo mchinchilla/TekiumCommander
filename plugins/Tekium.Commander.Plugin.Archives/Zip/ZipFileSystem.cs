@@ -44,6 +44,7 @@ internal sealed class ZipFileSystem(IFileSystemLookup fileSystems) : ArchiveFile
             {
                 BytesRead => new Unreadable(path, UnreadableReason.Damaged),
                 Unreadable unreadable => unreadable,
+                Unavailable unavailable => unavailable,
                 Failed failed => failed,
                 Cancelled cancelled => cancelled,
             };

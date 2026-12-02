@@ -78,7 +78,7 @@ internal static class VfsPaths
             return path.Container is { } container && IsSameOrUnder(container.File, ancestor);
         }
 
-        if (!string.Equals(path.Scheme, ancestor.Scheme, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(path.Scheme, ancestor.Scheme, StringComparison.OrdinalIgnoreCase) || path.Authority != ancestor.Authority)
         {
             return false;
         }
@@ -112,32 +112,140 @@ internal static class VfsPaths
     private static bool IsSeparator(char c) => c == '/' || (OperatingSystem.IsWindows() && c == '\\');
 
     /// <summary>
-    /// How a path is shown to the user: as it is, or inside an archive, the archive's own path followed by the inner
+    /// Whether two paths are in one file system: the same scheme, server and account, and archive. Only then can a
+    /// provider rename or copy between them by itself; one provider may serve many servers (docs/adr/0022).
+    /// </summary>
+    public static bool SameFileSystem(VfsPath a, VfsPath b) =>
+        a.Container == b.Container && a.Authority == b.Authority && string.Equals(a.Scheme, b.Scheme, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// How a path is shown to the user. A local path as it is; any other file system as <c>scheme://authority/path</c>
+    /// (<c>sftp://ana@host:22/home</c>, <c>mem:///a</c>); inside an archive, the archive's own path followed by the inner
     /// path (<c>/home/u/a.zip/docs</c>). Paths are data, never translated (invariant 11).
     /// </summary>
     public static string Display(VfsPath path) =>
-        path.Container is not { } container ? path.Path
-        : path.Path == "/" ? Display(container.File)
-        : string.Concat(Display(container.File), path.Path);
+        path.Container is { } container ? (path.Path == "/" ? Display(container.File) : string.Concat(Display(container.File), path.Path))
+        : IsLocal(path) ? path.Path
+        : string.Concat(path.Scheme, "://", path.Authority?.ToString(), path.Path);
 
     /// <summary>
-    /// What a typed path means seen from <paramref name="current"/>: inside the innermost archive whose shown path it
-    /// starts with, otherwise in the file system holding the outermost archive (or the current one, outside archives).
+    /// What typed text means seen from <paramref name="current"/>:
+    /// <list type="bullet">
+    /// <item>inside the innermost archive whose shown path it starts with;</item>
+    /// <item><c>scheme://[user@]host[:port][/path]</c> anywhere, the missing user and port filled in from
+    /// <paramref name="defaults"/>; <c>file://</c> followed by a local path is the local disk;</item>
+    /// <item>otherwise a path in the file system holding the outermost archive, or the current one.</item>
+    /// </list>
+    /// A password in the address is refused, never kept (docs/adr/0022).
     /// </summary>
-    public static VfsPath FromTyped(VfsPath current, string typed)
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Globalization",
+        "CA1308:Normalize strings to uppercase",
+        Justification = "URI schemes are case-insensitive and canonically lowercase (RFC 3986 §3.1), like every registered provider scheme.")]
+    public static TypedLocation FromTyped(VfsPath current, string typed, AddressDefaults defaults)
     {
+        ArgumentNullException.ThrowIfNull(typed);
+        ArgumentNullException.ThrowIfNull(defaults);
         VfsPath at = current;
         while (at.Container is { } container)
         {
             string root = Display(container.File);
             if (typed.StartsWith(root, StringComparison.Ordinal) && (typed.Length == root.Length || typed[root.Length] == '/'))
             {
-                return at with { Path = typed.Length == root.Length ? "/" : typed[root.Length..] };
+                return new TypedPath(at with { Path = typed.Length == root.Length ? "/" : typed[root.Length..] });
             }
 
             at = container.File;
         }
 
-        return at with { Path = typed };
+        int schemeEnd = SchemeEnd(typed);
+        return schemeEnd < 0 ? new TypedPath(at with { Path = typed }) : Address(typed[..schemeEnd].ToLowerInvariant(), typed[(schemeEnd + 3)..], defaults);
+    }
+
+    /// <summary>Where <c>://</c> starts after a scheme name (a letter, then letters, digits, <c>+ - .</c>); -1 if it does not.</summary>
+    private static int SchemeEnd(string typed)
+    {
+        int end = typed.IndexOf("://", StringComparison.Ordinal);
+        if (end < 1 || !char.IsAsciiLetter(typed[0]))
+        {
+            return -1;
+        }
+
+        foreach (char c in typed.AsSpan(1, end - 1))
+        {
+            if (!char.IsAsciiLetterOrDigit(c) && c is not ('+' or '-' or '.'))
+            {
+                return -1;
+            }
+        }
+
+        return end;
+    }
+
+    private static TypedLocation Address(string scheme, string rest, AddressDefaults defaults)
+    {
+        if (scheme == VfsPath.LocalScheme)
+        {
+            // file:///C:/x on Windows: the OS path starts at the drive.
+            string local = OperatingSystem.IsWindows() && rest.Length > 2 && rest[0] == '/' && rest[2] == ':' ? rest[1..] : rest;
+            return local.Length == 0 ? new AddressRejected(AddressProblem.Malformed) : new TypedPath(VfsPath.Local(local));
+        }
+
+        int close = rest.Length > 0 && rest[0] == '[' ? rest.IndexOf(']', StringComparison.Ordinal) : 0;
+        if (close < 0)
+        {
+            return new AddressRejected(AddressProblem.Malformed);
+        }
+
+        int slash = rest.IndexOf('/', close, StringComparison.Ordinal);
+        string authority = slash < 0 ? rest : rest[..slash];
+        string path = slash < 0 ? "/" : rest[slash..];
+        int at = authority.LastIndexOf('@', StringComparison.Ordinal);
+        if (at >= 0 && authority.AsSpan(0, at).Contains(':'))
+        {
+            return new AddressRejected(AddressProblem.PasswordInAddress);
+        }
+
+        bool remote = defaults.Schemes.TryGetDefaultPort(scheme, out int port);
+        if (authority.Length == 0)
+        {
+            return remote ? new AddressRejected(AddressProblem.Malformed) : new TypedPath(new VfsPath(scheme, path));
+        }
+
+        if (!remote)
+        {
+            return new AddressRejected(AddressProblem.UnknownScheme);
+        }
+
+        string user = at >= 0 ? authority[..at] : defaults.User;
+        string hostAndPort = authority[(at + 1)..];
+        string host;
+        string? portText;
+        if (hostAndPort.Length > 0 && hostAndPort[0] == '[')
+        {
+            int end = hostAndPort.IndexOf(']', StringComparison.Ordinal);
+            if (end < 0 || (end + 1 < hostAndPort.Length && hostAndPort[end + 1] != ':'))
+            {
+                return new AddressRejected(AddressProblem.Malformed);
+            }
+
+            host = hostAndPort[1..end];
+            portText = end + 1 < hostAndPort.Length ? hostAndPort[(end + 2)..] : null;
+        }
+        else
+        {
+            int colon = hostAndPort.IndexOf(':', StringComparison.Ordinal);
+            host = colon < 0 ? hostAndPort : hostAndPort[..colon];
+            portText = colon < 0 ? null : hostAndPort[(colon + 1)..];
+        }
+
+        if (portText is not null && !int.TryParse(portText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out port))
+        {
+            return new AddressRejected(AddressProblem.Malformed);
+        }
+
+        return VfsAuthority.TryCreate(user, host, port, out VfsAuthority? parsed)
+            ? new TypedPath(new VfsPath(scheme, path) { Authority = parsed })
+            : new AddressRejected(AddressProblem.Malformed);
     }
 }

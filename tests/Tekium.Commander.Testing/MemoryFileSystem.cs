@@ -183,11 +183,11 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
 
             if (Fault(MemoryOp.Stat, path.Path, 0) is { } fault)
             {
-                return ValueTask.FromResult<StatResult>(fault == MemoryFault.Denied ? new Denied(path) : new Failed(path, 5));
+                return ValueTask.FromResult<StatResult>(fault switch { MemoryFault.Denied => new Denied(path), MemoryFault.Unavailable => new Unavailable(path, UnavailableReason.ConnectionLost), _ => new Failed(path, 5) });
             }
 
             return ValueTask.FromResult<StatResult>(
-                _nodes.TryGetValue(path.Path, out Node? node) ? new Found(Snap(path.Path, node)) : new NotFound(path));
+                _nodes.TryGetValue(path.Path, out Node? node) ? new Found(Snap(path.Path, node) with { Path = path }) : new NotFound(path));
         }
     }
 
@@ -224,7 +224,7 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
                 if (followed is null)
                 {
                     return ValueTask.FromResult<ResolveResult>(
-                        _nodes.ContainsKey(current) ? new Resolved(Path(current)) : new NotFound(path));
+                        _nodes.ContainsKey(current) ? new Resolved(path with { Path = current }) : new NotFound(path));
                 }
 
                 current = followed;
@@ -250,6 +250,7 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
                 {
                     MemoryFault.Denied => new Denied(path),
                     MemoryFault.Locked => new Locked(path, null),
+                    MemoryFault.Unavailable => new Unavailable(path, UnavailableReason.ConnectionLost),
                     _ => new Failed(path, 5),
                 });
             }
@@ -290,6 +291,7 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
                     MemoryFault.Locked => new Locked(path, null),
                     MemoryFault.NoSpace => new NoSpace(path),
                     MemoryFault.InvalidName => new InvalidName(path),
+                    MemoryFault.Unavailable => new Unavailable(path, UnavailableReason.ConnectionLost),
                     _ => new Failed(path, 5),
                 });
             }
@@ -329,6 +331,7 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
                     MemoryFault.Denied => new Denied(path),
                     MemoryFault.NoSpace => new NoSpace(path),
                     MemoryFault.InvalidName => new InvalidName(path),
+                    MemoryFault.Unavailable => new Unavailable(path, UnavailableReason.ConnectionLost),
                     MemoryFault.Locked or _ => new Failed(path, 5),
                 });
             }
@@ -365,6 +368,7 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
                     MemoryFault.Denied => new Denied(source),
                     MemoryFault.Locked => new Locked(source, null),
                     MemoryFault.InvalidName => new InvalidName(target),
+                    MemoryFault.Unavailable => new Unavailable(source, UnavailableReason.ConnectionLost),
                     _ => new Failed(source, 5),
                 });
             }
@@ -422,6 +426,7 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
                 {
                     MemoryFault.Denied => new Denied(path),
                     MemoryFault.Locked => new Locked(path, null),
+                    MemoryFault.Unavailable => new Unavailable(path, UnavailableReason.ConnectionLost),
                     _ => new Failed(path, 5),
                 });
             }
@@ -618,9 +623,9 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
 
             lock (owner._gate)
             {
-                if (owner.Fault(MemoryOp.Read, path.Path, _position) is not null)
+                if (owner.Fault(MemoryOp.Read, path.Path, _position) is { } fault)
                 {
-                    return ValueTask.FromResult<ReadResult>(new Failed(path, 5));
+                    return ValueTask.FromResult<ReadResult>(fault == MemoryFault.Unavailable ? new Unavailable(path, UnavailableReason.ConnectionLost) : new Failed(path, 5));
                 }
             }
 
@@ -646,7 +651,7 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
             {
                 if (owner.Fault(MemoryOp.Write, path.Path, node.Content.Count + buffer.Length) is { } fault)
                 {
-                    return ValueTask.FromResult<WriteResult>(fault == MemoryFault.NoSpace ? new NoSpace(path) : new Failed(path, 5));
+                    return ValueTask.FromResult<WriteResult>(fault switch { MemoryFault.NoSpace => new NoSpace(path), MemoryFault.Unavailable => new Unavailable(path, UnavailableReason.ConnectionLost), _ => new Failed(path, 5) });
                 }
 
                 if (owner._used + buffer.Length > owner.Capacity)
@@ -671,7 +676,7 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
             {
                 if (owner.Fault(MemoryOp.Commit, path.Path, 0) is { } fault)
                 {
-                    return ValueTask.FromResult<CommitResult>(fault == MemoryFault.NoSpace ? new NoSpace(path) : new Failed(path, 5));
+                    return ValueTask.FromResult<CommitResult>(fault switch { MemoryFault.NoSpace => new NoSpace(path), MemoryFault.Unavailable => new Unavailable(path, UnavailableReason.ConnectionLost), _ => new Failed(path, 5) });
                 }
 
                 node.LastWrite = source.LastWriteUtcTicks;

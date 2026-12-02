@@ -8,4 +8,7 @@ internal enum MemoryFault
     NoSpace,
     InvalidName,
     Failed,
+
+    /// <summary>The connection dropped (<c>Unavailable(ConnectionLost)</c>), as on a remote file system.</summary>
+    Unavailable,
 }

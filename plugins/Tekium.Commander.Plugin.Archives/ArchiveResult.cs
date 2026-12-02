@@ -9,5 +9,5 @@ namespace Tekium.Commander.Plugin.Archives;
     "Performance",
     "CA1815:Override equals and operator equals on value types",
     Justification = "C# 15 union: consumed by exhaustive pattern matching, never compared. The analyzer predates unions.")]
-internal union ArchiveResult<T>(ArchiveOpened<T>, NotFound, NotAFile, Denied, Locked, Unreadable, Failed, Cancelled)
+internal union ArchiveResult<T>(ArchiveOpened<T>, NotFound, NotAFile, Denied, Locked, Unreadable, Unavailable, Failed, Cancelled)
     where T : struct;

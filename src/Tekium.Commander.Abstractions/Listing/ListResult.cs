@@ -11,4 +11,4 @@ namespace Tekium.Commander.Abstractions.Listing;
     "Performance",
     "CA1815:Override equals and operator equals on value types",
     Justification = "C# 15 union: consumed by exhaustive pattern matching, never compared. The analyzer predates unions.")]
-public union ListResult(Listed, Incomplete, NotFound, NotADirectory, Denied, Unreadable, Failed, Cancelled);
+public union ListResult(Listed, Incomplete, NotFound, NotADirectory, Denied, Unreadable, Unavailable, Failed, Cancelled);

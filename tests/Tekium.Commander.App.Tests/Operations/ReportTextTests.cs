@@ -49,6 +49,35 @@ public sealed class ReportTextTests
     }
 
     [Fact]
+    public void EveryUnavailableReasonHasItsOwnMessage()
+    {
+        var report = new OperationReport();
+        foreach (UnavailableReason reason in Enum.GetValues<UnavailableReason>())
+        {
+            VfsPath path = VfsPath.Local("/" + reason);
+            report.Failed.Add(new ItemFailed(path, new Unavailable(path, reason)));
+        }
+
+        List<string> lines = _text.Lines(report);
+
+        int count = Enum.GetValues<UnavailableReason>().Length;
+        Assert.Equal(count + 1, lines.Count);
+        Assert.Equal(count, lines.Skip(1).Select(l => l[(l.IndexOf(": ", StringComparison.Ordinal) + 2)..]).Distinct().Count());
+    }
+
+    [Fact]
+    public void AnInterruptedOperationSaysWhyItStopped()
+    {
+        VfsPath path = VfsPath.Local("/a");
+        var report = new OperationReport { End = OperationEnd.Interrupted };
+        report.Failed.Add(new ItemFailed(path, new Unavailable(path, UnavailableReason.ConnectionLost)));
+
+        Assert.Equal(
+            ["The operation stopped: a location could no longer be reached.", "1 item failed:", "/a: The connection to the server was lost."],
+            _text.Lines(report));
+    }
+
+    [Fact]
     public void ACancelledOperationSaysSoAboveItsProblems()
     {
         var report = new OperationReport { End = OperationEnd.Cancelled };
