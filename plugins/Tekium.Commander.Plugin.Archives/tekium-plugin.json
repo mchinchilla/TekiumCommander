@@ -1,0 +1,5 @@
+{
+  "id": "tekium.archives",
+  "assembly": "Tekium.Commander.Plugin.Archives.dll",
+  "module": "Tekium.Commander.Plugin.Archives.ArchivesModule"
+}

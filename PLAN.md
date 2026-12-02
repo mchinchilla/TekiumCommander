@@ -9,7 +9,7 @@ hasta que corra la CI. M3: contrato 0.3, motor de operaciones, adaptador local d
 marcado, F5–F8 y deshacer con diálogos reales, aceptación sobre la ventana real (copia masiva con conflictos sin perder
 archivos) y copia de 1 GB dentro del presupuesto contra `cp` (ADR 0013, 0014, §4). Diferida por decisión: la papelera
 de Windows (hoy responde "sin papelera" y se ofrece el borrado definitivo). M4 en curso: host de plugins con descarga
-probada sin fugas (ADR 0015); contrato 0.4 (ADR 0016); faltan la carga en la app y el plugin ZIP/TAR.
+probada sin fugas (ADR 0015); contrato 0.4 (ADR 0016); proveedor ZIP (ADR 0017); faltan entrar con Enter, la carga en la app y TAR.
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---
@@ -46,6 +46,7 @@ probada sin fugas (ADR 0015); contrato 0.4 (ADR 0016); faltan la carga en la app
 | D26 | **Se marca por nombre; una operación actúa sobre lo marcado o el cursor, nunca sobre lo que no se ve; recarga sin historial que conserva el lugar; las preguntas de una operación pasan por `IOperationPrompts`; cerrar con una operación en curso pregunta, cancela todo y espera** ([ADR 0014](docs/adr/0014-marcado-y-recarga-de-paneles.md)) | Marcar 100 000 entradas no cuesta una cadena por fila; el filtro nunca deja marcas invisibles; todo el flujo de F5–F8 se prueba sin interfaz; cerrar nunca deja un archivo a medio escribir |
 | D27 | **Un `AssemblyLoadContext` colectible por plugin, manifiesto leído antes de cargar código, `Minor` exacto mientras `Major` sea 0, catálogo copy-on-write con descarga** ([ADR 0015](docs/adr/0015-host-de-plugins.md)) | Un plugin incompatible no llega a ejecutarse; descargar se prueba con una referencia débil; las operaciones leen el catálogo sin candado mientras la UI carga o descarga |
 | D28 | **Contrato 0.4: `VfsPath` con contenedor, `Unreadable`, formatos por sufijo (solo datos), búsqueda de proveedores sin retenerlos, lectura con acceso aleatorio opcional; la versión de contrato se lee de la referencia compilada del plugin** ([ADR 0016](docs/adr/0016-contrato-archivos-comprimidos.md)) | Entrar a un `.zip` sin casos especiales en panel ni operaciones; navegar no ejecuta código de plugin; un proveedor ajeno nunca queda anclado y el plugin se puede descargar |
+| D29 | **Proveedor ZIP propio y de solo lectura: lector del directorio central (zip64, CP437, autoextraíbles), índice sin asignar por entrada al listar, nombres hostiles rechazados, CRC y tope de tamaño al leer, índice revalidado con `stat`** ([ADR 0017](docs/adr/0017-proveedor-zip.md)) | `ZipArchive` lanza ante datos dañados y asigna por entrada; un gestor de archivos abre zips hostiles |
 
 ### Descartado explícitamente
 MediatR / CQRS (no hay escrituras que separar de lecturas) · Event sourcing · Repositorios sobre el filesystem · Fody · `DllImport` con marshalling clásico · `ReflectionBinding` en XAML · `.resx` con satellite assemblies · `ResourceManager`.
