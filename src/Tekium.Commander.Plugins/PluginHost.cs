@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Tekium.Commander.Abstractions;
@@ -11,8 +13,16 @@ namespace Tekium.Commander.Plugins;
 /// Loads plugins from their folders into collectible contexts and feeds their modules to the same catalog as the
 /// built-in ones (docs/adr/0005, 0015). Every outcome is a result: a bad or buggy plugin never takes the host down.
 /// </summary>
-internal sealed class PluginHost(ModuleCatalog catalog)
+/// <param name="catalog">Where plugin modules register.</param>
+/// <param name="contract">The contract version this host offers; tests vary it to exercise refusals.</param>
+internal sealed class PluginHost(ModuleCatalog catalog, Version contract)
 {
+    /// <summary>A host offering the contract it was built with.</summary>
+    public PluginHost(ModuleCatalog catalog)
+        : this(catalog, new Version(ContractVersion.Major, ContractVersion.Minor))
+    {
+    }
+
     /// <summary>The manifest's file name, in each plugin's folder.</summary>
     public const string ManifestName = "tekium-plugin.json";
 
@@ -60,14 +70,9 @@ internal sealed class PluginHost(ModuleCatalog catalog)
             return new PluginInvalid(folder, PluginProblem.MissingManifest);
         }
 
-        if (Read(manifestPath) is not { Id: { Length: > 0 } id, Assembly: { Length: > 0 } assemblyName, Module: { Length: > 0 } moduleType } manifest)
+        if (Read(manifestPath) is not { Id: { Length: > 0 } id, Assembly: { Length: > 0 } assemblyName, Module: { Length: > 0 } moduleType })
         {
             return new PluginInvalid(folder, PluginProblem.MalformedManifest);
-        }
-
-        if (!ContractCompatibility.Accepts(ContractVersion.Major, ContractVersion.Minor, manifest.ContractMajor, manifest.ContractMinor))
-        {
-            return new PluginIncompatible(id, manifest.ContractMajor, manifest.ContractMinor);
         }
 
         // Only a file name: a manifest must not point outside its own folder.
@@ -75,6 +80,16 @@ internal sealed class PluginHost(ModuleCatalog catalog)
         if (!File.Exists(assemblyPath))
         {
             return new PluginInvalid(folder, PluginProblem.MissingAssembly);
+        }
+
+        if (ContractReference(assemblyPath) is not { } built)
+        {
+            return new PluginInvalid(folder, PluginProblem.NotAPlugin);
+        }
+
+        if (!ContractCompatibility.Accepts(contract.Major, contract.Minor, built.Major, built.Minor))
+        {
+            return new PluginIncompatible(id, built.Major, built.Minor);
         }
 
         lock (_gate)
@@ -163,10 +178,40 @@ internal sealed class PluginHost(ModuleCatalog catalog)
         }
     }
 
-    [SuppressMessage(
-        "Design",
-        "CA1031:Do not catch general exception types",
-        Justification = "Only JsonException and I/O are expected here, and both mean the same: not a loadable manifest.")]
+    /// <summary>
+    /// The contract version the plugin was compiled against, from its assembly reference, read as metadata: nothing in
+    /// the file runs. Null when it is not an assembly or does not reference the contract.
+    /// </summary>
+    private static Version? ContractReference(string assemblyPath)
+    {
+        try
+        {
+            using FileStream stream = File.OpenRead(assemblyPath);
+            using var pe = new PEReader(stream);
+            if (!pe.HasMetadata)
+            {
+                return null;
+            }
+
+            MetadataReader metadata = pe.GetMetadataReader();
+            string contractName = typeof(ContractVersion).Assembly.GetName().Name!;
+            foreach (AssemblyReferenceHandle handle in metadata.AssemblyReferences)
+            {
+                AssemblyReference reference = metadata.GetAssemblyReference(handle);
+                if (metadata.StringComparer.Equals(reference.Name, contractName))
+                {
+                    return reference.Version;
+                }
+            }
+
+            return null;
+        }
+        catch (Exception exception) when (exception is BadImageFormatException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private static PluginManifest? Read(string path)
     {
         try

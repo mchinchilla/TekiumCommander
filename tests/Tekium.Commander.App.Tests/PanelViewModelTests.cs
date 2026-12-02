@@ -1,5 +1,6 @@
 using System.Globalization;
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.App.Panels;
 using Tekium.Commander.App.Tests.Localization;
@@ -97,7 +98,7 @@ public sealed class PanelViewModelTests : IDisposable
         Assert.True(_panel.HasProblem);
     });
 
-    public static TheoryData<string> Errors => ["notfound", "notdir", "denied", "failed"];
+    public static TheoryData<string> Errors => ["notfound", "notdir", "denied", "damaged", "encrypted", "unsupported", "failed"];
 
     [Theory]
     [MemberData(nameof(Errors))]
@@ -108,6 +109,9 @@ public sealed class PanelViewModelTests : IDisposable
             "notfound" => new NotFound(Listings.Here),
             "notdir" => new NotADirectory(Listings.Here),
             "denied" => new Denied(Listings.Here),
+            "damaged" => new Unreadable(Listings.Here, UnreadableReason.Damaged),
+            "encrypted" => new Unreadable(Listings.Here, UnreadableReason.Encrypted),
+            "unsupported" => new Unreadable(Listings.Here, UnreadableReason.Unsupported),
             _ => new Failed(Listings.Here, 77),
         };
         string expected = kind switch
@@ -115,6 +119,9 @@ public sealed class PanelViewModelTests : IDisposable
             "notfound" => _panel.Strings.PanelErrorNotFound,
             "notdir" => _panel.Strings.PanelErrorNotADirectory,
             "denied" => _panel.Strings.PanelErrorDenied,
+            "damaged" => _panel.Strings.PanelErrorUnreadableDamaged,
+            "encrypted" => _panel.Strings.PanelErrorUnreadableEncrypted,
+            "unsupported" => _panel.Strings.PanelErrorUnreadableUnsupported,
             _ => _panel.Strings.PanelErrorFailed(77),
         };
         _provider.Answer(new Listed(Listings.Of(1)));

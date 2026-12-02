@@ -47,6 +47,21 @@ msgctxt "panel.error.denied"
 msgid "You do not have permission to open this folder."
 msgstr ""
 
+#. The folder is inside an archive that is damaged or truncated
+msgctxt "panel.error.unreadable.damaged"
+msgid "This archive is damaged and cannot be read."
+msgstr ""
+
+#. The folder is inside an encrypted archive
+msgctxt "panel.error.unreadable.encrypted"
+msgid "This archive is encrypted."
+msgstr ""
+
+#. The archive uses a format or compression this version cannot read
+msgctxt "panel.error.unreadable.unsupported"
+msgid "This archive uses a format that cannot be read."
+msgstr ""
+
 #. {0}: native error code
 msgctxt "panel.error.failed"
 msgid "The system could not read this folder (error {0})."
@@ -440,6 +455,21 @@ msgstr ""
 #. Why an entry failed
 msgctxt "error.trash_unavailable"
 msgid "Its location has no trash."
+msgstr ""
+
+#. Why an entry failed: inside a damaged archive
+msgctxt "error.unreadable.damaged"
+msgid "The archive is damaged."
+msgstr ""
+
+#. Why an entry failed: encrypted entry
+msgctxt "error.unreadable.encrypted"
+msgid "It is encrypted."
+msgstr ""
+
+#. Why an entry failed: compression this version cannot read
+msgctxt "error.unreadable.unsupported"
+msgid "Its format cannot be read."
 msgstr ""
 
 #. {0}: native error code

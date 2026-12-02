@@ -6,5 +6,8 @@ internal enum PluginProblem
     MissingManifest,
     MalformedManifest,
     MissingAssembly,
+
+    /// <summary>The assembly is not a .NET assembly, or does not reference the contract.</summary>
+    NotAPlugin,
     DuplicateId,
 }

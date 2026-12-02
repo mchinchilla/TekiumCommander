@@ -29,6 +29,7 @@ internal sealed class DeleteWalker(OperationContext context, bool permanent)
                 Found found => found.Entry,
                 NotFound notFound => Failing(item, notFound),
                 Denied denied => Failing(item, denied),
+                Unreadable unreadable => Failing(item, unreadable),
                 Failed failed => Failing(item, failed),
                 Cancelled => null,
             };

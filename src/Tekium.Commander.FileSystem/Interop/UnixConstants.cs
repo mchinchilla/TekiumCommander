@@ -15,6 +15,9 @@ internal static class UnixConstants
     public static readonly int OpenExclusive = IsMac ? 0x800 : 0x80;
     public static readonly int OpenCloseOnExec = IsMac ? 0x0100_0000 : 0x8_0000;
 
+    public const int SeekSet = 0;               // same on macOS and Linux
+    public const int SeekEnd = 2;
+
     public const int ErrorPermission = 1;       // EPERM
     public const int ErrorNotFound = 2;         // ENOENT
     public const int ErrorInterrupted = 4;      // EINTR

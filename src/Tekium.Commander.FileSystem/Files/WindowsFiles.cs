@@ -83,6 +83,7 @@ internal sealed class WindowsFiles : ILocalFiles
                 Found => new NotAFile(path),
                 NotFound notFound => notFound,
                 Denied denied => denied,
+                Unreadable unreadable => unreadable,
                 Failed failed => failed,
                 Cancelled cancelled => cancelled,
             };
@@ -98,8 +99,16 @@ internal sealed class WindowsFiles : ILocalFiles
             0);
         if (handle != Kernel32.InvalidHandle)
         {
+            if (!Kernel32.GetFileInformationByHandle(handle, out ByHandleFileInformation information))
+            {
+                int infoError = Marshal.GetLastPInvokeError();
+                Kernel32.CloseHandle(handle);
+                return new Failed(path, infoError);
+            }
+
+            long length = ((long)information.FileSizeHigh << 32) | information.FileSizeLow;
 #pragma warning disable CA2000 // Ownership of the handle passes to the caller with the result.
-            return new Opened(new WindowsReadHandle(handle, path));
+            return new Opened(new WindowsReadHandle(handle, path, length));
 #pragma warning restore CA2000
         }
 

@@ -51,6 +51,7 @@ internal sealed class UndoPlayer(OperationContext context)
             Found => Skip(created.Path, SkipReason.ChangedSince),
             NotFound => Undone(),
             Denied denied => Fail(created.Path, denied),
+            Unreadable unreadable => Fail(created.Path, unreadable),
             Failed failed => Fail(created.Path, failed),
             Cancelled => Step.Stop,
         };
@@ -108,6 +109,7 @@ internal sealed class UndoPlayer(OperationContext context)
             Locked locked => Fail(current, locked),
             NoSpace noSpace => Fail(current, noSpace),
             InvalidName invalid => Fail(current, invalid),
+            Unreadable unreadable => Fail(current, unreadable),
             Failed failed => Fail(current, failed),
             Cancelled => Step.Stop,
         };

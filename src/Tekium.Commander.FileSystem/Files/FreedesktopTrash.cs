@@ -46,6 +46,8 @@ internal sealed class FreedesktopTrash(ILocalFiles files, string homeTrash) : IL
                 Found => new Failed(path, 0),
                 NotFound notFound => notFound,
                 Denied denied => denied,
+                Unreadable => new Failed(path, 0),   // the local stat never reads content
+
                 Failed failed => failed,
                 Cancelled cancelled => cancelled,
             };

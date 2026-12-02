@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.App.Localization;
@@ -114,6 +115,13 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         PanelNotFound => Strings.PanelErrorNotFound,
         PanelNotADirectory => Strings.PanelErrorNotADirectory,
         PanelDenied => Strings.PanelErrorDenied,
+        PanelUnreadable unreadable => unreadable.Reason switch
+        {
+            UnreadableReason.Damaged => Strings.PanelErrorUnreadableDamaged,
+            UnreadableReason.Encrypted => Strings.PanelErrorUnreadableEncrypted,
+            UnreadableReason.Unsupported => Strings.PanelErrorUnreadableUnsupported,
+            _ => throw new InvalidOperationException("Unknown unreadable reason."),
+        },
         PanelFailed failed => Strings.PanelErrorFailed(failed.NativeErrorCode),
         PanelNoProvider missing => Strings.PanelErrorNoProvider(missing.Scheme),
     };
@@ -242,10 +250,10 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public Task ForwardAsync() => _history.TryForward(out VfsPath path) ? NavigateAsync(path, record: false) : Task.CompletedTask;
 
-    /// <summary>Navigates to what the user typed in the path bar, in the current scheme.</summary>
+    /// <summary>Navigates to what the user typed in the path bar: inside the current archive or out of it (docs/adr/0016).</summary>
     [RelayCommand]
     public Task GoToLocationAsync() =>
-        Location.Length == 0 || Location == _path.Path ? Task.CompletedTask : LoadAsync(_path with { Path = Location });
+        Location.Length == 0 || Location == VfsPaths.Display(_path) ? Task.CompletedTask : LoadAsync(VfsPaths.FromTyped(_path, Location));
 
     [RelayCommand]
     public Task SortByNameAsync() => SortByAsync(SortColumn.Name);
@@ -342,7 +350,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         var loading = early?.Loading ?? new CancellationTokenSource();
         _loading = loading;
         string? focusName = focus ?? (VfsPaths.TryGetParent(_path, out VfsPath parent, out string? child) && parent == path ? child : null);
-        Location = path.Path;
+        Location = VfsPaths.Display(path);
         State = new PanelLoading();
 
         _completed = Task.CompletedTask;
@@ -402,6 +410,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             NotFound => (null, new PanelNotFound()),
             NotADirectory => (null, new PanelNotADirectory()),
             Denied => (null, new PanelDenied()),
+            Unreadable unreadable => (null, new PanelUnreadable(unreadable.Reason)),
             Failed failed => (null, new PanelFailed(failed.NativeErrorCode)),
             Cancelled => (null, new PanelLoading()),
         };
@@ -484,7 +493,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         }
 
         _path = path;
-        Location = path.Path;
+        Location = VfsPaths.Display(path);
         _viewGeneration++;
         DirectoryListing? previousListing = _listing;
         SortedView? previousView = _view;
@@ -627,6 +636,6 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     {
         Listed listed => listed.Listing,
         Incomplete partial => partial.Listing,
-        NotFound or NotADirectory or Denied or Failed or Cancelled => null,
+        NotFound or NotADirectory or Denied or Unreadable or Failed or Cancelled => null,
     };
 }

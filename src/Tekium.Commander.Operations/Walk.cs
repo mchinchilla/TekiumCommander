@@ -25,6 +25,7 @@ internal static class Walk
             NotFound notFound => (null, notFound, false),
             NotADirectory => (null, new NotAFile(folder), false),
             Denied denied => (null, denied, false),
+            Unreadable unreadable => (null, unreadable, false),
             Failed failed => (null, failed, false),
             Cancelled => (null, default, true),
         };

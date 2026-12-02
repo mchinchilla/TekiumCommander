@@ -64,6 +64,12 @@ internal static partial class Kernel32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool ReadFile(nint handle, Span<byte> buffer, uint count, out uint read, nint overlapped);
 
+    /// <summary>Reads at the offset in <paramref name="overlapped"/>; on a synchronous handle it still moves the pointer.</summary>
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport(Library, EntryPoint = "ReadFile", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ReadFileAt(nint handle, Span<byte> buffer, uint count, out uint read, ref ReadOffset overlapped);
+
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport(Library, EntryPoint = "WriteFile", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

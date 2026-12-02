@@ -8,12 +8,14 @@ caso sea un cambio incompatible**: un plugin compilado contra la versión anteri
 conoce el caso nuevo.
 
 ## Decisión
-- `ContractVersion.Major`/`Minor` en `Abstractions`. Hoy `0.3` (0.2: `ListNamesAsync`, ADR 0012; 0.3: `StatAsync`, `OpenReadAsync` y las interfaces opcionales de escritura y papelera, ADR 0013).
+- `ContractVersion.Major`/`Minor` en `Abstractions`. Hoy `0.4` (0.2: `ListNamesAsync`, ADR 0012; 0.3: `StatAsync`, `OpenReadAsync` y las interfaces opcionales de escritura y papelera, ADR 0013; 0.4: rutas dentro de archivos comprimidos, `Unreadable`, formatos por sufijo, búsqueda de proveedores y lectura con acceso aleatorio, ADR 0016).
 - `Major` sube ante cualquier cambio incompatible, **incluido un caso nuevo en una union pública**. `Minor` sube ante
   adiciones compatibles (un miembro nuevo en un registro, un tipo nuevo).
-- En M4, el manifiesto de cada plugin declara la versión de contrato contra la que compiló. El host **no carga** un
-  plugin con otro `Major`, y lo informa como resultado esperado (union), no como excepción.
-- Mientras `Major` sea 0 (antes de M4) el contrato puede cambiar sin ceremonia.
+- ~~En M4, el manifiesto de cada plugin declara la versión de contrato contra la que compiló.~~ Corregido por
+  ADR 0015: la versión se lee de la referencia a `Abstractions` que quedó compilada en el plugin, no del manifiesto.
+  El host **no carga** un plugin con otro `Major`, y lo informa como resultado esperado (union), no como excepción.
+- Mientras `Major` sea 0 el contrato puede cambiar sin ceremonia, y por eso cualquier `Minor` puede romper: el host
+  exige el `Minor` exacto (ADR 0015). Desde 1.0, un plugin con `Minor` menor o igual al del host carga.
 
 ## Consecuencias
 Antes de agregar un caso a una union pública hay que decidir si vale romper a todos los plugins. Alternativa cuando no

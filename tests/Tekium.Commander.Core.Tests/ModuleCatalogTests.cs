@@ -149,4 +149,84 @@ public sealed class ModuleCatalogTests
         Assert.Equal(0, misses);
         Assert.Equal(["local"], catalog.ModuleIds);
     }
+
+    [Theory]
+    [InlineData("a.zip", "zip")]
+    [InlineData("A.ZIP", "zip")]
+    [InlineData("b.tar.gz", "tgz")]
+    [InlineData("b.gz", "gz")]
+    [InlineData("c.tar", "tar")]
+    public void AnArchiveIsMatchedByItsLongestSuffixIgnoringCase(string name, string scheme)
+    {
+        var catalog = new ModuleCatalog();
+        catalog.Load(new FakeModule("archives")
+        {
+            Formats = [new(".zip", "zip"), new(".gz", "gz"), new(".tar.gz", "tgz"), new(".tar", "tar")],
+        });
+
+        Assert.True(catalog.TryGetArchiveScheme(name, out string? found));
+        Assert.Equal(scheme, found);
+    }
+
+    [Theory]
+    [InlineData("notes.txt")]
+    [InlineData(".zip")]      // a hidden file named only the suffix is not an archive
+    [InlineData("zip")]
+    public void OtherNamesAreNotArchives(string name)
+    {
+        var catalog = new ModuleCatalog();
+        catalog.Load(new FakeModule("archives") { Formats = [new(".zip", "zip")] });
+
+        Assert.False(catalog.TryGetArchiveScheme(name, out _));
+    }
+
+    [Fact]
+    public void FirstRegistrationOfASuffixWins()
+    {
+        var catalog = new ModuleCatalog();
+        var loser = new FakeModule("second") { Formats = [new(".ZIP", "other")] };
+        catalog.Load(new FakeModule("first") { Formats = [new(".zip", "zip")] });
+
+        catalog.Load(loser);
+
+        Assert.Equal(new SuffixTaken(".ZIP", "first"), Assert.IsType<SuffixTaken>(loser.Results[0].Value));
+        Assert.True(catalog.TryGetArchiveScheme("a.zip", out string? scheme));
+        Assert.Equal("zip", scheme);
+    }
+
+    [Theory]
+    [InlineData("zip")]
+    [InlineData(".")]
+    [InlineData("")]
+    [InlineData("./zip")]
+    public void ASuffixMustBeADotAndAName(string suffix) =>
+        Assert.Throws<ArgumentException>(() => new ModuleCatalog().Load(new FakeModule("bad") { Formats = [new(suffix, "zip")] }));
+
+    [Fact]
+    public void UnloadingRemovesTheModulesFormats()
+    {
+        var catalog = new ModuleCatalog();
+        catalog.Load(new FakeModule("archives", new FakeProvider("zip")) { Formats = [new(".zip", "zip")] });
+
+        catalog.Unload("archives");
+
+        Assert.False(catalog.TryGetArchiveScheme("a.zip", out _));
+        catalog.Load(new FakeModule("again") { Formats = [new(".zip", "zip2")] });
+        Assert.True(catalog.TryGetArchiveScheme("a.zip", out string? scheme));
+        Assert.Equal("zip2", scheme);
+    }
+
+    [Fact]
+    public void AModuleFindsProvidersRegisteredByOthersAfterIt()
+    {
+        var catalog = new ModuleCatalog();
+        var archives = new FakeModule("archives");
+        catalog.Load(archives);
+        var local = new FakeProvider("file");
+
+        catalog.Load(new FakeModule("local", local));
+
+        Assert.True(archives.Lookup!.TryGet("file", out IFileSystemProvider? found));
+        Assert.Same(local, found);
+    }
 }

@@ -1,7 +1,5 @@
 {
   "id": "tekium.probe",
   "assembly": "Tekium.Commander.Plugin.Probe.dll",
-  "module": "Tekium.Commander.Plugin.Probe.ProbeModule",
-  "contractMajor": 0,
-  "contractMinor": 3
+  "module": "Tekium.Commander.Plugin.Probe.ProbeModule"
 }

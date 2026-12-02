@@ -65,6 +65,7 @@ internal sealed class UnixFiles : ILocalFiles
                 Found => new NotAFile(path),
                 NotFound notFound => notFound,
                 Denied denied => denied,
+                Unreadable unreadable => unreadable,
                 Failed failed => failed,
                 Cancelled cancelled => cancelled,
             };
@@ -73,8 +74,17 @@ internal sealed class UnixFiles : ILocalFiles
         int descriptor = Retry(() => LibC.Open(path.Path, UnixConstants.OpenReadOnly | UnixConstants.OpenCloseOnExec), out int error);
         if (descriptor >= 0)
         {
+            // The length as opened: the end of what this descriptor sees, whatever the stat said a moment before.
+            long length = LibC.LSeek(descriptor, 0, UnixConstants.SeekEnd);
+            if (length < 0 || LibC.LSeek(descriptor, 0, UnixConstants.SeekSet) < 0)
+            {
+                int seekError = Marshal.GetLastPInvokeError();
+                LibC.Close(descriptor);
+                return new Failed(path, seekError);
+            }
+
 #pragma warning disable CA2000 // Ownership of the handle passes to the caller with the result.
-            return new Opened(new UnixReadHandle(descriptor, path));
+            return new Opened(new UnixReadHandle(descriptor, path, length));
 #pragma warning restore CA2000
         }
 

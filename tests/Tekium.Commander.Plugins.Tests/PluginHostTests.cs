@@ -77,14 +77,23 @@ public sealed class PluginHostTests : IDisposable
         Assert.Equal(new PluginNotLoaded("nothing"), new PluginHost(new ModuleCatalog()).Unload("nothing").Value);
 
     [Fact]
-    public void APluginBuiltForAnotherContractIsRefusedBeforeItsCodeLoads()
+    public void TheContractAssemblyCarriesTheContractVersion()
     {
-        string folder = CopyProbe(manifest => manifest.Replace("\"contractMinor\": 3", "\"contractMinor\": 99", StringComparison.Ordinal));
+        Version? version = typeof(ContractVersion).Assembly.GetName().Version;
+        Assert.Equal((ContractVersion.Major, ContractVersion.Minor), (version?.Major, version?.Minor));
+    }
+
+    [Theory]
+    [InlineData(0, 99)]
+    [InlineData(1, 0)]
+    public void APluginBuiltForAnotherContractIsRefusedBeforeItsCodeLoads(int hostMajor, int hostMinor)
+    {
+        string folder = CopyProbe(manifest => manifest);
         var catalog = new ModuleCatalog();
 
-        PluginLoadResult result = new PluginHost(catalog).Load(folder);
+        PluginLoadResult result = new PluginHost(catalog, new Version(hostMajor, hostMinor)).Load(folder);
 
-        Assert.Equal(new PluginIncompatible("tekium.probe", 0, 99), result.Value);
+        Assert.Equal(new PluginIncompatible("tekium.probe", ContractVersion.Major, ContractVersion.Minor), result.Value);
         Assert.DoesNotContain(AppDomain.CurrentDomain.GetAssemblies(), a => a.GetName().Name == "Tekium.Commander.Plugin.Probe" && a.Location.StartsWith(folder, StringComparison.Ordinal));
         Assert.False(catalog.TryGetFileSystem("probe", out _));
     }
@@ -92,8 +101,9 @@ public sealed class PluginHostTests : IDisposable
     [Theory]
     [InlineData("not json", nameof(PluginProblem.MalformedManifest))]
     [InlineData("{ \"id\": \"x\" }", nameof(PluginProblem.MalformedManifest))]
-    [InlineData("{ \"id\": \"x\", \"assembly\": \"Missing.dll\", \"module\": \"M\", \"contractMajor\": 0, \"contractMinor\": 3 }", nameof(PluginProblem.MissingAssembly))]
-    [InlineData("{ \"id\": \"x\", \"assembly\": \"../../evil.dll\", \"module\": \"M\", \"contractMajor\": 0, \"contractMinor\": 3 }", nameof(PluginProblem.MissingAssembly))]
+    [InlineData("{ \"id\": \"x\", \"assembly\": \"Missing.dll\", \"module\": \"M\" }", nameof(PluginProblem.MissingAssembly))]
+    [InlineData("{ \"id\": \"x\", \"assembly\": \"../../evil.dll\", \"module\": \"M\" }", nameof(PluginProblem.MissingAssembly))]
+    [InlineData("{ \"id\": \"x\", \"assembly\": \"tekium-plugin.json\", \"module\": \"M\" }", nameof(PluginProblem.NotAPlugin))]
     public void ABadManifestIsReportedWithoutRunningAnything(string manifest, string problem)
     {
         string folder = CopyProbe(_ => manifest);

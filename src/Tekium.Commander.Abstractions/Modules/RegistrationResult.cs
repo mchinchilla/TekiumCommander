@@ -7,4 +7,4 @@ namespace Tekium.Commander.Abstractions.Modules;
     "Performance",
     "CA1815:Override equals and operator equals on value types",
     Justification = "C# 15 union: consumed by exhaustive pattern matching, never compared. The analyzer predates unions.")]
-public union RegistrationResult(Registered, SchemeTaken);
+public union RegistrationResult(Registered, SchemeTaken, SuffixTaken);

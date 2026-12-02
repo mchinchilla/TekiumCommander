@@ -111,7 +111,7 @@ internal sealed partial class OperationsViewModel : ObservableObject
     {
         ProgressTitle = observer.Title;
         IsScanning = progress.Scanning;
-        CurrentPath = progress.Current.Path;
+        CurrentPath = VfsPaths.Display(progress.Current);
         ProgressText = progress.Scanning
             ? _strings.ProgressScanning
             : _strings.ProgressFiles(progress.FilesTotal, progress.FilesDone.ToString("N0", _strings.Formatting));
@@ -132,13 +132,13 @@ internal sealed partial class OperationsViewModel : ObservableObject
         VfsPath target;
         while (true)
         {
-            string? typed = await prompts.AskTargetAsync(kind, sources.Count, to.Path.Path, problem);
+            string? typed = await prompts.AskTargetAsync(kind, sources.Count, VfsPaths.Display(to.Path), problem);
             if (typed is null)
             {
                 return;
             }
 
-            target = to.Path with { Path = typed.Trim() };
+            target = VfsPaths.FromTyped(to.Path, typed.Trim());
             if (await IsFolderAsync(target))
             {
                 break;

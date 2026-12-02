@@ -4,8 +4,8 @@ namespace Tekium.Commander.Core.Paths;
 
 /// <summary>
 /// Parent/child arithmetic on <see cref="VfsPath"/>. The <c>file</c> scheme follows the host OS rules (drive roots and
-/// UNC shares on Windows); every other scheme uses '/'-separated absolute paths rooted at "/" (docs/adr/0008).
-/// Pure string work, no I/O.
+/// UNC shares on Windows); every other scheme uses '/'-separated absolute paths rooted at "/" (docs/adr/0008). Inside an
+/// archive, the root's parent is the folder holding the archive (docs/adr/0016). Pure string work, no I/O.
 /// </summary>
 internal static class VfsPaths
 {
@@ -36,6 +36,12 @@ internal static class VfsPaths
         int slash = text.LastIndexOf('/');
         if (text.Length <= 1 || slash < 0)
         {
+            // An archive's root goes back to where the archive is, with the cursor on it.
+            if (path.Container is { } container)
+            {
+                return TryGetParent(container.File, out parent, out childName);
+            }
+
             parent = default;
             childName = null;
             return false;
@@ -66,6 +72,12 @@ internal static class VfsPaths
     /// </summary>
     public static bool IsSameOrUnder(VfsPath path, VfsPath ancestor)
     {
+        if (path.Container != ancestor.Container)
+        {
+            // Content of an archive is under every folder above the archive file.
+            return path.Container is { } container && IsSameOrUnder(container.File, ancestor);
+        }
+
         if (!string.Equals(path.Scheme, ancestor.Scheme, StringComparison.OrdinalIgnoreCase))
         {
             return false;
@@ -98,4 +110,34 @@ internal static class VfsPaths
     }
 
     private static bool IsSeparator(char c) => c == '/' || (OperatingSystem.IsWindows() && c == '\\');
+
+    /// <summary>
+    /// How a path is shown to the user: as it is, or inside an archive, the archive's own path followed by the inner
+    /// path (<c>/home/u/a.zip/docs</c>). Paths are data, never translated (invariant 11).
+    /// </summary>
+    public static string Display(VfsPath path) =>
+        path.Container is not { } container ? path.Path
+        : path.Path == "/" ? Display(container.File)
+        : string.Concat(Display(container.File), path.Path);
+
+    /// <summary>
+    /// What a typed path means seen from <paramref name="current"/>: inside the innermost archive whose shown path it
+    /// starts with, otherwise in the file system holding the outermost archive (or the current one, outside archives).
+    /// </summary>
+    public static VfsPath FromTyped(VfsPath current, string typed)
+    {
+        VfsPath at = current;
+        while (at.Container is { } container)
+        {
+            string root = Display(container.File);
+            if (typed.StartsWith(root, StringComparison.Ordinal) && (typed.Length == root.Length || typed[root.Length] == '/'))
+            {
+                return at with { Path = typed.Length == root.Length ? "/" : typed[root.Length..] };
+            }
+
+            at = container.File;
+        }
+
+        return at with { Path = typed };
+    }
 }

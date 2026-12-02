@@ -1,4 +1,5 @@
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.Core.Paths;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.App.Localization;
@@ -55,7 +56,7 @@ internal sealed class ReportText(Strings strings)
     }
 
     /// <summary>Paths are data: shown as they are, never translated.</summary>
-    private static string Shown(VfsPath path) => path.Path;
+    private static string Shown(VfsPath path) => VfsPaths.Display(path);
 
     private string Reason(ItemError error) => error switch
     {
@@ -69,6 +70,13 @@ internal sealed class ReportText(Strings strings)
         InvalidName => strings.ErrorInvalidName,
         NotWritable => strings.ErrorNotWritable,
         TrashUnavailable => strings.ErrorTrashUnavailable,
+        Unreadable unreadable => unreadable.Reason switch
+        {
+            UnreadableReason.Damaged => strings.ErrorUnreadableDamaged,
+            UnreadableReason.Encrypted => strings.ErrorUnreadableEncrypted,
+            UnreadableReason.Unsupported => strings.ErrorUnreadableUnsupported,
+            _ => throw new InvalidOperationException("Unknown unreadable reason."),
+        },
         Failed failed => strings.ErrorFailed(failed.NativeErrorCode),
     };
 

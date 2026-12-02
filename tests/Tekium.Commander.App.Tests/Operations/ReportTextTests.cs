@@ -1,4 +1,5 @@
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.App.Operations;
 using Tekium.Commander.Operations;
@@ -54,6 +55,33 @@ public sealed class ReportTextTests
         report.Failed.Add(new ItemFailed(VfsPath.Local("/a"), new Denied(VfsPath.Local("/a"))));
 
         Assert.Equal(["The operation was cancelled.", "1 item failed:", "/a: Permission denied."], _text.Lines(report));
+    }
+
+    [Fact]
+    public void EachWayContentCannotBeReadHasItsOwnMessage()
+    {
+        var report = new OperationReport();
+        foreach (UnreadableReason reason in Enum.GetValues<UnreadableReason>())
+        {
+            VfsPath path = VfsPath.Local("/" + reason);
+            report.Failed.Add(new ItemFailed(path, new Unreadable(path, reason)));
+        }
+
+        List<string> lines = _text.Lines(report);
+
+        int count = Enum.GetValues<UnreadableReason>().Length;
+        Assert.Equal(count + 1, lines.Count);
+        Assert.Equal(count, lines.Skip(1).Select(l => l[(l.IndexOf(": ", StringComparison.Ordinal) + 2)..]).Distinct().Count());
+    }
+
+    [Fact]
+    public void AnEntryInsideAnArchiveIsReportedWithTheArchivesPath()
+    {
+        var report = new OperationReport();
+        VfsPath inner = new("zip", "/docs/x.txt") { Container = new VfsContainer(VfsPath.Local("/home/a.zip")) };
+        report.Failed.Add(new ItemFailed(inner, new Unreadable(inner, UnreadableReason.Damaged)));
+
+        Assert.Equal("/home/a.zip/docs/x.txt: The archive is damaged.", _text.Lines(report)[1]);
     }
 
     [Fact]

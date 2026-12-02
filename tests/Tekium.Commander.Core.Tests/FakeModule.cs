@@ -9,11 +9,23 @@ internal sealed class FakeModule(string id, params IFileSystemProvider[] provide
 
     public List<RegistrationResult> Results { get; } = [];
 
+    /// <summary>Archive formats to register after the providers.</summary>
+    public List<ArchiveFormat> Formats { get; init; } = [];
+
+    /// <summary>The lookup the registry handed over, as a plugin would keep it.</summary>
+    public IFileSystemLookup? Lookup { get; private set; }
+
     public void Register(IModuleRegistry registry)
     {
+        Lookup = registry.FileSystems;
         foreach (IFileSystemProvider provider in providers)
         {
             Results.Add(registry.AddFileSystem(provider));
+        }
+
+        foreach (ArchiveFormat format in Formats)
+        {
+            Results.Add(registry.AddArchiveFormat(format));
         }
     }
 }

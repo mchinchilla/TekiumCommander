@@ -85,6 +85,7 @@ internal sealed class TransferWalker(OperationContext context, bool move)
                 Found found => found.Entry,
                 NotFound notFound => Failing(source, notFound),
                 Denied denied => Failing(source, denied),
+                Unreadable unreadable => Failing(source, unreadable),
                 Failed failed => Failing(source, failed),
                 Cancelled => null,
             };
@@ -302,6 +303,7 @@ internal sealed class TransferWalker(OperationContext context, bool move)
             Locked locked => Fail(entry.Path, locked),
             NoSpace noSpace => Fail(entry.Path, noSpace),
             InvalidName invalid => Fail(entry.Path, invalid),
+            Unreadable unreadable => Fail(entry.Path, unreadable),
             Failed failed => Fail(entry.Path, failed),
             Cancelled => Step.Stop,
         };
@@ -531,6 +533,7 @@ internal sealed class TransferWalker(OperationContext context, bool move)
             Found found => (found.Entry, Step.Done),
             NotFound => (null, Step.Done),
             Denied denied => (null, Fail(source, denied)),
+            Unreadable unreadable => (null, Fail(source, unreadable)),
             Failed failed => (null, Fail(source, failed)),
             Cancelled => (null, Step.Stop),
         };

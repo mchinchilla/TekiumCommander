@@ -1,8 +1,8 @@
 namespace Tekium.Commander.Abstractions;
 
 /// <summary>
-/// Version of the host↔plugin contract. A plugin built against a different <see cref="Major"/> is not loaded.
-/// See docs/adr/0007.
+/// Version of the host↔plugin contract, also this assembly's version: a plugin's reference to it records the version it
+/// was built against. Which versions load: docs/adr/0007 and 0015.
 /// </summary>
 public static class ContractVersion
 {
@@ -10,5 +10,5 @@ public static class ContractVersion
     public const int Major = 0;
 
     /// <summary>Incremented on additive, non-breaking changes.</summary>
-    public const int Minor = 3;
+    public const int Minor = 4;
 }

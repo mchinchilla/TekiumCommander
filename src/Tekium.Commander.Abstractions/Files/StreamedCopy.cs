@@ -43,6 +43,7 @@ public static class StreamedCopy
             Found => (false, default, new NotAFile(source)),
             NotFound notFound => (false, default, notFound),
             Denied denied => (false, default, denied),
+            Unreadable unreadable => (false, default, unreadable),
             Failed failed => (false, default, failed),
             Cancelled cancelled => (false, default, cancelled),
         };
@@ -59,6 +60,7 @@ public static class StreamedCopy
             NotAFile notAFile => (null, notAFile),
             Denied denied => (null, denied),
             Locked locked => (null, locked),
+            Unreadable unreadable => (null, unreadable),
             Failed failed => (null, failed),
             Cancelled cancelled => (null, cancelled),
         };
@@ -117,6 +119,7 @@ public static class StreamedCopy
                     (int count, CopyFileResult readFailure) = read switch
                     {
                         BytesRead bytes => (bytes.Count, default(CopyFileResult)),
+                        Unreadable unreadable => (-1, unreadable),
                         Failed failed => (-1, failed),
                         Cancelled cancelled => (-1, cancelled),
                     };

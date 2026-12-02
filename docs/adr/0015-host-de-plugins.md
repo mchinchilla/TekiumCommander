@@ -13,9 +13,13 @@ que cargue, rechace y descargue plugins, y una prueba de fugas que lo demuestre.
 
 - **Un plugin es una carpeta** bajo `plugins/` junto al ejecutable, con `tekium-plugin.json` y su ensamblado:
   `id`, `assembly` (solo un nombre de archivo, nunca una ruta fuera de su carpeta), `module` (el tipo que implementa
-  `ITekiumModule`), `contractMajor` y `contractMinor`. El manifiesto se lee con `System.Text.Json` generado por source
-  generator, **antes** de cargar código: un plugin incompatible se rechaza sin ejecutarse.
-- **Versión** (completa ADR 0007): mismo `Major` siempre. Mientras `Major` sea 0 cualquier `Minor` puede romper, así
+  `ITekiumModule`). El manifiesto se lee con `System.Text.Json` generado por source generator, **antes** de cargar
+  código.
+- **La versión de contrato no se escribe a mano.** `Abstractions` lleva `AssemblyVersion` = `Major.Minor` de
+  `ContractVersion` (una prueba los mantiene iguales), así que la referencia que el compilador dejó en el ensamblado del
+  plugin dice contra qué compiló. El host la lee como metadatos (`System.Reflection.Metadata`), sin ejecutar nada: un
+  plugin incompatible se rechaza sin correr, y un número en el manifiesto no puede desviarse del real.
+- **Compatibilidad** (completa ADR 0007): mismo `Major` siempre. Mientras `Major` sea 0 cualquier `Minor` puede romper, así
   que se exige el `Minor` exacto; desde 1.0, un `Minor` menor o igual al del host. Regla pura en
   `Core.Modules.ContractCompatibility`, con pruebas.
 - **Un `AssemblyLoadContext` colectible por plugin.** Sus dependencias se resuelven con `AssemblyDependencyResolver`
