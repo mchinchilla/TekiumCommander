@@ -54,16 +54,31 @@ internal sealed class LanguageCatalogs(string directory)
                 continue;
             }
 
-            switch (PoParser.Parse(File.ReadAllText(file)))
+            // An expression, not a statement: only switch expressions are checked for exhaustiveness (invariant 14).
+            // The cases are classes, so the compiler also asks for null (a default union): a parser bug.
+            // CA1508 claims the first arm always matches; its flow analysis predates unions with class cases, and a
+            // malformed catalog does take the second arm (LanguageCatalogsTests).
+#pragma warning disable CA1508
+            (bool parsed, PoCatalog? loaded) = PoParser.Parse(File.ReadAllText(file)) switch
             {
-                case PoCatalog catalog:
-                    return catalog;
-                case PoMalformed malformed:
-                    Trace.TraceWarning("strings: {0} line {1}: {2}", file, malformed.Line, malformed.Reason);
-                    break;
+                PoCatalog catalog => (true, catalog),
+                PoMalformed malformed => (false, Skip(file, malformed)),
+                null => throw new InvalidOperationException("The parser returned no result."),
+            };
+#pragma warning restore CA1508
+            if (parsed)
+            {
+                return loaded;
             }
         }
 
+        return null;
+    }
+
+    /// <summary>A malformed catalog is skipped for the next fallback culture; logged, never shown (invariant 11).</summary>
+    private static PoCatalog? Skip(string file, PoMalformed malformed)
+    {
+        Trace.TraceWarning("strings: {0} line {1}: {2}", file, malformed.Line, malformed.Reason);
         return null;
     }
 

@@ -3,12 +3,12 @@
 Gestor de archivos de doble panel, multiplataforma (macOS, Linux, Windows), en Avalonia y .NET 11.
 Producto de la línea Tekium.
 
-**Estado:** M0 y M1 hechos el 2026-12-01; M2 el 2026-12-02. Verificado en macOS (Apple Silicon); M0–M1 también en Linux
-(contenedor del SDK 11). Windows sin verificar hasta que corra la CI. M3 en curso: contrato 0.3, motor de operaciones y adaptador local de
-escritura y papelera (macOS y Linux) hechos y probados; marcado, recarga y la lógica de F5–F8 y deshacer en la ventana
-y diálogos reales hechos y probados, incluida la aceptación sobre la ventana real (copia masiva con conflictos sin
-perder archivos, ADR 0014) y benchmark de copia de 1 GB contra `cp` dentro del presupuesto en macOS y Linux (§4);
-falta la papelera de Windows (ADR 0013).
+**Estado:** M0 y M1 hechos el 2026-12-01; M2 y M3 el 2026-12-02. Verificado en macOS (Apple Silicon); M0–M1 y el
+motor y adaptador de M3 también en Linux arm64 (contenedor del SDK 11). Windows, macOS x64 y Linux x64 sin ejecutar
+hasta que corra la CI. M3: contrato 0.3, motor de operaciones, adaptador local de escritura y papelera (macOS y Linux),
+marcado, F5–F8 y deshacer con diálogos reales, aceptación sobre la ventana real (copia masiva con conflictos sin perder
+archivos) y copia de 1 GB dentro del presupuesto contra `cp` (ADR 0013, 0014, §4). Diferida por decisión: la papelera
+de Windows (hoy responde "sin papelera" y se ofrece el borrado definitivo). Siguiente: M4.
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---
@@ -305,7 +305,7 @@ en primera visita. Sin decisión tomada: si el presupuesto se refiere a ese prim
 | **M0 — Andamiaje** ✅ | Solución, `Directory.Build.props`, CPM, CI, ventana Avalonia vacía con bindings compilados | `dotnet build` limpio con `TreatWarningsAsErrors` |
 | **M1 — Enumeración** ✅ | `IFileSystemProvider` local, `FileEntry` struct, panel virtualizado, benchmark con presupuesto | 100 000 entradas listadas dentro del presupuesto |
 | **M2 — Navegación + i18n** ✅ | Dos paneles, teclado completo (Tab, F-keys, barra de ruta), orden y filtro, historial. Motor de localización, `en` + `es`, cambio en caliente | Usable para navegar sin ratón; alternar idioma sin reiniciar |
-| **M3 — Operaciones** | Cola de comandos: copiar, mover, borrar, crear carpeta. Conflictos, progreso, cancelación, undo | Copia masiva con conflictos resuelta sin perder ningún archivo |
+| **M3 — Operaciones** ✅ | Cola de comandos: copiar, mover, borrar, crear carpeta. Conflictos, progreso, cancelación, undo | Copia masiva con conflictos resuelta sin perder ningún archivo |
 | **M4 — VFS plugins** | Host ALC colectible + plugin de archivos ZIP/TAR | Entrar a un `.zip` como si fuera carpeta; descargar el plugin sin fugas |
 | **M5 — Remoto** | Plugin SFTP | Copiar entre local y remoto con la misma cola |
 | **M6 — Empaque** | `.app` firmado, `.msi`/portable, AppImage y `.deb`. Íconos por SO | Instalable en las tres plataformas |

@@ -113,8 +113,10 @@ pública rompe a los plugins: los casos se enumeran ahora pensando en esos prove
   parcial. Si el rename falla, la reserva se quita solo si sigue siendo la misma (identidad) y vacía. En volúmenes con
   enlaces se prueba antes `link` + `unlink`, que no deja nada. Linux soporta `RENAME_NOREPLACE` en vfat y exfat
   (probado en contenedor con imágenes reales) y no pasa por aquí. Prueba propia con `TEKIUM_NO_ATOMIC_RENAME_VOLUME`.
-- Pendiente: en FAT, macOS agrega archivos AppleDouble (`._nombre`) para los atributos extendidos. Hoy se listan y se
-  copian como archivos comunes; Finder los oculta.
+- AppleDouble: en FAT, macOS guarda los atributos extendidos en archivos `._nombre`. Empiezan con punto, así que el
+  lector ya los marca ocultos y solo se ven con "Archivos ocultos", como en Finder. Al copiar una carpeta desde FAT
+  viajan como archivos comunes: no se pierde nada. Convertirlos de vuelta en atributos extendidos sería una función
+  nueva (copiar atributos extendidos), no una corrección; queda fuera de M3.
 - Verificación: una misma suite de contrato corre contra el modelo en memoria y contra el disco real, y el motor corre
   sobre disco real (copia masiva con conflictos, enlaces, mover entre volúmenes y deshacer; el último necesita
   `TEKIUM_SECOND_VOLUME`). Pasa en macOS arm64 (APFS, entre APFS e imagen APFS) y Linux arm64 (contenedor del SDK 11,
