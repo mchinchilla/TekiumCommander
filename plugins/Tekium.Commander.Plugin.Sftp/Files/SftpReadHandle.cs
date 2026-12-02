@@ -1,12 +1,14 @@
+using Renci.SshNet;
 using Renci.SshNet.Sftp;
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Listing;
+using Tekium.Commander.Plugin.Sftp.Sessions;
 
 namespace Tekium.Commander.Plugin.Sftp.Files;
 
 /// <summary>A remote file open for reading. Random access too, so an archive on a server opens like a local one.</summary>
-internal sealed class SftpReadHandle(SftpFileStream stream, VfsPath path, long length) : IRandomAccessReadHandle
+internal sealed class SftpReadHandle(SftpSessions sessions, SftpClient client, SftpFileStream stream, VfsPath path, long length) : IRandomAccessReadHandle
 {
     public long Length => length;
 
@@ -16,9 +18,9 @@ internal sealed class SftpReadHandle(SftpFileStream stream, VfsPath path, long l
         {
             return new BytesRead(await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false));
         }
-        catch (Exception exception) when (SftpFailure.IsExpected(exception))
+        catch (Exception exception) when (SftpFailure.IsExpected(exception, client))
         {
-            return Failure(SftpFailure.Of(exception));
+            return Failure(sessions.Classify(client, exception));
         }
     }
 
@@ -34,7 +36,7 @@ internal sealed class SftpReadHandle(SftpFileStream stream, VfsPath path, long l
         {
             await stream.DisposeAsync().ConfigureAwait(false);
         }
-        catch (Exception exception) when (SftpFailure.IsExpected(exception))
+        catch (Exception exception) when (SftpFailure.IsExpected(exception, client))
         {
             // Closing a read handle on a dropped connection: nothing was lost, and there is no one to tell.
         }

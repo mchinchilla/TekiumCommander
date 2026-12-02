@@ -116,6 +116,8 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
 
             Assert.IsType<Written>((await writer.WriteAsync(chunk, Token)).Value);
             Assert.True(listing.Count > 0);
+            var source = new EntrySnapshot(file, FileEntryKind.File, FileEntryAttributes.None, 2 * chunk.Length, DateTime.UtcNow.Ticks, 0b110_100_100, null);
+            Assert.IsType<Committed>((await writer.CommitAsync(source, Token)).Value);
         }
 
         Assert.Equal(1, attempts);
@@ -150,6 +152,191 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
     }
 
     [Fact]
+    public async Task AServerThatStopsAnsweringEndsACopyWithinTheBound()
+    {
+        using var frozen = SftpServerFixture.StartAnother();
+        int attempts = 0;
+        SftpConnector connector = SftpServerFixture.For(frozen);
+        await using var sessions = new SftpSessions(
+            (authority, closing) =>
+            {
+                Interlocked.Increment(ref attempts);
+                return connector(authority, closing);
+            },
+            TimeSpan.FromSeconds(3));
+        var provider = new SftpFileSystem(sessions);
+        VfsPath target = At(SftpServerFixture.AuthorityOf(frozen), SshTestServer.Home + "/big.bin");
+        string source = Path.Combine(Path.GetTempPath(), "tekium-sftp-" + Guid.NewGuid().ToString("N"));
+        await File.WriteAllBytesAsync(source, new byte[64 * 1024 * 1024], Token);
+        try
+        {
+            var local = new Tekium.Commander.FileSystem.LocalFileSystemProvider(Tekium.Commander.FileSystem.DirectoryReaders.ForCurrentOs());
+            var clock = Stopwatch.StartNew();
+
+            CopyFileResult copied = await StreamedCopy.CopyAsync(local, VfsPath.Local(source), provider, target, new Once(frozen.Pause), Token).AsTask().WaitAsync(Within, Token);
+
+            Assert.Equal(new Unavailable(target, UnavailableReason.ConnectionLost), copied.Value);
+            TestContext.Current.SendDiagnosticMessage($"stalled copy ended after {clock.Elapsed.TotalSeconds:F1} s");
+            // The write times out and the connection is dropped. The cleanup's delete then connects again, bounded by
+            // the connector's own timeout (10 s here): the slack covers both.
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(16), $"took {clock.Elapsed}");
+
+            // The timed-out connection was dropped, not kept: the cleanup that followed had to connect again.
+            Assert.Equal(2, attempts);
+
+            // Nothing under the real name: what was written stays in a hidden temporary file, never a truncated copy.
+            frozen.Unpause();
+            Assert.DoesNotContain("big.bin", frozen.Exec("ls", "-a", SshTestServer.Home), StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(source);
+        }
+    }
+
+    [Fact]
+    public async Task CancellingDuringAStallEndsTheCallAtOnce()
+    {
+        using var frozen = SftpServerFixture.StartAnother();
+        await using var sessions = new SftpSessions(SftpServerFixture.For(frozen));
+        var provider = new SftpFileSystem(sessions);
+        VfsPath home = At(SftpServerFixture.AuthorityOf(frozen), SshTestServer.Home);
+        await provider.StatAsync(home, Token);   // connected while the server still answers
+        frozen.Pause();
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+        var clock = Stopwatch.StartNew();
+
+        ListResult listed = await provider.ListAsync(home, cancel.Token).AsTask().WaitAsync(Within, Token);
+
+        Assert.IsType<Cancelled>(listed.Value);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"took {clock.Elapsed}");
+    }
+
+    /// <summary>
+    /// SSH.NET reports a dropped connection with different exceptions depending on where it lands. Each phase is cut
+    /// at a few moments; any exception the plugin does not expect would escape here instead of a result.
+    /// </summary>
+    [Theory]
+    [InlineData("list", 0)]
+    [InlineData("list", 5)]
+    [InlineData("list", 30)]
+    [InlineData("read", 0)]
+    [InlineData("read", 20)]
+    [InlineData("write", 0)]
+    [InlineData("write", 20)]
+    public async Task ADropAtAnyMomentIsAResultNeverAnException(string phase, int afterMilliseconds)
+    {
+        using var doomed = SftpServerFixture.StartAnother();
+        doomed.Exec("sh", "-c", "cd /home/tester && mkdir -p many && cd many && seq 20000 | xargs touch && head -c 33554432 /dev/zero > ../big.bin");
+        await using var sessions = new SftpSessions(SftpServerFixture.For(doomed), TimeSpan.FromSeconds(5));
+        var provider = new SftpFileSystem(sessions);
+        VfsAuthority authority = SftpServerFixture.AuthorityOf(doomed);
+        await provider.StatAsync(At(authority, SshTestServer.Home), Token);   // connected first
+
+        Task<string> work = phase switch
+        {
+            "list" => ListAsync(provider, At(authority, SshTestServer.Home + "/many")),
+            "read" => ReadAllAsync(provider, At(authority, SshTestServer.Home + "/big.bin")),
+            _ => WriteAllAsync(provider, At(authority, SshTestServer.Home + "/up.bin")),
+        };
+        await Task.Delay(afterMilliseconds, Token);
+        doomed.Kill();
+
+        string outcome = await work.WaitAsync(Within, Token);
+        TestContext.Current.SendDiagnosticMessage($"drop during {phase} after {afterMilliseconds} ms: {outcome}");
+        Assert.Contains(outcome, (string[])["Listed", "Read", "Committed", "Unavailable:ConnectionLost"]);
+    }
+
+    private static async Task<string> ListAsync(SftpFileSystem provider, VfsPath path)
+    {
+        ListResult listed = await provider.ListAsync(path, Token);
+        if (listed.Value is Listed done)
+        {
+            done.Listing.Dispose();
+        }
+
+        return Describe(listed.Value);
+    }
+
+    private static async Task<string> ReadAllAsync(SftpFileSystem provider, VfsPath path)
+    {
+        OpenReadResult opened = await provider.OpenReadAsync(path, Token);
+        if (opened.Value is not Opened { Handle: var reader })
+        {
+            return Describe(opened.Value);
+        }
+
+        await using (reader)
+        {
+            byte[] buffer = new byte[256 * 1024];
+            while (true)
+            {
+                ReadResult read = await reader.ReadAsync(buffer, Token);
+                if (read.Value is not BytesRead bytes)
+                {
+                    return Describe(read.Value);
+                }
+
+                if (bytes.Count == 0)
+                {
+                    return "Read";
+                }
+            }
+        }
+    }
+
+    private static async Task<string> WriteAllAsync(SftpFileSystem provider, VfsPath path)
+    {
+        CreateFileResult created = await provider.CreateFileAsync(path, Token);
+        if (created.Value is not FileCreated { Handle: var writer })
+        {
+            return Describe(created.Value);
+        }
+
+        await using (writer)
+        {
+            byte[] buffer = new byte[256 * 1024];
+            for (int i = 0; i < 128; i++)
+            {
+                WriteResult written = await writer.WriteAsync(buffer, Token);
+                if (written.Value is not Written)
+                {
+                    return Describe(written.Value);
+                }
+            }
+
+            var source = new EntrySnapshot(path, FileEntryKind.File, FileEntryAttributes.None, 128L * buffer.Length, DateTime.UtcNow.Ticks, null, null);
+            return Describe((await writer.CommitAsync(source, Token)).Value);
+        }
+    }
+
+    private static string Describe(object? value) => value switch
+    {
+        Unavailable unavailable => "Unavailable:" + unavailable.Reason,
+        null => "null",
+        _ => value.GetType().Name,
+    };
+
+    [Fact]
+    public async Task AWriteNeverCommittedLeavesNothing()
+    {
+        await using var sessions = new SftpSessions(server.Connector);
+        var provider = new SftpFileSystem(sessions);
+        string folder = SshTestServer.Home + "/" + Guid.NewGuid().ToString("N");
+        server.Server.Exec("mkdir", folder);
+        VfsPath file = At(server.Authority, folder + "/a.bin");
+
+        IWriteHandle writer = Assert.IsType<FileCreated>((await provider.CreateFileAsync(file, Token)).Value).Handle;
+        await using (writer)
+        {
+            Assert.IsType<Written>((await writer.WriteAsync(new byte[1000], Token)).Value);
+            Assert.IsType<NotFound>((await provider.StatAsync(file, Token)).Value);   // not under its name until committed
+        }
+
+        Assert.Equal("", server.Server.Exec("sh", "-c", $"ls -A {folder}"));
+    }
+
+    [Fact]
     public async Task TenThousandEntriesAreListed()
     {
         string folder = SshTestServer.Home + "/" + Guid.NewGuid().ToString("N");
@@ -170,6 +357,20 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
         VfsAuthority.TryCreate("u", host, 22, out VfsAuthority? authority) ? authority : throw new InvalidOperationException();
 
     private static VfsPath At(VfsAuthority authority, string path) => new("sftp", path) { Authority = authority };
+
+    private sealed class Once(Action action) : ICopyProgress
+    {
+        private bool _done;
+
+        public void Advance(long bytes)
+        {
+            if (!_done)
+            {
+                _done = true;
+                action();
+            }
+        }
+    }
 
     private sealed class KillAfterFirstChunk(SshTestServer doomed) : ICopyProgress
     {

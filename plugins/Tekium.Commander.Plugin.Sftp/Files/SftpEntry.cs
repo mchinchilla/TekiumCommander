@@ -20,6 +20,10 @@ internal readonly record struct SftpEntry(ISftpFile Own, bool IsLink, bool LinkT
 {
     public bool IsDirectory => !IsLink && Own.IsDirectory;
 
+    /// <summary>
+    /// Costs: 2 requests for a path without links, 1 more when a link is above it, and a listing of the folder when
+    /// the path is itself a link or is missing.
+    /// </summary>
     /// <returns>Null when nothing is there.</returns>
     public static async Task<SftpEntry?> ProbeAsync(SftpClient client, string path, CancellationToken cancellationToken)
     {
@@ -30,13 +34,9 @@ internal readonly record struct SftpEntry(ISftpFile Own, bool IsLink, bool LinkT
         }
         catch (SftpPathNotFoundException)
         {
-            return null;
-        }
-
-        // A link whose target is missing: realpath fails, and SSH.NET falls back to the link itself.
-        if (followed.IsSymbolicLink)
-        {
-            return new SftpEntry(followed, IsLink: true, LinkToDirectory: false);
+            // Nothing there, or a link to nothing: OpenSSH's realpath turns the link into its missing target, and every
+            // SSH.NET call resolves first (Exists too). Only the folder's listing tells them apart.
+            return await ListedAsync(client, path, toDirectory: false, cancellationToken).ConfigureAwait(false);
         }
 
         if (followed.FullName == path || RemotePaths.Parent(path) is not { } parent)
@@ -52,15 +52,22 @@ internal readonly record struct SftpEntry(ISftpFile Own, bool IsLink, bool LinkT
             return new SftpEntry(followed, IsLink: false, LinkToDirectory: false);
         }
 
-        await foreach (ISftpFile entry in client.ListDirectoryAsync(parent, cancellationToken).ConfigureAwait(false))
+        return await ListedAsync(client, path, followed.IsDirectory, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The entry as its folder lists it: the link itself. Null when it is not there.</summary>
+    private static async Task<SftpEntry?> ListedAsync(SftpClient client, string path, bool toDirectory, CancellationToken cancellationToken)
+    {
+        string name = RemotePaths.Name(path);
+        await foreach (ISftpFile entry in client.ListDirectoryAsync(RemotePaths.Parent(path) ?? "/", cancellationToken).ConfigureAwait(false))
         {
             if (entry.Name == name)
             {
-                return new SftpEntry(entry, entry.IsSymbolicLink, entry.IsSymbolicLink && followed.IsDirectory);
+                return new SftpEntry(entry, entry.IsSymbolicLink, entry.IsSymbolicLink && toDirectory);
             }
         }
 
-        return null;   // gone since
+        return null;
     }
 
     public EntrySnapshot Snapshot(VfsPath path) => new(

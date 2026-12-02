@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using Renci.SshNet;
 using Renci.SshNet.Common;
 using Renci.SshNet.Sftp;
 
@@ -11,7 +12,14 @@ namespace Tekium.Commander.Plugin.Sftp.Files;
 /// </summary>
 internal readonly record struct SftpFailure(SftpFault Fault, int Code)
 {
-    public static bool IsExpected(Exception exception) =>
+    /// <summary>
+    /// Also SSH.NET's "the session is not open", thrown when a request is sent as the connection drops: expected only
+    /// when the client is indeed no longer connected, a bug otherwise.
+    /// </summary>
+    public static bool IsExpected(Exception exception, SftpClient client) =>
+        IsExpected(exception) || (exception is InvalidOperationException && !client.IsConnected);
+
+    private static bool IsExpected(Exception exception) =>
         exception is SftpException
             or SshConnectionException
             or SshOperationTimeoutException
@@ -28,6 +36,7 @@ internal readonly record struct SftpFailure(SftpFault Fault, int Code)
         SftpException other => new(SftpFault.Failure, (int)other.StatusCode),
         OperationCanceledException => new(SftpFault.Cancelled, 0),
         SshConnectionException or SshOperationTimeoutException or SocketException or ObjectDisposedException => new(SftpFault.Lost, 0),
+        InvalidOperationException => new(SftpFault.Lost, 0),   // only once IsExpected said the connection is gone
         _ => throw new InvalidOperationException("Not an expected SFTP failure.", exception),
     };
 }

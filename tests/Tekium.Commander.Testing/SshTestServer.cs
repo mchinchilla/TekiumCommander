@@ -15,6 +15,9 @@ internal sealed class SshTestServer : IDisposable
     public const string User = "tester";
     public const string Password = "secret";
     public const string Home = "/home/tester";
+
+    /// <summary>A folder on another file system in the server, where a rename from home cannot go.</summary>
+    public const string OtherFileSystem = "/mnt/far";
     private const string Image = "tekium-sftp-test";
 
     private readonly string _container;
@@ -58,7 +61,7 @@ internal sealed class SshTestServer : IDisposable
 
             // "256 SHA256:<base64> comment (ED25519)"
             string fingerprint = output.Split(' ')[1]["SHA256:".Length..];
-            if (Run("docker", ["run", "--rm", "-d", "--name", container, "-p", "127.0.0.1::22", "-v", keys + ":/keys:ro", Image], out output) != 0
+            if (Run("docker", ["run", "--rm", "-d", "--name", container, "-p", "127.0.0.1::22", "--tmpfs", OtherFileSystem + ":mode=1777", "-v", keys + ":/keys:ro", Image], out output) != 0
                 || Run("docker", ["port", container, "22"], out output) != 0)
             {
                 problem = "docker run failed: " + output;
@@ -88,9 +91,17 @@ internal sealed class SshTestServer : IDisposable
     /// <summary>Stops the server at once: every open connection drops, as when a network goes away.</summary>
     public void Kill() => Run("docker", ["kill", _container], out _);
 
+    /// <summary>Freezes the server: connections stay open and nothing answers, as on a network that stalls.</summary>
+    public void Pause() => Run("docker", ["pause", _container], out _);
+
+    public void Unpause() => Run("docker", ["unpause", _container], out _);
+
     /// <summary>Runs a command in the server as the test user, for setup the provider has no call for (links).</summary>
-    public void Exec(params string[] command) =>
+    public string Exec(params string[] command)
+    {
         Assert(Run("docker", ["exec", "-u", User, _container, .. command], out string output) == 0, output);
+        return output;
+    }
 
     public void Dispose()
     {

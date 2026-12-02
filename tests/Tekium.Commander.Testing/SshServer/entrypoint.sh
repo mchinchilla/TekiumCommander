@@ -10,4 +10,5 @@ if [ -f /keys/authorized_keys ]; then
   chmod 700 /home/tester/.ssh
   chmod 600 /home/tester/.ssh/authorized_keys
 fi
-exec /usr/sbin/sshd -D -e
+# A container a crashed test run leaves behind stops on its own after an hour.
+exec timeout 3600 /usr/sbin/sshd -D -e

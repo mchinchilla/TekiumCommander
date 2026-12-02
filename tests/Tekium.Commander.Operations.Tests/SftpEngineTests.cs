@@ -1,0 +1,163 @@
+using System.Text;
+using Tekium.Commander.Abstractions;
+using Tekium.Commander.Core.Transfers;
+using Tekium.Commander.FileSystem;
+using Tekium.Commander.Plugin.Sftp.Files;
+using Tekium.Commander.Plugin.Sftp.Sessions;
+using Xunit;
+
+namespace Tekium.Commander.Operations.Tests;
+
+/// <summary>
+/// The engine between the real disk and a real OpenSSH server (docs/adr/0023): what the contract suite cannot show,
+/// whole operations and their undo, with SFTP's whole-second times and no file identity.
+/// </summary>
+public sealed class SftpEngineTests(SftpServerFixture server) : IClassFixture<SftpServerFixture>, IAsyncLifetime
+{
+    // Sub-second on purpose: the server keeps whole seconds, and undo must not take that for a change.
+    private static readonly DateTime Old = new(2020, 1, 1, 0, 0, 0, 250, DateTimeKind.Utc);
+
+    private readonly TemporaryFolder _local = new();
+    private readonly string _remote = SshTestServer.Home + "/" + Guid.NewGuid().ToString("N");
+    private SftpSessions? _sessions;
+    private Engine? _engine;
+
+    private Engine Run => _engine ?? throw new InvalidOperationException();
+
+    public async ValueTask InitializeAsync()
+    {
+        _sessions = new SftpSessions(server.Connector);
+        _engine = new Engine(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), new SftpFileSystem(_sessions));
+        server.Server.Exec("mkdir", _remote);
+        await Task.CompletedTask;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _local.Dispose();
+        if (_sessions is not null)
+        {
+            await _sessions.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task UploadThenUndoLeavesTheServerAsItWas()
+    {
+        Write("src/a.txt", "a");
+        Write("src/sub/b.txt", "b");
+
+        OperationReport copy = await Run.RunAsync(new CopyRequest([Local("src")], Remote("")));
+
+        Assert.Empty(copy.Failed);
+        Assert.Equal(["src", "src/a.txt", "src/sub", "src/sub/b.txt"], RemoteTree());
+        Assert.Equal("b", server.Server.Exec("cat", _remote + "/src/sub/b.txt"));
+
+        OperationReport undo = await Run.RunAsync(new UndoRequest(copy.Journal));
+
+        Assert.Empty(undo.Failed);
+        Assert.Empty(undo.Skipped);
+        Assert.Empty(RemoteTree());
+    }
+
+    [Fact]
+    public async Task DownloadKeepsContentAndTimeToTheSecond()
+    {
+        Write("src/a.txt", "content");
+        await Run.RunAsync(new CopyRequest([Local("src")], Remote("")));
+        Directory.CreateDirectory(_local.Combine("back"));
+
+        OperationReport download = await Run.RunAsync(new CopyRequest([Remote("src")], Local("back")));
+
+        Assert.Empty(download.Failed);
+        Assert.Equal("content", await File.ReadAllTextAsync(_local.Combine("back/src/a.txt"), TestContext.Current.CancellationToken));
+        Assert.Equal(Old.AddMilliseconds(-250), File.GetLastWriteTimeUtc(_local.Combine("back/src/a.txt")));
+    }
+
+    [Fact]
+    public async Task MovingWithinTheServerRenamesAndUndoPutsItBack()
+    {
+        Write("src/a.txt", "a");
+        await Run.RunAsync(new CopyRequest([Local("src")], Remote("")));
+        server.Server.Exec("mkdir", _remote + "/dst");
+
+        OperationReport move = await Run.RunAsync(new MoveRequest([Remote("src")], Remote("dst")));
+
+        Assert.Empty(move.Failed);
+        Assert.Equal(["dst", "dst/src", "dst/src/a.txt"], RemoteTree());
+
+        OperationReport undo = await Run.RunAsync(new UndoRequest(move.Journal));
+
+        Assert.Empty(undo.Failed);
+        Assert.Equal(["dst", "src", "src/a.txt"], RemoteTree());
+    }
+
+    [Fact]
+    public async Task MovingToAnotherFileSystemOnTheServerCopiesAndUndoes()
+    {
+        // The rename is refused across file systems; the plugin can only guess "cross-device" from SFTP's bare
+        // "failure", and the engine then copies and deletes.
+        Write("src/a.txt", "a");
+        Write("src/sub/b.txt", "b");
+        await Run.RunAsync(new CopyRequest([Local("src")], Remote("")));
+        string far = SshTestServer.OtherFileSystem + "/" + Guid.NewGuid().ToString("N");
+        server.Server.Exec("mkdir", far);
+        VfsPath farPath = new("sftp", far) { Authority = server.Authority };
+
+        OperationReport move = await Run.RunAsync(new MoveRequest([Remote("src")], farPath));
+
+        Assert.Empty(move.Failed);
+        Assert.Empty(RemoteTree());
+        Assert.Equal("b", server.Server.Exec("cat", far + "/src/sub/b.txt"));
+
+        OperationReport undo = await Run.RunAsync(new UndoRequest(move.Journal));
+
+        Assert.Empty(undo.Failed);
+        Assert.Equal(["src", "src/a.txt", "src/sub", "src/sub/b.txt"], RemoteTree());
+        Assert.Equal("", server.Server.Exec("ls", "-A", far));
+    }
+
+    [Fact]
+    public async Task OverwritingOnTheServerReplacesTheContent()
+    {
+        Write("src/a.txt", "new");
+        server.Server.Exec("sh", "-c", $"echo -n old > {_remote}/a.txt");
+        Run.Observer.Answer(ConflictAction.Overwrite);
+
+        OperationReport copy = await Run.RunAsync(new CopyRequest([Local("src/a.txt")], Remote("")));
+
+        Assert.Empty(copy.Failed);
+        Assert.Single(Run.Observer.Asked);
+        Assert.Equal("new", server.Server.Exec("cat", _remote + "/a.txt"));
+        Assert.DoesNotContain(RemoteTree(), p => p.Contains(".tekium-", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task DeletingAFolderOnTheServerTakesItWhole()
+    {
+        server.Server.Exec("sh", "-c", $"mkdir -p {_remote}/d/e && touch {_remote}/d/a {_remote}/d/e/b && ln -s /etc {_remote}/d/link");
+
+        OperationReport delete = await Run.RunAsync(new DeleteRequest([Remote("d")], Permanent: true));
+
+        Assert.Empty(delete.Failed);
+        Assert.Empty(RemoteTree());
+        Assert.Contains("passwd", server.Server.Exec("ls", "/etc"), StringComparison.Ordinal);
+    }
+
+    private void Write(string relative, string content)
+    {
+        string path = _local.Combine(relative);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content, Encoding.UTF8);
+        File.SetLastWriteTimeUtc(path, Old);
+    }
+
+    private VfsPath Local(string relative) => VfsPath.Local(_local.Combine(relative));
+
+    private VfsPath Remote(string relative) =>
+        new("sftp", relative.Length == 0 ? _remote : _remote + "/" + relative) { Authority = server.Authority };
+
+    private string[] RemoteTree() =>
+        [.. server.Server.Exec("sh", "-c", $"cd {_remote} && find . -mindepth 1 | sed 's|^./||' | LC_ALL=C sort")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)];
+}

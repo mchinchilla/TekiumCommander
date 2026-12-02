@@ -135,6 +135,23 @@ public abstract class ProviderContract
     }
 
     [Fact]
+    public async Task ALinkToNothingIsSeenListedAndDeletedAsALink()
+    {
+        await Provider.CreateDirectoryAsync(At("d"), Token);
+        LinkToFile("d/dangling", "missing");
+
+        Assert.Equal(FileEntryKind.SymbolicLink, (await StatAsync("d/dangling")).Kind);
+        using (DirectoryListing listing = Assert.IsType<Listed>((await Provider.ListAsync(At("d"), Token)).Value).Listing)
+        {
+            Assert.Equal(1, listing.Count);
+            Assert.Equal(FileEntryKind.SymbolicLink, listing[0].Kind);
+        }
+
+        Assert.IsType<Deleted>((await Provider.DeleteAsync(At("d/dangling"), Token)).Value);
+        Assert.IsType<NotFound>((await Provider.StatAsync(At("d/dangling"), Token)).Value);
+    }
+
+    [Fact]
     public async Task ResolveFollowsLinksAlongThePath()
     {
         await Provider.CreateDirectoryAsync(At("real"), Token);

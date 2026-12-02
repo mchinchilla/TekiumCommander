@@ -41,20 +41,42 @@ ADR 0021 eligió SSH.NET y fijó claves de host y credenciales. ADR 0022 dio al 
   - un intento fallido no se guarda: la llamada siguiente vuelve a intentar;
   - una conexión caída se reemplaza en la llamada siguiente, nunca a mitad de una. Una escritura no se reintenta:
     devuelve `Unavailable(ConnectionLost)` y el motor se detiene (ADR 0022).
+- **Límites, puestos por las sesiones al aceptar una conexión** (así ningún conector puede olvidarlos):
+  - 30 s por petición sin respuesta;
+  - keep-alive cada 15 s.
+  - Una petición que pierde la conexión la descarta enseguida: las demás fallan al momento en vez de esperar cada una
+    su límite, y la llamada siguiente conecta de nuevo. El cierre se hace fuera del tiempo de quien llama.
+- **Escritura con nombre temporal:**
+  - un archivo se escribe como `.tekium-<id>.part` en su carpeta y toma su nombre solo al confirmarse: tiempo, modo,
+    cierre y renombrado sin reemplazo;
+  - una copia cortada no deja nunca un archivo truncado con el nombre real y más nuevo que su origen, que un
+    "sobrescribir si es más antiguo" posterior conservaría;
+  - si se descarta sin confirmar, se borra el temporal;
+  - con la conexión caída, el temporal queda: oculto y con nombre nuestro;
+  - un error al cerrar el archivo se informa, no se traga.
 - **Conectar queda detrás de un `SftpConnector`.** Las pruebas usan uno que entra con la contraseña de prueba y confía
   solo en la huella exacta del servidor. El conector real, con `known_hosts`, preguntas y agente, es el paso 3. Hasta
   entonces el módulo no registra el proveedor.
 - **Enlaces (ver el hallazgo de ADR 0021):**
-  - `SftpEntry` mira una ruta sin seguir el último enlace. Si `realpath` da la misma ruta, no hay enlaces (2 viajes:
-    `realpath` y `lstat`). Si no, compara con `realpath` de la carpeta: si coinciden, el enlace estaba más arriba (1
-    viaje más). Solo si la hoja misma es un enlace se lista la carpeta para ver el enlace.
-  - Borrar, mover y reemplazar un enlace usan su entrada listada; por ruta solo se actúa cuando no es un enlace.
-  - **Queda una carrera:** si alguien cambia un archivo por un enlace entre la consulta y el borrado, SSH.NET actuaría
-    sobre el destino. Reemplazar con un enlace en un extremo no es atómico (se borra y luego se mueve).
+  - `SftpEntry` mira una ruta sin seguir el último enlace:
+    - si `realpath` da la misma ruta, no hay enlaces (2 viajes: `realpath` y `lstat`);
+    - si no, compara con `realpath` de la carpeta: si coinciden, el enlace estaba más arriba (1 viaje más);
+    - si la hoja misma es un enlace, **o no existe**, lista la carpeta. Un enlace sin destino no se distingue de otra
+      forma: el `realpath` de OpenSSH lo convierte en su destino ausente, y toda llamada de SSH.NET (también
+      `Exists`) resuelve antes.
+  - Borrar y mover actúan **siempre** sobre la entrada que dio la consulta, nunca por ruta: el servidor quita o
+    renombra ese nombre sin resolver nada. Si alguien cambia un archivo por un enlace entre medio, se toca el enlace,
+    no su destino.
+  - **Queda una carrera menor:** el reemplazo atómico (renombrado POSIX) solo existe por ruta. Se usa cuando ningún
+    extremo es un enlace; un cambio en ese instante actuaría sobre el destino. Con un enlace en un extremo, reemplazar
+    no es atómico: se borra y luego se mueve.
+  - Crear un archivo usa la comprobación barata (`Exists`, que no ve enlaces sin destino) para no listar la carpeta
+    por cada archivo. Un enlace sin destino en ese nombre lo rechaza el renombrado del commit, que nunca reemplaza.
 - **SFTP v3 responde "failure" a casi todo.** Se pregunta al servidor qué quiso decir:
   - si el nombre existe, es `AlreadyExists`;
   - si es una carpeta con entradas, es `NotEmpty`;
-  - un renombrado fallido sin destino ocupado es `CrossDevice`, y el motor copia.
+  - un renombrado fallido sin destino ocupado es `CrossDevice`, y el motor copia. Probado con otro sistema de
+    archivos (tmpfs) dentro del servidor.
 - **Comportamientos de OpenSSH:**
   - listar un archivo dice "no such file": se pregunta y se devuelve `NotADirectory`;
   - abre una carpeta para leer sin quejarse: se comprueba antes;
@@ -62,22 +84,37 @@ ADR 0021 eligió SSH.NET y fijó claves de host y credenciales. ADR 0022 dio al 
 - **Tiempos y modo:** los tiempos van en segundos enteros. El modo se aplica bit a bit, porque SSH.NET no da el valor
   entero. No hay identidad de archivo.
 - **Excepciones esperadas:** `SftpFailure` es el único lugar que dice cuáles son (invariante 3), y cualquier otra se
-  propaga. Los tipos salen de provocar cada fallo contra el servidor.
+  propaga. Los tipos salen de provocar cada fallo contra el servidor:
+  - se mató el servidor durante un listado, una lectura y una escritura, en varios momentos;
+  - una vez apareció `InvalidOperationException` ("the session is not open"), al enviar una petición justo cuando cae
+    la conexión. Se acepta solo si el cliente ya no está conectado. La carrera no se reproduce a voluntad, así que
+    ninguna prueba la fija.
 - **Invariante 4:** SSH.NET crea un objeto por entrada al listar, y eso no se puede evitar. Nuestro listado sigue
   empaquetado. 10 000 entradas tardan unos 100 ms (loopback, build Debug, carpeta recién creada en el contenedor:
   el mejor caso, sin latencia de red).
 - **Servidor de pruebas** (`tests/Tekium.Commander.Testing/SshServer`):
   - OpenSSH en Alpine, imagen nativa, en un puerto aleatorio de 127.0.0.1;
   - una clave de host generada por servidor, para que la huella sea conocida;
-  - sin Docker, las pruebas se omiten.
+  - un tmpfs en `/mnt/far`, otro sistema de archivos dentro del servidor;
+  - `sshd` se detiene solo a la hora, para que un contenedor que deja una corrida colgada no quede vivo;
+  - sin Docker, las pruebas se omiten. Comprobado con Docker fuera del `PATH`: 32 omitidas y 4 que no lo necesitan,
+    en verde.
 - **Pruebas:**
-  - El contrato de proveedores corre también contra el servidor: 14 pruebas. Las de papelera pasaron a
+  - El contrato de proveedores corre también contra el servidor: 15 pruebas. Las de papelera pasaron a
     `TrashProviderContract`, que solo heredan el disco local y el de memoria.
-  - Tres pruebas nuevas del contrato, para todos los proveedores:
+  - Pruebas nuevas del contrato, para todos los proveedores:
     - borrar un enlace a un archivo conserva el archivo;
     - renombrar un enlace mueve el enlace;
-    - reemplazar sobre un enlace reemplaza el enlace.
-  - Sesiones (7):
+    - reemplazar sobre un enlace reemplaza el enlace;
+    - un enlace sin destino se ve, se lista y se borra como enlace.
+  - Motor entre el disco y el servidor (6):
+    - subir y deshacer deja el servidor como estaba, con un origen de hora fraccionaria;
+    - bajar conserva el contenido y la hora al segundo;
+    - mover dentro del servidor renombra, y deshacer lo devuelve;
+    - mover a otro sistema de archivos del servidor copia, y deshacer lo devuelve;
+    - sobrescribir reemplaza el contenido y no deja temporales;
+    - borrar una carpeta la quita entera, sin seguir un enlace a `/etc`.
+  - Sesiones (17):
     - un solo intento por servidor;
     - un intento fallido no se guarda;
     - quien se cansa no corta a los demás;
@@ -85,15 +122,33 @@ ADR 0021 eligió SSH.NET y fijó claves de host y credenciales. ADR 0022 dio al 
     - un listado corre mientras una copia escribe en la misma conexión;
     - matar el servidor a mitad de una copia de 64 MB da `ConnectionLost` enseguida, y la llamada siguiente da
       `Unreachable`;
+    - un servidor congelado (`docker pause`):
+      - termina la copia en 12–13 s, con un límite de 3 s y un conector de 10 s;
+      - la conexión se descarta y la limpieza conecta de nuevo;
+      - no queda nada con el nombre real;
+    - cancelar durante el congelamiento corta la llamada enseguida;
+    - matar el servidor durante un listado, una lectura o una escritura (7 momentos) da un resultado, nunca una
+      excepción;
+    - una escritura no confirmada no deja nada;
     - el listado de 10 000 entradas.
 - **Verificado en rojo, una mutación cada uno y con el build limpio:**
   - borrar un enlace por ruta;
   - renombrar un enlace por ruta;
   - reemplazar sin mirar enlaces;
   - fiarse de `realpath` en el sondeo;
+  - no listar la carpeta cuando una ruta falta;
+  - escribir con el nombre real en vez del temporal;
+  - no descartar una conexión perdida;
+  - no adivinar `CrossDevice`;
   - sin intento único;
   - guardar los intentos fallidos;
   - conectar con el token de quien llama;
   - cerrar sin cancelar.
+- **No verificado en rojo:** aceptar "the session is not open" (no se reproduce a voluntad).
+- **Pendiente para dar M5 por cumplido:**
+  - todas las mediciones son sin latencia, y el costo aquí son los viajes de ida y vuelta;
+  - el listado consulta cada enlace, uno por uno;
+  - con unos 50 ms de retardo, medir un listado de 10 000 entradas, una carpeta de 1 000 enlaces, una copia de 100
+    archivos pequeños, y 1 GB de subida y de bajada contra el `sftp` de OpenSSH.
 - **Corregido en las propias pruebas:** dos mutaciones colgaban la corrida en vez de fallar, porque un fallo dejaba
   un intento sin terminar. Las pruebas terminan el intento antes de comprobar nada, y toda espera tiene límite.
