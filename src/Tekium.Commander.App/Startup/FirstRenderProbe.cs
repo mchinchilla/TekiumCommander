@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.ViewModels;
 
 namespace Tekium.Commander.App.Startup;
@@ -71,7 +72,7 @@ internal static class FirstRenderProbe
     }
 
     /// <summary>When tracing: how long loading the plugins took, after the first frame.</summary>
-    public static async Task MeasurePluginsAsync(StartupOptions options, PluginStartup plugins)
+    public static async Task MeasurePluginsAsync(StartupOptions options, AppPlugins plugins)
     {
         long startedAt = Stopwatch.GetTimestamp();
         int loaded = await plugins.LoadAsync();

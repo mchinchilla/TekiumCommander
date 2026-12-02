@@ -22,6 +22,20 @@ namespace Tekium.Commander.App.ViewModels;
 /// </summary>
 internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 {
+    /// <summary>Whether every provider on the way to <paramref name="path"/> is still registered.</summary>
+    private bool IsServed(VfsPath path)
+    {
+        for (VfsPath? at = path; at is { } current; at = current.Container?.File)
+        {
+            if (!_catalog.TryGetFileSystem(current.Scheme, out _))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private readonly ModuleCatalog _catalog;
     private readonly RowFormat _format;
     private readonly NavigationHistory _history = new();
@@ -246,6 +260,29 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
         return _catalog.TryGetArchiveScheme(row.Name, out string? scheme)
             ? LoadAsync(VfsPath.Inside(VfsPaths.Child(_path, row.Name), scheme))
+            : Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// When nothing serves this panel's location any more (its plugin was unloaded): to the folder holding the
+    /// outermost archive, with the cursor on it, so the panel stops showing what the plugin gave it (docs/adr/0020).
+    /// </summary>
+    /// <returns>Completion; nothing to do while the location is served.</returns>
+    public Task LeaveUnservedAsync()
+    {
+        if (_path.Container is null || IsServed(_path))
+        {
+            return Task.CompletedTask;
+        }
+
+        VfsPath file = _path;
+        while (file.Container is { } container)
+        {
+            file = container.File;
+        }
+
+        return VfsPaths.TryGetParent(file, out VfsPath folder, out string? name)
+            ? NavigateAsync(folder, record: true, name)
             : Task.CompletedTask;
     }
 

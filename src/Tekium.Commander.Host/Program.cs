@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia;
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.Startup;
 using Tekium.Commander.App.ViewModels;
 
@@ -30,7 +31,7 @@ internal static class Program
     }
 
     private static AppBuilder BuildAvaloniaApp(Composition composition, StartupOptions options) =>
-        AppBuilder.Configure(() => new App.App(composition.GetService<MainWindowViewModel>(), options, composition.GetService<PluginStartup>()))
+        AppBuilder.Configure(() => new App.App(composition.GetService<MainWindowViewModel>(), options, composition.GetService<AppPlugins>()))
             .UsePlatformDetect()
             .WithInterFont()
             .LogToTrace();

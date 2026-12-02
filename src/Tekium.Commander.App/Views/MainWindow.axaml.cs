@@ -2,8 +2,9 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
-using Tekium.Commander.App.Startup;
 using Tekium.Commander.App.Operations;
+using Tekium.Commander.App.Plugins;
+using Tekium.Commander.App.Startup;
 using Tekium.Commander.App.ViewModels;
 
 namespace Tekium.Commander.App.Views;
@@ -17,7 +18,7 @@ internal sealed partial class MainWindow : Window
 {
     private readonly MainWindowViewModel? _viewModel;
     private readonly StartupOptions? _options;
-    private readonly PluginStartup? _plugins;
+    private readonly AppPlugins? _plugins;
     private bool _closeConfirmed;
     private bool _closeAsked;
 
@@ -27,7 +28,7 @@ internal sealed partial class MainWindow : Window
     /// <param name="viewModel">The window's view model.</param>
     /// <param name="options">What the host decided at startup.</param>
     /// <param name="plugins">Plugins to load once both panels are shown; none in tests.</param>
-    public MainWindow(MainWindowViewModel viewModel, StartupOptions options, PluginStartup? plugins = null)
+    public MainWindow(MainWindowViewModel viewModel, StartupOptions options, AppPlugins? plugins = null)
         : this()
     {
         _viewModel = viewModel;

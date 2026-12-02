@@ -5,6 +5,7 @@ using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Modules;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
+using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.Startup;
 using Tekium.Commander.App.Tests.Localization;
 using Tekium.Commander.App.ViewModels;
@@ -42,7 +43,8 @@ internal sealed class WindowHarness : IDisposable
         Queue = new OperationQueue(catalog, TimeProvider.System);
         Operations = new OperationsViewModel(Queue, catalog, format.Strings);
         ViewModel = new MainWindowViewModel(_left, _right, Operations, format, languages ?? RepositoryCatalogs.Open());
-        PluginStartup? startup = plugins is null ? null : new PluginStartup(new PluginHost(catalog), plugins);
+        AppPlugins? startup = plugins is null ? null : new AppPlugins(new PluginHost(catalog), plugins);
+        Plugins = startup;
         Window = new MainWindow(ViewModel, new StartupOptions(start, Stopwatch.GetTimestamp(), StartupTrace.Off), startup)
         {
             Width = 1280,
@@ -53,6 +55,9 @@ internal sealed class WindowHarness : IDisposable
     public MainWindowViewModel ViewModel { get; }
 
     public ModuleCatalog Catalog { get; }
+
+    /// <summary>The window's plugins, when the harness was given a plugins folder.</summary>
+    public AppPlugins? Plugins { get; }
 
     public OperationQueue Queue { get; }
 

@@ -3,7 +3,7 @@ using Jab;
 using Tekium.Commander.Abstractions.Modules;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
-using Tekium.Commander.App.Startup;
+using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.Core.Modules;
 using Tekium.Commander.FileSystem;
@@ -19,7 +19,7 @@ namespace Tekium.Commander.Host;
 /// </summary>
 [ServiceProvider]
 [Singleton(typeof(ModuleCatalog), Factory = nameof(CreateCatalog))]
-[Singleton(typeof(PluginStartup), Factory = nameof(CreatePlugins))]
+[Singleton(typeof(AppPlugins), Factory = nameof(CreatePlugins))]
 [Singleton(typeof(LanguageCatalogs), Factory = nameof(CreateCatalogs))]
 [Singleton(typeof(Strings), Factory = nameof(CreateStrings))]
 [Singleton(typeof(RowFormat), Factory = nameof(CreateRowFormat))]
@@ -49,7 +49,7 @@ internal sealed partial class Composition
 
     private static RowFormat CreateRowFormat(Strings strings) => new(strings, CultureInfo.CurrentCulture);
 
-    private static PluginStartup CreatePlugins(ModuleCatalog catalog) =>
+    private static AppPlugins CreatePlugins(ModuleCatalog catalog) =>
         new(new PluginHost(catalog), Path.Combine(AppContext.BaseDirectory, "plugins"));
 
     private static ModuleCatalog CreateCatalog()
