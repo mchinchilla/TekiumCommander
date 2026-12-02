@@ -59,6 +59,47 @@ public sealed class SshConnectorTests(ServerFixture fixture) : IClassFixture<Ser
         Assert.Equal(["secret Password"], _prompts.Asked);
     }
 
+    /// <summary>
+    /// The user trusts the key they saw, not whatever the next handshake brings. If the server's key changes while the
+    /// question is open (someone stepping in between), the new key is never accepted: remembered, the key seen is now
+    /// known and the new one is a changed key, refused unasked; trusted once, the new one is a new question.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnlyTheKeyTheUserSawIsAcceptedOnTheNextAttempt(bool remember)
+    {
+        using SshTestServer server = SshTestServer.TryStart(out string? problem) ?? throw Skip(problem);
+        VfsAuthority authority = VfsAuthority.TryCreate(SshTestServer.User, SshTestServer.Host, server.Port, out VfsAuthority? a) ? a : throw new InvalidOperationException();
+        string? replaced = null;
+        _prompts.WhileAskingHostKey = () =>
+        {
+            _prompts.WhileAskingHostKey = null;
+            replaced = server.ReplaceHostKey();
+        };
+        _prompts.HostKeys.Enqueue(new HostKeyTrusted(remember));
+        string seen = $"host ssh-ed25519 SHA256:{server.HostKeyFingerprint}";
+
+        ConnectResult result = await Connector().ConnectAsync(authority, Token);
+
+        Assert.NotNull(replaced);
+        Assert.NotEqual("SHA256:" + server.HostKeyFingerprint, replaced);
+        if (remember)
+        {
+            Assert.Equal([seen], _prompts.Asked);
+            Assert.Equal(new ConnectRefused(UnavailableReason.HostKeyChanged), result.Value);
+            string own = await File.ReadAllTextAsync(OwnFile, Token);
+            Assert.Contains(server.PublicKey("ssh-ed25519").Split(' ')[1], own, StringComparison.Ordinal);
+            Assert.Single(own.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        }
+        else
+        {
+            Assert.Equal([seen, $"host ssh-ed25519 {replaced}"], _prompts.Asked);
+            Assert.Equal(new ConnectRefused(UnavailableReason.HostKeyDeclined), result.Value);
+            Assert.False(File.Exists(OwnFile));
+        }
+    }
+
     [Fact]
     public async Task AKeyTrustedForThisSessionOnlyIsNotWritten()
     {
@@ -177,6 +218,12 @@ public sealed class SshConnectorTests(ServerFixture fixture) : IClassFixture<Ser
         {
             Directory.Delete(_folder, recursive: true);
         }
+    }
+
+    private static InvalidOperationException Skip(string? problem)
+    {
+        Assert.Skip("No SSH test server: " + problem);
+        return new InvalidOperationException();
     }
 
     private SshConnector Connector() =>

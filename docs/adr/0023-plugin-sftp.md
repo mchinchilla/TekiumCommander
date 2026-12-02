@@ -123,8 +123,10 @@ ADR 0021 eligió SSH.NET y fijó claves de host y credenciales. ADR 0022 dio al 
     - matar el servidor a mitad de una copia de 64 MB da `ConnectionLost` enseguida, y la llamada siguiente da
       `Unreachable`;
     - un servidor congelado (`docker pause`):
-      - termina la copia en 12–13 s, con un límite de 3 s y un conector de 10 s (la prueba admite 18 s: con toda la
-        suite corriendo llegó a 16,2 s);
+      - termina la copia en 13,3 s o en 16,3 s, con un límite de 3 s y un conector de 10 s. Es bimodal: a veces
+        espera un límite de 3 s más. Pasa igual con y sin `Disconnect` al soltar la conexión, así que no es eso. La
+        causa no está investigada; la sospecha es dónde cae la pausa respecto de las escrituras en curso. La prueba
+        admite 18 s;
       - la conexión se descarta y la limpieza conecta de nuevo;
       - no queda nada con el nombre real;
     - cancelar durante el congelamiento corta la llamada enseguida;
@@ -220,6 +222,21 @@ ADR 0021 eligió SSH.NET y fijó claves de host y credenciales. ADR 0022 dio al 
   - preguntar por una clave cambiada;
   - olvidar la contraseña entre conexiones;
   - un módulo que no cierra sus conexiones: su contexto no se recolecta. El analizador también lo rechaza (CA2213).
+- **Solo se acepta la clave que el usuario vio** (prueba con el servidor cambiando de clave mientras la pregunta está
+  abierta, por ejemplo alguien que se mete en medio):
+  - si eligió recordarla, la clave vista ya está guardada y la nueva es una clave cambiada: se rechaza sin preguntar;
+  - si confió solo esta vez, la nueva es otra pregunta.
+  - Guardar antes de que el reintento conecte es a propósito: la clave guardada es la que el usuario verificó.
+  - Verificado en rojo: aceptar cualquier clave tras un sí hace fallar los dos casos.
+- **Cerrar:**
+  - `Dispose` va en un `finally`: un `Disconnect` que falla igual libera el cliente;
+  - con un servidor congelado, cerrar tarda ~1,06 s (SSH.NET espera la despedida). Por eso las conexiones se cierran
+    todas a la vez y no una tras otra; esto último no tiene prueba propia;
+  - `DisposeAsync` dos veces era un error (`ObjectDisposedException`), encontrado por esta prueba. Ahora la segunda
+    vez no hace nada.
+- **Secretos:** ninguno llega a una traza; el plugin no escribe trazas. `SecretGiven` imprime solo su nombre: un
+  record imprime sus miembros, y el secreto terminaría en un mensaje de prueba o en un log. Tiene prueba, verificada en
+  rojo.
 - **Corregido de ADR 0021:** cerrar sin `Disconnect`, solo con `Dispose`, también deja recolectar el contexto en
   esta prueba. Se mantiene `Disconnect`, que no cuesta nada, pero la prueba no distingue los dos casos.
 
@@ -250,3 +267,13 @@ ADR 0021 eligió SSH.NET y fijó claves de host y credenciales. ADR 0022 dio al 
   - informar una cancelación como rechazo;
   - una ventana que no se conecta al relé;
   - una ventana que no se desconecta.
+
+## Pendiente para el paso 4
+
+- **Aceptación de punta a punta:** navegar a `sftp://…` en un panel, con el plugin real, el relé, el diálogo real y el
+  servidor. Debe comprobar dos cosas:
+  - la ventana sigue respondiendo mientras se conecta. Aún no se sabe si alguna parte síncrona (leer `known_hosts`,
+    cargar claves, el handshake) corre en el hilo de la UI antes del primer `await`;
+  - qué pasa con una pregunta abierta si el usuario sale del panel.
+- **Contraseña equivocada:** hoy se vuelve a pedir con el mismo diálogo, sin decir que la anterior falló.
+  `SecretQuestion` no lleva esa señal. Agregarla es un cambio menor del contrato; se decide en el paso 4.

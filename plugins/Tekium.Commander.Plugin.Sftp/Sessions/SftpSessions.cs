@@ -100,6 +100,11 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
         Task[] dropping;
         lock (_lock)
         {
+            if (_closed)
+            {
+                return;   // disposing twice is a no-op
+            }
+
             _closed = true;
             sessions = [.. _sessions.Values];
             _sessions.Clear();
@@ -110,15 +115,24 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
 
         // Stops attempts still connecting, and the questions they are waiting on.
         await _closing.CancelAsync().ConfigureAwait(false);
-        foreach (Task<ConnectResult> session in sessions)
+
+        // All at once: saying goodbye to a server that stopped answering waits about a second (docs/adr/0023 §3a).
+        var closing = new Task[sessions.Length];
+        for (int i = 0; i < sessions.Length; i++)
         {
-            if (await session.ConfigureAwait(false) is { Value: Connected connected })
-            {
-                Close(connected.Client);
-            }
+            closing[i] = CloseWhenConnectedAsync(sessions[i]);
         }
 
+        await Task.WhenAll(closing).ConfigureAwait(false);
         _closing.Dispose();
+    }
+
+    private static async Task CloseWhenConnectedAsync(Task<ConnectResult> session)
+    {
+        if (await session.ConfigureAwait(false) is { Value: Connected connected })
+        {
+            await Task.Run(() => Close(connected.Client)).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -138,8 +152,8 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
     }
 
     /// <summary>
-    /// Disconnects, then disposes: disposing alone leaves SSH.NET's receiving thread running plugin code, and the
-    /// plugin's context could never be collected (docs/adr/0021).
+    /// Says goodbye, then disposes, always: the server learns at once that the session ended instead of waiting for a
+    /// timeout. Disposing alone also lets the plugin's context be collected in the unload test (docs/adr/0023 §3a).
     /// </summary>
     private static void Close(SftpClient client)
     {
@@ -154,8 +168,10 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
         {
             // Already gone: nothing to tell anyone.
         }
-
-        client.Dispose();
+        finally
+        {
+            client.Dispose();
+        }
     }
 
     /// <summary>A finished attempt that cannot serve: it failed, or its connection dropped since.</summary>

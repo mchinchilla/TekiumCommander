@@ -102,6 +102,22 @@ internal sealed class SshTestServer : IDisposable
     public void Authorize(string publicKey) =>
         Exec("sh", "-c", $"mkdir -p {Home}/.ssh && chmod 700 {Home}/.ssh && echo '{publicKey.Trim()}' >> {Home}/.ssh/authorized_keys && chmod 600 {Home}/.ssh/authorized_keys");
 
+    /// <summary>
+    /// Gives the server a new ed25519 host key and restarts its listener (SIGHUP); open connections stay. Returns the
+    /// new key's fingerprint, "SHA256:…".
+    /// </summary>
+    public string ReplaceHostKey()
+    {
+        const string Key = "/etc/ssh/ssh_host_ed25519_key";
+        Assert(
+            Run("docker", ["exec", _container, "sh", "-c", $"rm -f {Key} {Key}.pub && ssh-keygen -q -t ed25519 -N '' -f {Key} && kill -HUP $(cat /run/sshd.pid)"], out string output) == 0,
+            output);
+        Thread.Sleep(300);
+        Assert(WaitForBanner(), "sshd did not listen again after SIGHUP");
+        Assert(Run("docker", ["exec", _container, "ssh-keygen", "-l", "-f", Key + ".pub"], out output) == 0, output);
+        return output.Split(' ')[1];
+    }
+
     /// <summary>Stops the server at once: every open connection drops, as when a network goes away.</summary>
     public void Kill() => Run("docker", ["kill", _container], out _);
 

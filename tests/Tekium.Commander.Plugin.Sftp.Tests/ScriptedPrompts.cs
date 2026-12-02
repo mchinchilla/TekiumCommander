@@ -11,9 +11,13 @@ internal sealed class ScriptedPrompts : IUserPrompts
 
     public List<string> Asked { get; } = [];
 
+    /// <summary>Runs while a host key question is open, before it is answered.</summary>
+    public Action? WhileAskingHostKey { get; set; }
+
     public ValueTask<HostKeyAnswer> AskHostKeyAsync(HostKeyQuestion question, CancellationToken cancellationToken)
     {
         Asked.Add($"host {question.Algorithm} {question.Fingerprint}");
+        WhileAskingHostKey?.Invoke();
         return ValueTask.FromResult(HostKeys.TryDequeue(out HostKeyAnswer answer) ? answer : new Declined());
     }
 

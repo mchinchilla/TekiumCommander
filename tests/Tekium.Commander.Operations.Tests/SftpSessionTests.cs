@@ -214,6 +214,28 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
     }
 
     /// <summary>
+    /// Shutting down says goodbye to every server first (<c>Disconnect</c>): one that stopped answering must not hold
+    /// the app's exit or a plugin's unloading.
+    /// </summary>
+    [Fact]
+    public async Task ShuttingDownWithAFrozenServerEndsPromptly()
+    {
+        using var frozen = SftpServerFixture.StartAnother();
+        // Disposed below, where it is measured; the using only covers a failure before it (disposing twice is a no-op).
+        await using var sessions = new SftpSessions(SftpServerFixture.For(frozen));
+        var provider = new SftpFileSystem(sessions);
+        await provider.StatAsync(At(SftpServerFixture.AuthorityOf(frozen), SshTestServer.Home), Token);
+        frozen.Pause();
+        var clock = Stopwatch.StartNew();
+
+        await sessions.DisposeAsync().AsTask().WaitAsync(Within, Token);
+
+        frozen.Unpause();
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"took {clock.Elapsed}");
+        TestContext.Current.SendDiagnosticMessage($"shutdown with a frozen server took {clock.Elapsed.TotalMilliseconds:F0} ms");
+    }
+
+    /// <summary>
     /// SSH.NET reports a dropped connection with different exceptions depending on where it lands. Each phase is cut
     /// at a few moments; any exception the plugin does not expect would escape here instead of a result.
     /// </summary>
