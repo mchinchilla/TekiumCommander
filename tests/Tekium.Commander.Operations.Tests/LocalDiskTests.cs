@@ -139,6 +139,60 @@ public sealed class LocalDiskTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Needs a folder on a volume without atomic no-replace rename in <c>TEKIUM_NO_ATOMIC_RENAME_VOLUME</c> (FAT or exFAT
+    /// on macOS). The reservation fallback must still never replace, and must leave nothing behind.
+    /// </summary>
+    [Fact]
+    public async Task WithoutAtomicRenameNothingIsReplacedAndNothingIsLeftBehind()
+    {
+        string? volume = Environment.GetEnvironmentVariable("TEKIUM_NO_ATOMIC_RENAME_VOLUME");
+        Assert.SkipWhen(string.IsNullOrEmpty(volume), "TEKIUM_NO_ATOMIC_RENAME_VOLUME not set.");
+        CancellationToken token = TestContext.Current.CancellationToken;
+        string root = System.IO.Path.Join(volume, "tekium-fat-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var provider = new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs());
+            VfsPath At(string relative) => VfsPath.Local(System.IO.Path.Join(root, relative));
+            await File.WriteAllTextAsync(System.IO.Path.Join(root, "a.txt"), "a", token);
+            await File.WriteAllTextAsync(System.IO.Path.Join(root, "b.txt"), "b", token);
+            Directory.CreateDirectory(System.IO.Path.Join(root, "d1", "inner"));
+            Directory.CreateDirectory(System.IO.Path.Join(root, "d2"));
+
+            Assert.IsType<AlreadyExists>((await provider.RenameAsync(At("a.txt"), At("b.txt"), RenameMode.NoReplace, token)).Value);
+            Assert.Equal("b", await File.ReadAllTextAsync(System.IO.Path.Join(root, "b.txt"), token));
+            Assert.IsType<Renamed>((await provider.RenameAsync(At("a.txt"), At("c.txt"), RenameMode.NoReplace, token)).Value);
+            Assert.Equal("a", await File.ReadAllTextAsync(System.IO.Path.Join(root, "c.txt"), token));
+            Assert.IsType<AlreadyExists>((await provider.RenameAsync(At("d1"), At("d2"), RenameMode.NoReplace, token)).Value);
+            Assert.IsType<Renamed>((await provider.RenameAsync(At("d1"), At("d3"), RenameMode.NoReplace, token)).Value);
+            Assert.True(Directory.Exists(System.IO.Path.Join(root, "d3", "inner")));
+
+            // The engine onto that volume: conflicts resolved, every file placed, no temporary left.
+            Write("src/x.txt", "new x", New);
+            Write("src/y.txt", "new y", New);
+            await File.WriteAllTextAsync(System.IO.Path.Join(root, "x.txt"), "old x", token);
+            File.SetLastWriteTimeUtc(System.IO.Path.Join(root, "x.txt"), Old);
+            _engine.Observer.Answer(ConflictAction.OverwriteOlder, forAll: true);
+
+            OperationReport copy = await _engine.RunAsync(new CopyRequest([Path("src/x.txt"), Path("src/y.txt")], VfsPath.Local(root)));
+
+            Assert.Empty(copy.Failed);
+            Assert.Equal("new x", await File.ReadAllTextAsync(System.IO.Path.Join(root, "x.txt"), token));
+            Assert.Equal("new y", await File.ReadAllTextAsync(System.IO.Path.Join(root, "y.txt"), token));
+            Assert.Equal(
+                ["b.txt", "c.txt", "d2", "d3", "x.txt", "y.txt"],
+                Directory.EnumerateFileSystemEntries(root)
+                    .Select(System.IO.Path.GetFileName)
+                    .Where(n => !n!.StartsWith("._", StringComparison.Ordinal))   // AppleDouble files macOS adds on FAT
+                    .Order(StringComparer.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task AFileBeingWrittenIsPrivateToItsOwner()
     {

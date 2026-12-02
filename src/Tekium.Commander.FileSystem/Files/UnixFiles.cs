@@ -10,8 +10,8 @@ namespace Tekium.Commander.FileSystem.Files;
 
 /// <summary>
 /// macOS and Linux file operations over libc (docs/adr/0013). Atomic no-replace comes from <c>renamex_np</c> or
-/// <c>renameat2</c>; where a volume lacks it, a file falls back to <c>link</c> + <c>unlink</c> (also atomic) and a folder
-/// fails: a no-replace rename never degrades into one that replaces.
+/// <c>renameat2</c>; where a volume lacks it (macOS on FAT and exFAT), a file tries <c>link</c> + <c>unlink</c> and then,
+/// like a folder, a reservation of the name: a no-replace rename never degrades into one that replaces.
 /// </summary>
 internal sealed class UnixFiles : ILocalFiles
 {
@@ -92,10 +92,7 @@ internal sealed class UnixFiles : ILocalFiles
     {
         // Owner-only until commit applies the source's mode: nobody reads a half-written file through its permissions.
         const int OwnerReadWrite = 0x180;   // 0600
-        int flags = UnixConstants.OpenWriteOnly | UnixConstants.OpenCreate | UnixConstants.OpenExclusive | UnixConstants.OpenCloseOnExec;
-        int descriptor = UnixConstants.IsMac && Arm64
-            ? Retry(() => LibC.OpenWithModeAppleArm64(path.Path, flags, 0, 0, 0, 0, 0, 0, OwnerReadWrite), out int error)
-            : Retry(() => LibC.OpenWithMode(path.Path, flags, OwnerReadWrite), out error);
+        int descriptor = OpenExclusive(path.Path, OwnerReadWrite, out int error);
         if (descriptor >= 0)
         {
 #pragma warning disable CA2000 // Ownership of the handle passes to the caller with the result.
@@ -257,7 +254,7 @@ internal sealed class UnixFiles : ILocalFiles
             new EntryIdentity(device, inode));
     }
 
-    /// <summary>Atomic no-replace rename. Returns 0 or the errno.</summary>
+    /// <summary>No-replace rename, atomic in what it guarantees: an existing name is never replaced. Returns 0 or the errno.</summary>
     private static int RenameNoReplace(string source, string target)
     {
         int result = UnixConstants.IsMac
@@ -275,32 +272,98 @@ internal sealed class UnixFiles : ILocalFiles
             return error;
         }
 
-        // The volume has no atomic no-replace rename. A file can still get one: link fails if the name is taken. A
-        // folder cannot be hard-linked, and replacing is not an option, so it fails.
+        // The volume has no atomic no-replace rename (macOS on FAT and exFAT). Never fall back to one that replaces.
         Span<byte> buffer = stackalloc byte[UnixConstants.LinuxStatxSize];
         if (!TryStat(source, buffer, out int statError))
         {
             return statError;
         }
 
-        if (Snapshot(VfsPath.Local(source), buffer).Kind == FileEntryKind.Directory)
+        bool folder = Snapshot(VfsPath.Local(source), buffer).Kind == FileEntryKind.Directory;
+        if (!folder)
         {
-            return error;
+            // link fails if the name is taken, atomically, and leaves nothing behind. FAT has no links.
+            if (LibC.Link(source, target) == 0)
+            {
+                if (LibC.Unlink(source) == 0)
+                {
+                    return 0;
+                }
+
+                int unlinkError = Marshal.GetLastPInvokeError();
+                LibC.Unlink(target);   // back to where we started: one name, the source's
+                return unlinkError;
+            }
+
+            int linkError = Marshal.GetLastPInvokeError();
+            if (NativeErrors.Classify(linkError) == NativeError.Exists)
+            {
+                return linkError;
+            }
         }
 
-        if (LibC.Link(source, target) != 0)
+        return RenameOverReservation(source, target, folder);
+    }
+
+    /// <summary>
+    /// Reserves the name with an atomic create-new (an empty file, or an empty folder), then renames over the reservation,
+    /// which rename(2) replaces. The reservation is what decides a conflict, atomically. The price (docs/adr/0013, user's
+    /// decision): a crash between the two steps leaves an empty entry under the real name, never partial content.
+    /// </summary>
+    private static int RenameOverReservation(string source, string target, bool folder)
+    {
+        // Owner-only; the rename then brings the source's own mode.
+        int reserveError = 0;
+        bool reserved;
+        if (folder)
         {
-            return Marshal.GetLastPInvokeError();
+            reserved = LibC.MakeDirectory(target, 0x1C0) == 0;   // 0700
+            reserveError = reserved ? 0 : Marshal.GetLastPInvokeError();
+        }
+        else
+        {
+            int descriptor = OpenExclusive(target, 0x180, out reserveError);   // 0600
+            reserved = descriptor >= 0;
+            if (reserved)
+            {
+                LibC.Close(descriptor);
+            }
         }
 
-        if (LibC.Unlink(source) == 0)
+        if (!reserved)
+        {
+            return reserveError;
+        }
+
+        Span<byte> buffer = stackalloc byte[UnixConstants.LinuxStatxSize];
+        EntryIdentity? reservation = TryStat(target, buffer, out _) ? Snapshot(VfsPath.Local(target), buffer).Identity : null;
+        if (LibC.Rename(source, target) == 0)
         {
             return 0;
         }
 
-        int unlinkError = Marshal.GetLastPInvokeError();
-        LibC.Unlink(target);   // back to where we started: one name, the source's
-        return unlinkError;
+        int error = Marshal.GetLastPInvokeError();
+
+        // Remove the reservation only while it is still ours and still empty: rmdir refuses a folder with content.
+        if (TryStat(target, buffer, out _))
+        {
+            EntrySnapshot now = Snapshot(VfsPath.Local(target), buffer);
+            if (now.Identity == reservation && (folder || now.Size == 0))
+            {
+                _ = folder ? LibC.RemoveDirectory(target) : LibC.Unlink(target);
+            }
+        }
+
+        return error;
+    }
+
+    /// <summary>open(O_CREAT|O_EXCL) with a mode. Returns the descriptor, or -1 with the errno.</summary>
+    private static int OpenExclusive(string path, int mode, out int error)
+    {
+        int flags = UnixConstants.OpenWriteOnly | UnixConstants.OpenCreate | UnixConstants.OpenExclusive | UnixConstants.OpenCloseOnExec;
+        return UnixConstants.IsMac && Arm64
+            ? Retry(() => LibC.OpenWithModeAppleArm64(path, flags, 0, 0, 0, 0, 0, 0, mode), out error)
+            : Retry(() => LibC.OpenWithMode(path, flags, mode), out error);
     }
 
     private static RenameResult RenameFailure(VfsPath source, VfsPath target, int error) => NativeErrors.Classify(error) switch

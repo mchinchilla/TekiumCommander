@@ -85,10 +85,16 @@ pública rompe a los plugins: los casos se enumeran ahora pensando en esos prove
   una carpeta falla. **Nunca** se degrada a un rename que reemplaza.
 - Fecha y permisos se aplican en `CommitAsync` (`futimens` + `fchmod`; `SetFileTime`) como mejor esfuerzo: FAT o exFAT
   rechazan permisos y el contenido es lo que importa. Los errores diferidos que aparecen al cerrar sí se informan.
-- **Hueco conocido, macOS con FAT o exFAT:** `renamex_np(RENAME_EXCL)` devuelve `ENOTSUP` y FAT no tiene enlaces duros,
-  así que no hay renombrar-sin-reemplazar atómico. Copiar o mover hacia esos volúmenes falla por archivo, informado y
-  sin pérdida, pero falla (memoria USB). Linux soporta `RENAME_NOREPLACE` en vfat y exfat (probado en contenedor con
-  imágenes reales). Pendiente de decisión del usuario.
+- **Volúmenes sin renombrar-sin-reemplazar atómico (macOS con FAT o exFAT):** `renamex_np(RENAME_EXCL)` devuelve
+  `ENOTSUP` y FAT no tiene enlaces duros. Decisión del usuario: **reservar el nombre**. Se crea vacío con creación
+  atómica (`O_CREAT|O_EXCL`, o `mkdir` para una carpeta), que es lo que decide el conflicto, y después se renombra
+  encima con `rename(2)`, que reemplaza un archivo vacío o una carpeta vacía (verificado en las dos). Nunca se reemplaza
+  algo que ya existía. Precio: un corte entre los dos pasos deja una entrada vacía con el nombre real, nunca contenido
+  parcial. Si el rename falla, la reserva se quita solo si sigue siendo la misma (identidad) y vacía. En volúmenes con
+  enlaces se prueba antes `link` + `unlink`, que no deja nada. Linux soporta `RENAME_NOREPLACE` en vfat y exfat
+  (probado en contenedor con imágenes reales) y no pasa por aquí. Prueba propia con `TEKIUM_NO_ATOMIC_RENAME_VOLUME`.
+- Pendiente: en FAT, macOS agrega archivos AppleDouble (`._nombre`) para los atributos extendidos. Hoy se listan y se
+  copian como archivos comunes; Finder los oculta.
 - Verificación: una misma suite de contrato corre contra el modelo en memoria y contra el disco real, y el motor corre
   sobre disco real (copia masiva con conflictos, enlaces, mover entre volúmenes y deshacer; el último necesita
   `TEKIUM_SECOND_VOLUME`). Pasa en macOS arm64 (APFS, entre APFS e imagen APFS) y Linux arm64 (contenedor del SDK 11,
