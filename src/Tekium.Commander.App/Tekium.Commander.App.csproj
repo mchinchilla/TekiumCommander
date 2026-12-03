@@ -30,6 +30,11 @@
     <AdditionalFiles Include="../../lang/en.po" Link="lang/en.po" />
   </ItemGroup>
 
+  <!-- OpenMono for paths and sizes (docs/adr/0027): embedded, so every OS shows the same monospaced font. -->
+  <ItemGroup>
+    <AvaloniaResource Include="Assets/Fonts/OpenMono/*.ttf" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- The Host project builds the TekiumCommander assembly. -->
     <InternalsVisibleTo Include="TekiumCommander" />

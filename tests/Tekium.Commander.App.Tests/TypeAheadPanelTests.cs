@@ -84,6 +84,22 @@ public sealed class TypeAheadPanelTests : IDisposable
     });
 
     [Fact]
+    public Task EveryKeyIsAnnouncedEvenWhenTheTextStaysTheSame() => Loaded(["beta/", "bravo.txt"], () =>
+    {
+        // The indicator's timer restarts on this: the same letter again keeps "b" but extends the search.
+        int keys = 0;
+        _panel.TypeAheadKey += (_, _) => keys++;
+
+        _panel.TypeAhead("b");
+        _panel.TypeAhead("b");
+        _panel.TypeAhead("b");
+        _panel.TypeAheadBackspace();
+        _panel.TypeAhead("\u0001");
+
+        Assert.Equal(4, keys);
+    });
+
+    [Fact]
     public Task BackspaceEditsTheSearchWhileItLasts() => Loaded(["beta/", "bravo.txt"], () =>
     {
         _panel.TypeAhead("br");

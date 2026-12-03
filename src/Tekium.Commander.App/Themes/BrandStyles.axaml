@@ -1,37 +1,100 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Look (docs/adr/0027): flat layers, rounded corners, hairlines; no shadow, blur or transition anywhere, and
+       nothing on the rows but a background, so moving the cursor through 100 000 of them costs what it did. -->
+
+  <!-- Panels: a raised layer with a hairline; the active one gets a soft accent edge. Content is inset, not clipped. -->
   <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{StaticResource TcPanelBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BorderBrush" Value="{StaticResource TcSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TcHairlineBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource TcPanelRadius}" />
+    <Setter Property="Padding" Value="4" />
   </Style>
   <Style Selector="Border.panel.active">
-    <Setter Property="BorderBrush" Value="{StaticResource TcAccentBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TcActiveEdgeBrush}" />
   </Style>
+  <Style Selector="Border.panel TextBox">
+    <Setter Property="Background" Value="{StaticResource TcFieldBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TcHairlineBrush}" />
+  </Style>
+  <Style Selector="Border.status">
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+
+  <!-- Column headers: quiet labels; the sort arrow carries the accent. -->
   <Style Selector="Button.header">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Foreground" Value="{StaticResource TcMutedBrush}" />
+    <Setter Property="FontSize" Value="12" />
   </Style>
-  <Style Selector="Button.fkey">
-    <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="HorizontalContentAlignment" Value="Center" />
-    <Setter Property="Padding" Value="4,2" />
+  <Style Selector="Button.header PathIcon">
+    <Setter Property="Foreground" Value="{StaticResource TcAccentBrush}" />
+  </Style>
+
+  <!-- Rows: a rounded cursor inset from the panel edge, cyan in the active panel, grey in the other one. The focus
+       frame goes: which panel has the keyboard is the tint and the panel's edge. Height stays 22 (AppearanceTests). -->
+  <Style Selector="ListBox.files">
+    <Setter Property="Padding" Value="0" />
   </Style>
   <Style Selector="ListBox.files ListBoxItem">
     <Setter Property="Padding" Value="8,2" />
     <Setter Property="MinHeight" Value="22" />
+    <Setter Property="Margin" Value="2,0" />
+    <Setter Property="CornerRadius" Value="{StaticResource TcRowRadius}" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
   </Style>
-  <!-- Marked for the next operation (docs/adr/0014): the target color, so marks stand apart from the cursor row. -->
+  <Style Selector="ListBox.files ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="CornerRadius" Value="{StaticResource TcRowRadius}" />
+  </Style>
+  <Style Selector="ListBox.files ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource TcHoverBrush}" />
+  </Style>
+  <Style Selector="ListBox.files ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource TcCursorIdleBrush}" />
+  </Style>
+  <Style Selector="Border.panel.active ListBox.files ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource TcCursorBrush}" />
+  </Style>
+  <!-- Marked for the next operation (docs/adr/0014): the target hue, so marks stand apart from the cursor row. -->
   <Style Selector="ListBox.files Grid.marked TextBlock">
-    <Setter Property="Foreground" Value="{StaticResource TcTargetBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TcMarkBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <!-- Dialog choices: one width, so a row of them reads as a set. -->
+
   <!-- Typing ahead found no name starting with the typed text (docs/adr/0026). -->
   <Style Selector="TextBlock.missing">
     <Setter Property="Foreground" Value="{StaticResource TcWarningBrush}" />
   </Style>
+
+  <!-- Function keys: flat chips. -->
+  <Style Selector="Button.fkey">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="4,4" />
+    <Setter Property="Margin" Value="2,0" />
+    <Setter Property="Background" Value="{StaticResource TcChipBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.fkey:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource TcChipHoverBrush}" />
+  </Style>
+  <Style Selector="Button.fkey:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource TcPanelBrush}" />
+  </Style>
+
+  <!-- Raised strips (toolbar, progress): the panel layer, rounded. -->
+  <Style Selector="Border.strip">
+    <Setter Property="Background" Value="{StaticResource TcPanelBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TcHairlineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource TcPanelRadius}" />
+  </Style>
+
+  <!-- Dialog choices: one width, so a row of them reads as a set. -->
   <Style Selector="Button.choice">
     <Setter Property="MinWidth" Value="96" />
     <Setter Property="Margin" Value="4" />

@@ -8,13 +8,13 @@
   <!-- Direction-neutral (invariant 10): columns follow FlowDirection; paths stay left-to-right in any language. -->
   <Border Classes="panel" Classes.active="{Binding IsActive}">
     <DockPanel>
-      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,160" ColumnSpacing="6" Margin="6">
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,160" ColumnSpacing="6" Margin="4,4,4,6">
         <TextBox Name="LocationBox" Text="{Binding Location}" FontFamily="{StaticResource TcMonoFont}"
                  FlowDirection="LeftToRight" />
         <TextBox Grid.Column="1" Text="{Binding FilterText}" PlaceholderText="{Binding Strings.PanelFilterPlaceholder}" />
       </Grid>
 
-      <Border DockPanel.Dock="Bottom" Background="{StaticResource TcSurfaceBrush}" Padding="8,4">
+      <Border DockPanel.Dock="Bottom" Classes="status">
         <StackPanel Spacing="2">
           <TextBlock Text="{Binding Summary}" Foreground="{StaticResource TcMutedBrush}" />
           <TextBlock Text="{Binding MarkedSummary}" Foreground="{StaticResource TcTargetBrush}" IsVisible="{Binding HasMarks}" />
@@ -30,7 +30,8 @@
         </StackPanel>
       </Border>
 
-      <Grid DockPanel.Dock="Top" ColumnDefinitions="16,*,56,96,140" ColumnSpacing="10" Margin="8,0">
+      <!-- Lined up with the rows: their 2 px inset plus their 8 px padding. -->
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="16,*,56,96,140" ColumnSpacing="10" Margin="10,0,10,4">
         <Button Grid.Column="1" Classes="header" Command="{Binding SortByNameCommand}">
           <StackPanel Orientation="Horizontal" Spacing="4">
             <TextBlock Text="{Binding Strings.PanelColumnName}" />

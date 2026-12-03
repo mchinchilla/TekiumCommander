@@ -9,7 +9,9 @@
         Width="560" SizeToContent="Height"
         CanResize="False" ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource TcInkBrush}">
+        Background="{StaticResource TcInkBrush}"
+        FontFeatures="-calt, -liga, -dlig">
+  <!-- Text is drawn as typed, as in the main window (docs/adr/0027): names and paths appear in questions too. -->
   <!-- Every question the app asks (docs/adr/0014). Enter and Esc press the choices marked default and cancel;
        the choices sit at the end of the row, which RTL puts on the other side. -->
   <StackPanel Margin="16" Spacing="12">

@@ -8,11 +8,32 @@
   <Color x:Key="TcInk">#16171D</Color>
   <Color x:Key="TcSurface">#1C1D24</Color>
   <Color x:Key="TcPaper">#F7F8FA</Color>
+  <!-- Restyle (docs/adr/0027): layers between ink and surface, hairlines, translucent tints for the cursor row. -->
+  <Color x:Key="TcPanel">#1A1B22</Color>
+  <Color x:Key="TcField">#121319</Color>
+  <Color x:Key="TcHairline">#2A2C37</Color>
+  <Color x:Key="TcTargetLight">#B69CFF</Color>
+  <SolidColorBrush x:Key="TcPanelBrush" Color="{StaticResource TcPanel}" />
+  <SolidColorBrush x:Key="TcFieldBrush" Color="{StaticResource TcField}" />
+  <SolidColorBrush x:Key="TcHairlineBrush" Color="{StaticResource TcHairline}" />
+  <SolidColorBrush x:Key="TcCursorBrush" Color="{StaticResource TcAccent}" Opacity="0.22" />
+  <SolidColorBrush x:Key="TcCursorIdleBrush" Color="#FFFFFF" Opacity="0.08" />
+  <SolidColorBrush x:Key="TcHoverBrush" Color="#FFFFFF" Opacity="0.04" />
+  <SolidColorBrush x:Key="TcActiveEdgeBrush" Color="{StaticResource TcAccent}" Opacity="0.55" />
+  <SolidColorBrush x:Key="TcChipBrush" Color="#20222B" />
+  <SolidColorBrush x:Key="TcChipHoverBrush" Color="#2A2D38" />
+  <!-- Corners: one radius per layer, used by the Fluent controls too (ControlCornerRadius). -->
+  <CornerRadius x:Key="TcPanelRadius">10</CornerRadius>
+  <CornerRadius x:Key="TcRowRadius">6</CornerRadius>
+  <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+  <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
   <SolidColorBrush x:Key="TcInkBrush" Color="{StaticResource TcInk}" />
   <SolidColorBrush x:Key="TcSurfaceBrush" Color="{StaticResource TcSurface}" />
   <SolidColorBrush x:Key="TcAccentBrush" Color="{StaticResource TcAccent}" />
   <SolidColorBrush x:Key="TcWarningBrush" Color="#F59E0B" />
-  <FontFamily x:Key="TcMonoFont">JetBrains Mono, SF Mono, Menlo, Cascadia Mono, Consolas, DejaVu Sans Mono, monospace</FontFamily>
+  <!-- Paths and sizes (docs/adr/0027): OpenMono, embedded, so every OS shows the same face. Regular and SemiBold
+       (marked rows) ship; scripts it lacks (Arabic, Hebrew, CJK) fall back to the system's fonts. -->
+  <FontFamily x:Key="TcMonoFont">avares://Tekium.Commander.App/Assets/Fonts/OpenMono#OpenMono</FontFamily>
   <!-- Glyphs: shapes, not text. -->
   <StreamGeometry x:Key="TcFolderGlyph">M2,4 L9,4 L11,6 L22,6 L22,20 L2,20 Z</StreamGeometry>
   <StreamGeometry x:Key="TcSortUpGlyph">M2,9 L6,3 L10,9 Z</StreamGeometry>
@@ -20,6 +41,8 @@
   <StreamGeometry x:Key="TcSearchGlyph">M10,2 A8,8 0 1 1 9.99,2 Z M10,5 A5,5 0 1 0 10.01,5 Z M15,16 L17,14 L23,20 L21,22 Z</StreamGeometry>
   <StreamGeometry x:Key="TcParentGlyph">M12,3 L20,12 L15,12 L15,21 L9,21 L9,12 L4,12 Z</StreamGeometry>
   <SolidColorBrush x:Key="TcTargetBrush" Color="{StaticResource TcTarget}" />
+  <!-- Marked rows: the target hue, lighter, so it reads on the cursor's cyan tint too. -->
+  <SolidColorBrush x:Key="TcMarkBrush" Color="{StaticResource TcTargetLight}" />
   <SolidColorBrush x:Key="TcMutedBrush" Color="#8A8D99" />
   <StreamGeometry x:Key="TcWarningGlyph">M12,2 L23,21 L1,21 Z M11,9 L13,9 L13,15 L11,15 Z M11,17 L13,17 L13,19 L11,19 Z</StreamGeometry>
 </ResourceDictionary>

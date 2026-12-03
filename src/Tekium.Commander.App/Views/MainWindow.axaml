@@ -9,10 +9,13 @@
         Width="1280" Height="800"
         MinWidth="720" MinHeight="420"
         FlowDirection="{Binding FlowDirection}"
-        Background="{StaticResource TcInkBrush}">
+        Background="{StaticResource TcInkBrush}"
+        FontFeatures="-calt, -liga, -dlig">
+  <!-- Text is drawn as typed (docs/adr/0027): no ligature or contextual swap may change how a name or path reads.
+       Inter would draw "a->b 3x4" as "a→b 3×4"; OpenMono joins "->" and "!=". Every text in the window inherits it. -->
   <!-- Title: product name, accepted exception to invariant 8 (brand, not translatable text). -->
   <DockPanel>
-    <Border DockPanel.Dock="Top" Background="{StaticResource TcSurfaceBrush}" Padding="8,4">
+    <Border DockPanel.Dock="Top" Classes="strip" Padding="8,4" Margin="6,6,6,0">
       <StackPanel Orientation="Horizontal" Spacing="12">
         <CheckBox Content="{Binding Strings.ToolbarShowHidden}" IsChecked="{Binding ShowHidden}" Focusable="False" />
         <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" MinWidth="140"
@@ -27,7 +30,7 @@
     </Border>
 
     <!-- Function keys: F5-F8 run the operations (docs/adr/0013); F3 and F4 stay disabled until the viewer and editor plugins. -->
-    <UniformGrid DockPanel.Dock="Bottom" Rows="1" Margin="4">
+    <UniformGrid DockPanel.Dock="Bottom" Rows="1" Margin="4,6">
       <Button Classes="fkey" IsEnabled="False" Focusable="False">
         <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F3" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysView}" /></StackPanel>
       </Button>
@@ -52,8 +55,8 @@
     </UniformGrid>
 
     <!-- The running operation (docs/adr/0014): above the function keys, only while busy. -->
-    <Border Name="ProgressStrip" DockPanel.Dock="Bottom" Background="{StaticResource TcSurfaceBrush}" Padding="8,6"
-            Margin="4,4,4,0" IsVisible="{Binding Operations.IsBusy}">
+    <Border Name="ProgressStrip" DockPanel.Dock="Bottom" Classes="strip" Padding="10,6"
+            Margin="6,6,6,0" IsVisible="{Binding Operations.IsBusy}">
       <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="2">
         <TextBlock Text="{Binding Operations.ProgressTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
         <!-- Two bars, not one toggled: the theme's indeterminate segment can outlive the switch back. -->
@@ -69,7 +72,7 @@
       </Grid>
     </Border>
 
-    <Grid ColumnDefinitions="*,*" ColumnSpacing="4" Margin="4,4,4,0">
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="6" Margin="6,6,6,0">
       <views:FilePanel Name="LeftPanel" DataContext="{Binding Left}" />
       <views:FilePanel Name="RightPanel" Grid.Column="1" DataContext="{Binding Right}" />
     </Grid>

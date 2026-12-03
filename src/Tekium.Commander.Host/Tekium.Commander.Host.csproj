@@ -33,6 +33,11 @@
     <None Include="../../lang/*.po" Link="lang/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- The OFL asks for the license to travel with the font the App assembly embeds (docs/adr/0027). -->
+  <ItemGroup>
+    <None Include="../Tekium.Commander.App/Assets/Fonts/OpenMono/OFL.txt" Link="licenses/OpenMono-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" />
     <ProjectReference Include="../Tekium.Commander.Core/Tekium.Commander.Core.csproj" />

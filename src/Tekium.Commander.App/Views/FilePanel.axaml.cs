@@ -56,6 +56,7 @@ internal sealed partial class FilePanel : UserControl
         {
             _panel.RowsShown -= OnRowsShown;
             _panel.PropertyChanged -= OnPanelPropertyChanged;
+            _panel.TypeAheadKey -= OnTypeAheadKey;
         }
 
         _typingPause.Stop();
@@ -64,6 +65,7 @@ internal sealed partial class FilePanel : UserControl
         {
             _panel.RowsShown += OnRowsShown;
             _panel.PropertyChanged += OnPanelPropertyChanged;
+            _panel.TypeAheadKey += OnTypeAheadKey;
         }
 
         base.OnDataContextChanged(e);
@@ -80,15 +82,21 @@ internal sealed partial class FilePanel : UserControl
     }
 
     /// <summary>Every keystroke of a search restarts the wait; once it runs out the indicator goes (docs/adr/0026).</summary>
+    private void OnTypeAheadKey(object? sender, EventArgs e)
+    {
+        _typingPause.Stop();
+        if (_panel?.TypedText.Length > 0)
+        {
+            _typingPause.Start();
+        }
+    }
+
+    /// <summary>The search ended another way (Esc, a move): no wait left to run.</summary>
     private void OnPanelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(PanelViewModel.TypedText))
+        if (e.PropertyName == nameof(PanelViewModel.TypedText) && _panel?.TypedText.Length == 0)
         {
             _typingPause.Stop();
-            if (_panel?.TypedText.Length > 0)
-            {
-                _typingPause.Start();
-            }
         }
     }
 

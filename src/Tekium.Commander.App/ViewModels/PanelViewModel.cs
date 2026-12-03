@@ -86,6 +86,12 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool TypedMissing { get; private set; }
 
+    /// <summary>
+    /// Raised for every key the search takes, even when <see cref="TypedText"/> stays the same (the same letter again):
+    /// the view restarts the indicator's wait on it.
+    /// </summary>
+    public event EventHandler? TypeAheadKey;
+
     /// <summary>Whether keys typed now still add to the search: there is text and no pause since the last key.</summary>
     public bool IsTypingAhead => _typing.IsActive(Now);
 
@@ -226,6 +232,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         }
 
         JumpToTyped();
+        TypeAheadKey?.Invoke(this, EventArgs.Empty);
         return true;
     }
 
@@ -248,6 +255,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             JumpToTyped();
         }
 
+        TypeAheadKey?.Invoke(this, EventArgs.Empty);
         return true;
     }
 
