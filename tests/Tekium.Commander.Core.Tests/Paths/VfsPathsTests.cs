@@ -83,6 +83,9 @@ public sealed class VfsPathsTests
     private static readonly string Home = OperatingSystem.IsWindows() ? @"C:\home\u" : "/home/u";
     private static readonly VfsPath Archive = VfsPath.Local(Path.Join(Home, "a.zip"));
 
+    /// <summary>The archive as the location box shows it, then what follows: the inner path keeps its '/'.</summary>
+    private static string Shown(string rest) => Path.Join(Home, "a.zip") + rest;
+
     [Fact]
     public void TheParentOfAnArchivesRootIsTheFolderHoldingTheArchive()
     {
@@ -119,17 +122,18 @@ public sealed class VfsPathsTests
     public void TheSamePathInTwoArchivesIsNotTheSamePath() =>
         Assert.NotEqual(
             new VfsPath("zip", "/a") { Container = new VfsContainer(Archive) },
-            new VfsPath("zip", "/a") { Container = new VfsContainer(VfsPath.Local("/home/u/b.zip")) });
+            new VfsPath("zip", "/a") { Container = new VfsContainer(VfsPath.Local(Path.Join(Home, "b.zip"))) });
 
     [Fact]
     public void AnArchivesContentIsUnderTheFoldersAboveTheArchive()
     {
         VfsPath inner = new("zip", "/docs") { Container = new VfsContainer(Archive) };
 
-        Assert.True(VfsPaths.IsSameOrUnder(inner, VfsPath.Local("/home/u")));
-        Assert.True(VfsPaths.IsSameOrUnder(inner, VfsPath.Local("/home")));
-        Assert.False(VfsPaths.IsSameOrUnder(inner, VfsPath.Local("/home/other")));
-        Assert.False(VfsPaths.IsSameOrUnder(VfsPath.Local("/home/u"), inner));
+        string above = Path.GetDirectoryName(Home)!;
+        Assert.True(VfsPaths.IsSameOrUnder(inner, VfsPath.Local(Home)));
+        Assert.True(VfsPaths.IsSameOrUnder(inner, VfsPath.Local(above)));
+        Assert.False(VfsPaths.IsSameOrUnder(inner, VfsPath.Local(Path.Join(above, "other"))));
+        Assert.False(VfsPaths.IsSameOrUnder(VfsPath.Local(Home), inner));
     }
 
     [Fact]
@@ -140,20 +144,20 @@ public sealed class VfsPathsTests
         Assert.True(VfsPaths.IsSameOrUnder(new VfsPath("zip", "/a/b") { Container = container }, new VfsPath("zip", "/a") { Container = container }));
         Assert.False(VfsPaths.IsSameOrUnder(
             new VfsPath("zip", "/a/b") { Container = container },
-            new VfsPath("zip", "/a") { Container = new VfsContainer(VfsPath.Local("/home/u/other.zip")) }));
+            new VfsPath("zip", "/a") { Container = new VfsContainer(VfsPath.Local(Path.Join(Home, "other.zip"))) }));
         Assert.False(VfsPaths.IsSameOrUnder(new VfsPath("zip", "/a") { Container = container }, new VfsPath("zip", "/a")));
     }
 
     [Fact]
     public void AnArchivePathShowsWhereTheArchiveIs() =>
-        Assert.Equal("file:///home/u/a.zip!zip:///docs", (new VfsPath("zip", "/docs") { Container = new VfsContainer(Archive) }).ToString());
+        Assert.Equal("file://" + Shown("!zip:///docs"), (new VfsPath("zip", "/docs") { Container = new VfsContainer(Archive) }).ToString());
 
     [Fact]
     public void ContainersCompareExactly()
     {
         // Equality is identity for navigation and history; only IsSameOrUnder is lenient. Archives are read-only, so
         // "into itself" through a differently cased name cannot happen.
-        VfsPath upper = new("zip", "/a") { Container = new VfsContainer(VfsPath.Local("/home/u/A.zip")) };
+        VfsPath upper = new("zip", "/a") { Container = new VfsContainer(VfsPath.Local(Path.Join(Home, "A.zip"))) };
         VfsPath lower = new("zip", "/a") { Container = new VfsContainer(Archive) };
 
         Assert.NotEqual(upper, lower);
@@ -161,35 +165,44 @@ public sealed class VfsPathsTests
     }
 
     [Theory]
-    [InlineData("/", "/home/u/a.zip")]
-    [InlineData("/docs", "/home/u/a.zip/docs")]
-    [InlineData("/docs/x.txt", "/home/u/a.zip/docs/x.txt")]
+    [InlineData("/", "")]
+    [InlineData("/docs", "/docs")]
+    [InlineData("/docs/x.txt", "/docs/x.txt")]
     public void AnArchivePathIsShownAsTheArchiveFollowedByTheInnerPath(string inner, string shown) =>
-        Assert.Equal(shown, VfsPaths.Display(new VfsPath("zip", inner) { Container = new VfsContainer(Archive) }));
+        Assert.Equal(Shown(shown), VfsPaths.Display(new VfsPath("zip", inner) { Container = new VfsContainer(Archive) }));
 
     [Fact]
-    public void APlainPathIsShownAsItIs() => Assert.Equal("/home/u", VfsPaths.Display(VfsPath.Local("/home/u")));
+    public void APlainPathIsShownAsItIs() => Assert.Equal(Home, VfsPaths.Display(VfsPath.Local(Home)));
 
     [Fact]
     public void ANestedArchiveIsShownThroughEveryContainer()
     {
         VfsPath inner = VfsPaths.Child(VfsPath.Inside(VfsPaths.Child(VfsPath.Inside(Archive, "zip"), "b.tar"), "tar"), "c");
 
-        Assert.Equal("/home/u/a.zip/b.tar/c", VfsPaths.Display(inner));
+        Assert.Equal(Shown("/b.tar/c"), VfsPaths.Display(inner));
     }
 
     [Theory]
-    [InlineData("/home/u/a.zip/docs", "zip", "/docs", true)]
-    [InlineData("/home/u/a.zip", "zip", "/", true)]
-    [InlineData("/home/u/a.zipper", "file", "/home/u/a.zipper", false)]
-    [InlineData("/etc", "file", "/etc", false)]
-    public void TypingAPathInsideAnArchiveStaysInItAndAnythingElseLeaves(string typed, string scheme, string path, bool inside)
+    [InlineData("/docs", "zip", "/docs", true)]
+    [InlineData("", "zip", "/", true)]
+    [InlineData("per", "file", null, false)]
+    public void TypingAPathInsideAnArchiveStaysInItAndAnythingElseLeaves(string typedAfterArchive, string scheme, string? path, bool inside)
     {
         VfsPath current = new("zip", "/x") { Container = new VfsContainer(Archive) };
+        string typed = Shown(typedAfterArchive);
 
         VfsPath result = Typed(current, typed);
+        path ??= typed;   // a.zipper: a sibling on the disk, not inside a.zip
 
         Assert.Equal(new VfsPath(scheme, path) { Container = inside ? new VfsContainer(Archive) : null }, result);
+    }
+
+    [Fact]
+    public void TypingAnotherFolderFromInsideAnArchiveLeavesIt()
+    {
+        string elsewhere = OperatingSystem.IsWindows() ? @"C:\etc" : "/etc";
+
+        Assert.Equal(VfsPath.Local(elsewhere), Typed(new VfsPath("zip", "/x") { Container = new VfsContainer(Archive) }, elsewhere));
     }
 
     [Fact]
