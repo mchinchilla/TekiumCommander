@@ -132,6 +132,31 @@ public sealed class PluginHostTests : IDisposable
     }
 
     [Fact]
+    public void APluginInALaterDirectoryWithAnIdAlreadyLoadedIsRefused()
+    {
+        // The app loads the bundled plugins first, then the user's (docs/adr/0025 §2): the bundled one keeps its id.
+        string bundled = CopyProbeInto(Path.Combine(_scratch, "bundled"));
+        string user = CopyProbeInto(Path.Combine(_scratch, "user"));
+        var host = new PluginHost(new ModuleCatalog());
+
+        List<PluginLoadResult> results = host.LoadAll(bundled, user);
+
+        Assert.Equal(2, results.Count);
+        Assert.Equal(new PluginLoaded("tekium.probe"), results[0].Value);
+        Assert.Equal(new PluginInvalid(Path.Combine(user, "plugin"), PluginProblem.DuplicateId), results[1].Value);
+    }
+
+    [Fact]
+    public void AMissingDirectoryAmongSeveralIsSkipped()
+    {
+        string user = Path.GetDirectoryName(CopyProbe(manifest => manifest))!;
+
+        List<PluginLoadResult> results = new PluginHost(new ModuleCatalog()).LoadAll(Path.Combine(_scratch, "absent"), user);
+
+        Assert.Equal(new PluginLoaded("tekium.probe"), Assert.Single(results).Value);
+    }
+
+    [Fact]
     public void AMissingPluginsDirectoryLoadsNothing() =>
         Assert.Empty(new PluginHost(new ModuleCatalog()).LoadAll(Path.Combine(_scratch, "absent")));
 
@@ -182,6 +207,19 @@ public sealed class PluginHostTests : IDisposable
         Assert.True(pending.IsCompletedSuccessfully);
         using DirectoryListing listing = Assert.IsType<Listed>(pending.Result.Value).Listing;
         return listing.Count;
+    }
+
+    /// <summary>A plugins directory holding one unchanged copy of the probe, in a folder named "plugin".</summary>
+    private static string CopyProbeInto(string directory)
+    {
+        string folder = Path.Combine(directory, "plugin");
+        Directory.CreateDirectory(folder);
+        foreach (string file in Directory.GetFiles(Probe))
+        {
+            File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
+        }
+
+        return directory;
     }
 
     private string CopyProbe(Func<string, string> manifest)

@@ -17,7 +17,8 @@ M4: `.tar.gz` y una interfaz para descargar plugins. M5 hecho el 2026-12-02: SFT
 la subida mantiene escrituras en vuelo y los enlaces se resuelven juntos (ADR 0023
 §5 y §7). Una operación copia hasta 16 archivos a la vez cuando un extremo gana con ello (ADR 0024, contrato 0.7): a
 +50 ms, 100 archivos pequeños suben en 8,1 s, contra 16,7 s de OpenSSH (antes 105,6 s). M6 en curso (ADR 0025):
-`.app` de macOS por arquitectura, firmado ad hoc y verificado en solo lectura; Windows portable y Linux, pendientes.
+`.app` de macOS por arquitectura, firmado ad hoc y verificado en solo lectura; idiomas y plugins del usuario en su
+carpeta de datos; Windows portable y Linux, pendientes.
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---

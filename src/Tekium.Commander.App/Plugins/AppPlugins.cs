@@ -11,14 +11,14 @@ namespace Tekium.Commander.App.Plugins;
 /// the trace log, never translated; a bad plugin never stops the app.
 /// </summary>
 /// <param name="host">The plugin host over the app's module catalog.</param>
-/// <param name="directory">The folder holding one subfolder per plugin.</param>
-internal sealed class AppPlugins(PluginHost host, string directory)
+/// <param name="directories">The folders holding one subfolder per plugin, bundled first (docs/adr/0025 §2).</param>
+internal sealed class AppPlugins(PluginHost host, params string[] directories)
 {
     /// <summary>Loads every plugin folder and reports each outcome.</summary>
     /// <returns>How many loaded.</returns>
     public async Task<int> LoadAsync()
     {
-        List<PluginLoadResult> results = await Task.Run(() => host.LoadAll(directory)).ConfigureAwait(false);
+        List<PluginLoadResult> results = await Task.Run(() => host.LoadAll(directories)).ConfigureAwait(false);
         int loaded = 0;
         foreach (PluginLoadResult result in results)
         {
@@ -32,7 +32,7 @@ internal sealed class AppPlugins(PluginHost host, string directory)
                     Trace.TraceWarning("plugins: '{0}' needs contract {1}.{2}", incompatible.Id, incompatible.ContractMajor, incompatible.ContractMinor);
                     break;
                 case PluginInvalid invalid:
-                    Trace.TraceWarning("plugins: '{0}' is not a plugin: {1}", invalid.Folder, invalid.Problem);
+                    Trace.TraceWarning("plugins: '{0}' not loaded: {1}", invalid.Folder, invalid.Problem);
                     break;
                 case PluginFailed failed:
                     Trace.TraceError("plugins: '{0}' failed: {1}", failed.Id, failed.Reason);

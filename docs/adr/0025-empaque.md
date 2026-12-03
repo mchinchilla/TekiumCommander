@@ -120,7 +120,7 @@ Lo medido antes de escribir:
 ### 6. Orden (un commit por paso)
 
 1. Este ADR, los íconos rasterizados y el `.app` de macOS.
-2. Ubicación por usuario de catálogos y plugins (§2), TDD en `Core`.
+2. Ubicación por usuario de catálogos y plugins (§2), test primero.
 3. Windows portable.
 4. Linux.
 
@@ -182,3 +182,18 @@ Cada bundle se comprueba así, no solo lanzándolo desde Terminal:
     app en inglés.
   - Comprobarlo exige cambiar la configuración global de idioma, y no se hizo sin pedirlo. Es de ADR 0009, no del
     empaque.
+
+## Paso 2: hecho
+
+- **Idiomas:** `LanguageCatalogs` busca en varias carpetas, primero `<datos>/lang/` y después la incluida.
+  - El orden es por cultura: `es-MX` en cualquiera de las dos gana a `es` del usuario. Un catálogo regional incluido
+    es más preciso que uno general del usuario.
+  - Un catálogo del usuario mal formado se salta, y se usa el incluido de la misma cultura.
+  - La lista de idiomas para elegir junta las dos carpetas, sin repetir.
+- **Plugins:** `PluginHost.LoadAll` recibe varias carpetas, primero la incluida y después `<datos>/plugins/`. Un id ya
+  cargado se rechaza como `DuplicateId`, que la app deja en la traza.
+- **`<datos>`** es la carpeta de `DataDirectory`: `~/Library/Application Support/TekiumCommander` en macOS. Si
+  `lang/` o `plugins/` no existen, no pasa nada, y la app no las crea.
+- **Tests:** 6 de catálogos (`LanguageCatalogsTests`) y 2 de plugins (`PluginHostTests`), escritos antes del código.
+- **Comprobado con el `.app` en solo lectura** y un `HOME` de prueba: un `fr.po` del usuario pone la app en `fr-FR`, y
+  una copia del plugin de archivos en `<datos>/plugins/` no se carga (2 plugins, no 3).

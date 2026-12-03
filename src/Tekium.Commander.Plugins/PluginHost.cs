@@ -41,21 +41,28 @@ internal sealed class PluginHost(ModuleCatalog catalog, Version contract)
         }
     }
 
-    /// <summary>Loads every plugin folder directly under <paramref name="directory"/>, in name order.</summary>
-    /// <returns>One result per folder; none when the directory does not exist.</returns>
-    public List<PluginLoadResult> LoadAll(string directory)
+    /// <summary>
+    /// Loads every plugin folder directly under each of <paramref name="directories"/>, in that order and by name
+    /// within each. An id already loaded from an earlier one is refused: the app passes its bundled plugins first, so a
+    /// loose copy in the user's folder never shadows signed code (docs/adr/0025 §2).
+    /// </summary>
+    /// <returns>One result per folder; none for a directory that does not exist.</returns>
+    public List<PluginLoadResult> LoadAll(params ReadOnlySpan<string> directories)
     {
         List<PluginLoadResult> results = [];
-        if (!Directory.Exists(directory))
+        foreach (string directory in directories)
         {
-            return results;
-        }
+            if (!Directory.Exists(directory))
+            {
+                continue;
+            }
 
-        string[] folders = Directory.GetDirectories(directory);
-        Array.Sort(folders, StringComparer.Ordinal);
-        foreach (string folder in folders)
-        {
-            results.Add(Load(folder));
+            string[] folders = Directory.GetDirectories(directory);
+            Array.Sort(folders, StringComparer.Ordinal);
+            foreach (string folder in folders)
+            {
+                results.Add(Load(folder));
+            }
         }
 
         return results;

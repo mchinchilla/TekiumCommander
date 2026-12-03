@@ -32,7 +32,8 @@ internal sealed partial class Composition
 {
     private static TimeProvider CreateTime() => TimeProvider.System;
 
-    private static LanguageCatalogs CreateCatalogs() => LanguageCatalogs.NextToExecutable();
+    /// <summary>The user's catalogs ahead of the bundled ones (docs/adr/0025 §2).</summary>
+    private static LanguageCatalogs CreateCatalogs() => LanguageCatalogs.ForUser(DataDirectory());
 
     /// <summary>UI language from the OS; numbers and dates from the OS regional format (docs/adr/0009).</summary>
     private static Strings CreateStrings(LanguageCatalogs catalogs)
@@ -49,8 +50,9 @@ internal sealed partial class Composition
 
     private static RowFormat CreateRowFormat(Strings strings) => new(strings, CultureInfo.CurrentCulture);
 
+    /// <summary>The bundled plugins, then the user's: a user's copy never shadows a bundled id (docs/adr/0025 §2).</summary>
     private static AppPlugins CreatePlugins(ModuleCatalog catalog) =>
-        new(new PluginHost(catalog), Path.Combine(AppContext.BaseDirectory, "plugins"));
+        new(new PluginHost(catalog), Path.Combine(AppContext.BaseDirectory, "plugins"), Path.Combine(DataDirectory(), "plugins"));
 
     /// <summary>
     /// Modules keep what they store between sessions under the app's data folder, one folder each; questions they ask

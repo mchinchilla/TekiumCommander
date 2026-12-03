@@ -5,30 +5,47 @@ using Tekium.Commander.Core.Localization;
 namespace Tekium.Commander.App.Localization;
 
 /// <summary>
-/// The lang/&lt;culture&gt;.po files next to the executable. Adding a language is dropping a file there: no rebuild
-/// (CLAUDE.md, Estilo). Lookup walks the culture chain (es-MX, es) and ends in English, the compiled-in source.
+/// The &lt;culture&gt;.po files in one or more folders, earlier folders first: the user's lang/ ahead of the one next to
+/// the executable, which is read-only once installed (docs/adr/0025 §2). Adding a language is dropping a file there: no
+/// rebuild (CLAUDE.md, Estilo). Lookup walks the culture chain (es-MX, es), each culture in every folder before the
+/// next, and ends in English, the compiled-in source.
 /// </summary>
-internal sealed class LanguageCatalogs(string directory)
+internal sealed class LanguageCatalogs
 {
     private const string Extension = ".po";
 
-    public static LanguageCatalogs NextToExecutable() => new(Path.Join(AppContext.BaseDirectory, "lang"));
+    private readonly string[] _directories;
+
+    /// <param name="directories">Where catalogs are looked for, the one that wins first; missing folders are skipped.</param>
+    public LanguageCatalogs(params string[] directories)
+    {
+        ArgumentNullException.ThrowIfNull(directories);
+        _directories = directories;
+    }
+
+    /// <summary>The user's lang/ under <paramref name="dataDirectory"/>, then the one next to the executable.</summary>
+    public static LanguageCatalogs ForUser(string dataDirectory) =>
+        new(Path.Join(dataDirectory, "lang"), Path.Join(AppContext.BaseDirectory, "lang"));
 
     /// <summary>Languages that can be selected: English plus every readable catalog, in file-name order.</summary>
     public IReadOnlyList<CultureInfo> Available()
     {
-        var cultures = new List<CultureInfo> { CultureInfo.GetCultureInfo("en") };
-        if (!Directory.Exists(directory))
+        var names = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (string directory in _directories)
         {
-            return cultures;
+            if (Directory.Exists(directory))
+            {
+                foreach (string file in Directory.GetFiles(directory, "*" + Extension))
+                {
+                    names.Add(Path.GetFileNameWithoutExtension(file));
+                }
+            }
         }
 
-        string[] files = Directory.GetFiles(directory, "*" + Extension);
-        Array.Sort(files, StringComparer.Ordinal);
-        foreach (string file in files)
+        var cultures = new List<CultureInfo> { CultureInfo.GetCultureInfo("en") };
+        foreach (string name in names)
         {
-            string name = Path.GetFileNameWithoutExtension(file);
-            if (name != "en" && TryGetCulture(name, out CultureInfo? culture))
+            if (name != "en" && TryGetCulture(name, out CultureInfo? culture) && !cultures.Contains(culture))
             {
                 cultures.Add(culture);
             }
@@ -48,34 +65,41 @@ internal sealed class LanguageCatalogs(string directory)
                 return null;
             }
 
-            string file = Path.Join(directory, current.Name + Extension);
-            if (!File.Exists(file))
+            foreach (string directory in _directories)
             {
-                continue;
-            }
-
-            // An expression, not a statement: only switch expressions are checked for exhaustiveness (invariant 14).
-            // The cases are classes, so the compiler also asks for null (a default union): a parser bug.
-            // CA1508 claims the first arm always matches; its flow analysis predates unions with class cases, and a
-            // malformed catalog does take the second arm (LanguageCatalogsTests).
-#pragma warning disable CA1508
-            (bool parsed, PoCatalog? loaded) = PoParser.Parse(File.ReadAllText(file)) switch
-            {
-                PoCatalog catalog => (true, catalog),
-                PoMalformed malformed => (false, Skip(file, malformed)),
-                null => throw new InvalidOperationException("The parser returned no result."),
-            };
-#pragma warning restore CA1508
-            if (parsed)
-            {
-                return loaded;
+                if (Read(Path.Join(directory, current.Name + Extension)) is { } catalog)
+                {
+                    return catalog;
+                }
             }
         }
 
         return null;
     }
 
-    /// <summary>A malformed catalog is skipped for the next fallback culture; logged, never shown (invariant 11).</summary>
+    /// <summary>The catalog in <paramref name="file"/>; null when there is none or it is malformed.</summary>
+    private static PoCatalog? Read(string file)
+    {
+        if (!File.Exists(file))
+        {
+            return null;
+        }
+
+        // An expression, not a statement: only switch expressions are checked for exhaustiveness (invariant 14).
+        // The cases are classes, so the compiler also asks for null (a default union): a parser bug.
+        // CA1508 claims the first arm always matches; its flow analysis predates unions with class cases, and a
+        // malformed catalog does take the second arm (LanguageCatalogsTests).
+#pragma warning disable CA1508
+        return PoParser.Parse(File.ReadAllText(file)) switch
+        {
+            PoCatalog catalog => catalog,
+            PoMalformed malformed => Skip(file, malformed),
+            null => throw new InvalidOperationException("The parser returned no result."),
+        };
+#pragma warning restore CA1508
+    }
+
+    /// <summary>A malformed catalog is skipped for the next folder or fallback culture; logged, never shown (invariant 11).</summary>
     private static PoCatalog? Skip(string file, PoMalformed malformed)
     {
         Trace.TraceWarning("strings: {0} line {1}: {2}", file, malformed.Line, malformed.Reason);
