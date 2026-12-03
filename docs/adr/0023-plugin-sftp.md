@@ -680,4 +680,4 @@ tras otro. OpenSSH también va en serie, pero con unas 3 peticiones por archivo.
 
 Solo copiar varios archivos a la vez la cerraría. Eso cambia el orden de las preguntas, el registro y el orden del
 deshacer, el progreso, y la parada ante `Unavailable`. Necesita su propio ADR y es una decisión de producto: no se
-hizo aquí.
+hizo aquí. Propuesta en [ADR 0024](0024-copias-en-paralelo.md).

@@ -1,0 +1,179 @@
+# 0024 — Varios archivos a la vez dentro de una operación
+
+**Estado:** propuesto · 2026-12-02 · M5
+
+## Contexto
+
+El motor copia un archivo tras otro (ADR 0013), y la cola ejecuta una operación tras otra (D6). En disco local la
+serie no cuesta: cada llamada es una llamada al sistema. Por SFTP cada llamada es al menos una ida y vuelta.
+
+Tras ADR 0023 §5 a §8:
+- subir un archivo pequeño cuesta 19 peticiones en serie, casi todas necesarias (0023 §8, fijado en un test);
+- a +50 ms, 100 archivos de 4 KB tardan 105,7 s, y OpenSSH 16,8 s (6,3×).
+
+OpenSSH también copia en serie, pero con unas 3 peticiones por archivo. Lo que queda es la serie misma.
+
+Hay evidencia de que varias peticiones a la vez sobre una conexión rinden: resolver 1 000 enlaces de a 32 bajó de
+110,9 s a 4,4 s (0023 §7).
+
+## Decisión propuesta
+
+**Dentro de una operación, hasta N archivos a la vez cuando uno de los extremos gana con ello.** La cola no cambia:
+sigue siendo una operación a la vez (D6).
+
+### 1. Cuántos a la vez
+
+Un solo número mezclaría dos cosas: lo que un proveedor **tolera** y lo que **gana**. Con "el mínimo de ambos", copiar
+de local a SFTP daría mín(1, 8) = 1, justo el caso medido. Por eso son dos miembros nuevos de
+`IFileSystemProvider`, con implementación por defecto:
+
+| Miembro | Por defecto | Significado |
+|---|---|---|
+| `int MaxConcurrentTransfers` | 1 | Cuántas transferencias de archivo tolera a la vez. **Declarar más de 1 es una promesa de que el proveedor es seguro con llamadas concurrentes.** |
+| `bool GainsFromConcurrentTransfers` | `false` | Cada llamada paga latencia (red), así que solaparlas acorta el total. |
+
+El ancho de una operación es:
+- **1** si ningún extremo gana con ello;
+- si alguno gana, **mín(tolera el origen, tolera el destino, 8)**.
+
+Declaraciones previstas:
+
+| Proveedor | Tolera | Gana | Por qué |
+|---|---:|---|---|
+| Local | 16 | no | Llamadas al sistema sin estado: local → local queda en 1, como hoy. |
+| SFTP | 8 | sí | Peticiones simultáneas sobre la conexión, ya usadas al listar enlaces. |
+| Zip, tar | 1 | no | Su lectura no se ha revisado para concurrencia. |
+| Plugins existentes | 1 | no | Por defecto: un plugin 0.6 recompilado no cambia de comportamiento. |
+
+Así, local → SFTP y SFTP → local van a 8; zip → SFTP va a 1.
+
+8 es una **estimación**: se fija midiendo (§6), no por preferencia. Son miembros nuevos de un tipo público, así que
+el contrato pasa a **0.7** (`Minor` exacto mientras `Major` sea 0, ADR 0015).
+
+### 2. Cómo se recorre
+
+- **Un solo recorrido**, como hoy. Las carpetas se procesan en el recorrido, en orden: crear o fusionar la carpeta
+  destino, listar sus hijos, bajar.
+- **Cada archivo** toma una plaza de un semáforo común a la operación, de ancho N, y corre como tarea propia. Lleva su
+  ciclo completo: comprobación previa (`resolve`/`stat`), conflicto, copia, `rename` a su lugar y registro.
+- **Cada carpeta espera a sus archivos** antes de terminar. Una mudanza borra la carpeta de origen solo después, y
+  `complete` se calcula con todos los resultados.
+- **Sin interbloqueos:** el recorrido nunca tiene una plaza, y una tarea de archivo tiene una sola y no espera a otra.
+- **Ancho 1 es el mismo camino de código**, no una segunda implementación. Con un semáforo de 1 la serie es la de hoy,
+  y toda la suite existente lo cubre.
+
+### 3. Lo que comparten las tareas
+
+`OperationContext` hoy no es seguro entre hilos ("una operación a la vez lo usa"). Pasa a proteger con un `Lock` sus
+contadores, el informe, el registro de deshacer y el aviso de progreso.
+
+- **Registro de deshacer.** El orden que importa es el de dependencia, y se conserva:
+  - una carpeta creada entra al registro antes de despachar sus hijos;
+  - un archivo entra al terminar;
+  - en una mudanza, el borrado del origen entra después de esperar a los hijos.
+
+  Entre archivos hermanos el orden es el de terminación; son independientes entre sí. **El deshacer sigue siendo en
+  serie**, hacia atrás.
+- **Informe.** `Failed` y `Skipped` quedan en orden de terminación, no de recorrido. Ningún test accede al informe por
+  posición (revisado con búsqueda); el paso 1 lo confirma con la suite.
+- **Progreso.** `Current` es el último archivo que empezó. Los contadores de archivos y bytes son la suma de todos.
+
+### 4. Preguntas
+
+- **Una a la vez.** `DecideAsync` pasa detrás de un candado asíncrono. Una respuesta "para todos" se aplica a las que
+  esperan, sin preguntar de nuevo, porque la política se consulta ya dentro del candado.
+- **Orden de llegada.** Se pregunta en el orden en que las tareas llegan al candado, no en el del recorrido.
+- **Los demás archivos siguen copiando** mientras una pregunta está abierta.
+- **Responder "cancelar"** detiene la operación como cualquier parada (§5).
+
+### 5. Paradas y fallos
+
+- **Una parada** (cancelación del usuario, "cancelar" en una pregunta, o el primer `Unavailable`) cancela el token
+  común. El recorrido deja de despachar y espera a las tareas en vuelo antes de `Finish`.
+- **Cada tarea en vuelo** ve la cancelación y termina. Su temporal lo borra `StreamedCopy`, que borra el destino
+  parcial ante cualquier resultado que no sea `Copied`, sin cancelación. Con N en vuelo hay hasta N borrados; con la
+  conexión perdida fallan al instante y quedan los temporales ocultos de siempre (`.tekium-*.part`).
+- **Varios `Unavailable` a la vez:** solo el primero entra al informe y marca `Interrupted`. Los siguientes son la
+  misma caída y se tratan como cancelados, igual que hoy los archivos que el recorrido ya no alcanza.
+- **Retirar la conexión tras una escritura rechazada** (0023 §5):
+  - Hoy la cierra al momento. Con 8 en vuelo, los otros 7 terminarían como conexión perdida e interrumpirían la
+    operación: un disco lleno se informaría como caída.
+  - Propuesta: `SftpSessions` cuenta los usos en curso de cada conexión. Retirar deja de entregarla a llamadas nuevas
+    al instante, y la cierra **cuando queda inactiva**. El handle espera ese cierre, así la copia siguiente encuentra
+    el espacio libre.
+  - Los archivos hermanos, probablemente sobre el mismo disco lleno, terminan con su propio `Failed`.
+
+### 6. El presupuesto de escrituras en vuelo pasa a ser por conexión
+
+Hoy cada subida tiene su propio límite de 1 MB (0023 §5). Con 8 subidas habría 8 MB en vuelo en una conexión, que se
+vacían 8 veces más despacio por subida. El umbral de "enlace lento tomado por detenido" subiría de ~35 KB/s a
+~280 KB/s.
+
+Propuesta: **un presupuesto de 1 MB por conexión**, repartido entre sus subidas:
+- **Toma y devolución:** cada `UploadSource` toma bytes del presupuesto al enviar y los devuelve al confirmarse.
+- **Al terminar por cualquier causa,** la subida devuelve lo que aún tenía. Una escritura rechazada nunca se confirma,
+  así que sin esta regla su parte se perdería para siempre.
+- **La barrera** sigue siendo de cada subida, sobre su propio parcial. Es válida: todas comparten un canal SFTP y el
+  servidor responde en orden.
+- **Esperar presupuesto no tiene paciencia propia:** a quien lo tiene lo acota su barrera. Si el servidor se detiene,
+  esas barreras vencen, sus subidas terminan y devuelven su parte.
+
+El umbral de enlace lento queda donde está. Los archivos grandes ganan poco con el paralelismo, porque los limita el
+ancho de banda y no la latencia. Los pequeños casi no ocupan presupuesto.
+
+## Plan de pruebas
+
+**Motor, test primero, con el sistema de archivos en memoria:**
+- **Puertas, no esperas:** la memoria gana un modo en que cada `CreateFileAsync` espera una puerta que el test abre. Se
+  afirma el **pico de concurrencia** (llega a N, nunca pasa de N), no tiempos.
+- **Registro:** copiar y mover un árbol de varias carpetas a ancho 8, deshacer, y queda como estaba. Incluye una
+  mudanza en la que un hijo falla: la carpeta de origen se conserva.
+- **Preguntas:** con varios conflictos simultáneos, se pregunta una a la vez. "Para todos" deja de preguntar a las que
+  esperaban. "Cancelar" detiene a las demás sin dejar temporales.
+- **Paradas:** un `Unavailable` con 8 en vuelo da un solo `Failed`, termina `Interrupted` y no deja temporales.
+  También la cancelación del usuario con 8 en vuelo.
+- **Ancho:** local → local va a 1, local ↔ SFTP a 8, zip → SFTP a 1, y un proveedor sin declarar a 1.
+
+**SFTP contra OpenSSH:**
+- Las 19 peticiones por archivo no cambian (el test fijado de 0023 §8).
+- Disco lleno con varios en vuelo: el archivo que no cabe da `Failed`, no `ConnectionLost`, y la copia siguiente cabe.
+- Teoría de caídas y servidor congelado con varios archivos en vuelo: siempre un resultado, dentro del límite.
+- Presupuesto por conexión: con varias subidas, lo enviado sin confirmar en la conexión nunca pasa de 1 MB. Se
+  instrumenta `UploadSource`.
+
+**Medición:**
+- `--phase small` y `--phase big` a +50 ms y a +0 ms.
+- `Copy1GB` local no cambia: local → local queda en 1.
+
+## Estimación
+
+Esto **no está medido**. Si las peticiones de archivos distintos se solapan como las de los enlaces, a +50 ms los 100
+archivos de 4 KB deberían bajar de 105,7 s a unos 15 s, cerca de los 16,8 s de OpenSSH. El ancho final se fija con la
+medición.
+
+## Alternativas descartadas
+
+- **Varias operaciones a la vez en la cola:** no ayuda a una operación grande, y rompe D6 (orden y deshacer por
+  operación).
+- **Un ancho fijo en el motor según el esquema** ("si no es `file`, 8"): el motor no debe saber qué esquema es
+  remoto. Un plugin de archivo comprimido no es remoto, y uno de nube sí.
+- **Comprobaciones previas en serie y solo los datos en paralelo:** las preguntas saldrían en orden de recorrido, pero
+  cada archivo seguiría pagando 2 idas y vueltas en serie (unos 11 s para 100 archivos) antes de despachar.
+- **Quitar idas y vueltas por archivo en lugar de solapar:** ya se hizo lo posible (0023 §6 y §8). Lo que queda lo
+  exigen SSH.NET (`realpath`) o el contrato.
+
+## Consecuencias
+
+- Contrato 0.7: dos miembros con implementación por defecto. Un plugin 0.6 debe recompilarse, sin cambiar código.
+- `OperationContext` pasa a ser seguro entre hilos; el resto del motor no comparte estado nuevo.
+- Las preguntas pueden llegar en un orden distinto al del recorrido.
+- El informe queda en orden de terminación.
+- `SftpSessions` cuenta los usos en curso por conexión, y el presupuesto de subida pasa a ser por conexión.
+
+## Orden de implementación (un commit por paso)
+
+1. Motor: ancho, semáforo, contexto seguro, preguntas tras un candado, paradas. Tests en memoria. El ancho queda en 1
+   para todos, así que no cambia el comportamiento.
+2. Contrato 0.7 y las declaraciones: local, archivos comprimidos y SFTP.
+3. SFTP: presupuesto por conexión y retiro al quedar inactiva. Tests contra OpenSSH.
+4. Medición y ancho final. Se actualizan este ADR y PLAN.
