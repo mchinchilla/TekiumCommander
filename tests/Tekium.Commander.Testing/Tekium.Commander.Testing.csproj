@@ -16,5 +16,6 @@
     <InternalsVisibleTo Include="Tekium.Commander.Plugins.Tests" />
     <InternalsVisibleTo Include="Tekium.Commander.Operations.Tests" />
     <InternalsVisibleTo Include="Tekium.Commander.App.Tests" />
+    <InternalsVisibleTo Include="Tekium.Commander.Benchmarks" />
   </ItemGroup>
 </Project>

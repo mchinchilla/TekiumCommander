@@ -23,7 +23,7 @@ internal sealed class ScriptedPrompts : IUserPrompts
 
     public ValueTask<SecretAnswer> AskSecretAsync(SecretQuestion question, CancellationToken cancellationToken)
     {
-        Asked.Add(question.Detail is null ? $"secret {question.Kind}" : $"secret {question.Kind} {Path.GetFileName(question.Detail)}");
+        Asked.Add((question.Detail is null ? $"secret {question.Kind}" : $"secret {question.Kind} {Path.GetFileName(question.Detail)}") + (question.Retry ? " again" : ""));
         return ValueTask.FromResult(Secrets.TryDequeue(out SecretAnswer answer) ? answer : new Declined());
     }
 }

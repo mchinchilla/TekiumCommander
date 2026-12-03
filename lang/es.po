@@ -654,3 +654,8 @@ msgstr "Frase de paso de la clave {0}:"
 msgctxt "dialog.server_prompt.prompt"
 msgid "{0} asks:"
 msgstr "{0} pregunta:"
+
+#. Under the password field when the previous password was not accepted
+msgctxt "dialog.secret.rejected"
+msgid "That was not accepted. Try again."
+msgstr "No fue aceptada. Inténtalo de nuevo."

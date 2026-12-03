@@ -8,4 +8,9 @@ namespace Tekium.Commander.Abstractions.Prompts;
 /// server's own words, untrusted: the host strips control characters and shows them as coming from the server. Null
 /// for <see cref="SecretKind.Password"/>.
 /// </param>
-public readonly record struct SecretQuestion(VfsAuthority Authority, SecretKind Kind, string? Detail);
+public readonly record struct SecretQuestion(VfsAuthority Authority, SecretKind Kind, string? Detail)
+{
+    /// <summary>The last answer to this question was not accepted: the host says so, and the user types it again.
+    /// Since contract 0.6.</summary>
+    public bool Retry { get; init; }
+}

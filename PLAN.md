@@ -13,7 +13,9 @@ de Windows (hoy responde "sin papelera" y se ofrece el borrado definitivo). M4 h
 app carga los plugins después del primer frame (ADR 0018); TAR sin comprimir (ADR 0019); aceptación: tras entrar,
 salir y copiar desde un zip en la ventana real, el plugin se descarga y su contexto se recolecta (ADR 0020). Fuera de
 M4: `.tar.gz` y una interfaz para descargar plugins. M5 en curso: SFTP con SSH.NET, agente propio y claves de host
-(ADR 0021); contrato 0.5 para sistemas remotos (ADR 0022); plugin en curso (ADR 0023).
+(ADR 0021); contrato 0.5 para sistemas remotos (ADR 0022); plugin con aceptación en la ventana y contrato 0.6 (ADR 0023).
+M5 cumple su criterio funcional; en un enlace lento quedan pendientes la subida (una escritura en vuelo), los enlaces al
+listar y los muchos archivos pequeños (ADR 0023 §4).
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---
@@ -60,6 +62,7 @@ M4: `.tar.gz` y una interfaz para descargar plugins. M5 en curso: SFTP con SSH.N
 | D36 | **Enlaces en SFTP por su entrada listada, nunca por ruta; una conexión por servidor, sin reintentar escrituras** ([ADR 0023](docs/adr/0023-plugin-sftp.md)) | SSH.NET resuelve toda ruta con `realpath`: borrar un enlace por ruta borra su destino |
 | D37 | **Claves de host: solo se negocian los tipos conocidos; nunca un handshake abierto detrás de una pregunta** ([ADR 0023](docs/adr/0023-plugin-sftp.md)) | Otro tipo de clave nunca parece una clave cambiada, y el usuario acepta exactamente la clave que vio |
 | D38 | **ssh-agent propio; un agente que no firma envía una firma vacía bien formada; claves en tandas de 5** ([ADR 0023](docs/adr/0023-plugin-sftp.md)) | Las claves privadas nunca entran al proceso; una negativa del agente no tumba la conexión, y MaxAuthTries nunca deja a la contraseña sin turno |
+| D39 | **Contrato 0.6: `SecretQuestion.Retry`; un corte del inicio de sesión con claves pendientes no cuenta como contraseña rechazada; medición SFTP en enlace lento por número de peticiones** ([ADR 0023](docs/adr/0023-plugin-sftp.md)) | El usuario sabe que la contraseña anterior falló, sin que se le pida una que nunca se probó; el número de peticiones es determinista, el tiempo con `netem` no |
 
 ### Descartado explícitamente
 MediatR / CQRS (no hay escrituras que separar de lecturas) · Event sourcing · Repositorios sobre el filesystem · Fody · `DllImport` con marshalling clásico · `ReflectionBinding` en XAML · `.resx` con satellite assemblies · `ResourceManager`.

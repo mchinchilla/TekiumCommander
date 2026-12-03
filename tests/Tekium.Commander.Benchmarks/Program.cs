@@ -15,6 +15,12 @@ string? wanted = only >= 0 && only + 1 < args.Length ? args[only + 1] : null;
 bool quick = args.Contains("--quick");
 var failures = new List<string>();
 
+// SFTP over a slow link, informative and on demand only: it needs Docker (docs/adr/0023 §4).
+if (wanted == SftpBenchmark.Name)
+{
+    return Report(await SftpBenchmark.RunAsync(args).ConfigureAwait(false));
+}
+
 // The 1 GB copy against cp alone. In a full run it goes last: its gigabytes of page cache would evict the cached
 // state of the listing directory and change what the listing benchmarks measure (docs/adr/0011).
 if (wanted == CopyBenchmark.Name)

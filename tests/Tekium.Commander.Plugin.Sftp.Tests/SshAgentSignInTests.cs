@@ -177,6 +177,30 @@ public sealed class SshAgentSignInTests(ServerFixture fixture) : IClassFixture<S
         }
     }
 
+    /// <summary>
+    /// Reconnecting with a password in memory, to a server that cuts the sign-in while keys are offered: the password
+    /// was never tried, so it is neither forgotten nor asked again as if it had been refused.
+    /// </summary>
+    [Fact]
+    public async Task APasswordTheServerNeverTriedIsKeptWhenItCutsTheSignIn()
+    {
+        using SshTestServer strict = SshTestServer.TryStart(out string? problem, "-o", "MaxAuthTries=2") ?? throw Skip(problem);
+        using OpenSshAgent agent = Agent();
+        for (int i = 0; i < 4; i++)
+        {
+            agent.Add(Unauthorized("ed25519"));
+        }
+
+        _prompts.Secrets.Enqueue(new SecretGiven(SshTestServer.Password));
+        VfsAuthority authority = VfsAuthority.TryCreate(SshTestServer.User, SshTestServer.Host, strict.Port, out VfsAuthority? a) ? a : throw new InvalidOperationException();
+        SshConnector connector = Connector(new SshAgent(agent.SocketPath), strict, authority);
+
+        await ConnectedAsync(connector, authority);
+        await ConnectedAsync(connector, authority);   // after a drop
+
+        Assert.Equal(["secret Password"], _prompts.Asked);
+    }
+
     [Fact]
     public async Task NoAgentRunningIsTheUsualPassword()
     {

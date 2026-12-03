@@ -12,5 +12,11 @@ if [ -f /keys/authorized_keys ]; then
   chmod 600 /home/tester/.ssh/authorized_keys
 fi
 # A container a crashed test run leaves behind stops on its own after an hour.
+# On request only (measurements): internal-sftp logs every request through syslog, read by SshTestServer.SftpRequests.
+# Off by default, so no other test pays for the logging.
+if [ -n "$TEKIUM_SFTP_TRACE" ]; then
+  sed -i 's|^Subsystem sftp internal-sftp$|Subsystem sftp internal-sftp -l DEBUG3|' /etc/ssh/sshd_config
+  syslogd -O /var/log/messages
+fi
 # Extra arguments are sshd options a test asks for (-o Name=value).
 exec timeout 3600 /usr/sbin/sshd -D -e "$@"

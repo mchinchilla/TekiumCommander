@@ -336,12 +336,107 @@ ADR 0021 eligió SSH.NET y fijó claves de host y credenciales. ADR 0022 dio al 
   - bloquear el hilo que llama;
   - quitar el límite de espera al agente: la corrida se cuelga.
 
-## Pendiente para el paso 4
+## 4. Aceptación y medición
 
-- **Aceptación de punta a punta:** navegar a `sftp://…` en un panel, con el plugin real, el relé, el diálogo real y el
-  servidor. Debe comprobar dos cosas:
-  - la ventana sigue respondiendo mientras se conecta. Aún no se sabe si alguna parte síncrona (leer `known_hosts`,
-    cargar claves, el handshake) corre en el hilo de la UI antes del primer `await`;
-  - qué pasa con una pregunta abierta si el usuario sale del panel.
-- **Contraseña equivocada:** hoy se vuelve a pedir con el mismo diálogo, sin decir que la anterior falló.
-  `SecretQuestion` no lleva esa señal. Agregarla es un cambio menor del contrato; se decide en el paso 4.
+### Contrato 0.6: la contraseña rechazada se dice
+
+`SecretQuestion` lleva `Retry` (`init`, `false` por defecto): la pregunta repite una que el servidor rechazó. El diálogo
+agrega entonces `dialog.secret.rejected` ("No fue aceptada. Inténtalo de nuevo."). Es un miembro nuevo en un tipo
+público, así que el contrato pasa a 0.6 (`ContractVersion.Minor` y `AssemblyVersion` de `Abstractions`). Mientras
+Major sea 0, Minor debe coincidir exactamente (ADR 0022), y un plugin 0.5 se rechaza con el motivo de siempre.
+
+`Retry` vale cuando una contraseña en memoria formó parte del intento rechazado. Hay una excepción: un servidor con
+MaxAuthTries bajo **corta** el inicio de sesión mientras se ofrecen las claves (`SignInCut`). En ese caso la
+contraseña, que va después de las claves, no se probó:
+- se conserva y se prueba en la ronda siguiente, que lleva menos claves;
+- solo un corte en una ronda sin claves cuenta como rechazo de la contraseña.
+
+Sin esto, una reconexión con el agente lleno de claves ajenas olvidaba la contraseña buena y la volvía a pedir como
+rechazada. Lo cubre el test `APasswordTheServerNeverTriedIsKeptWhenItCutsTheSignIn`, que estuvo en rojo antes del
+arreglo.
+
+### Aceptación en la ventana
+
+`SftpWindowTests` (App.Tests) usa la ventana headless, el plugin real copiado a su carpeta (`ReferenceOutputAssembly=false`
+y un destino que lo copia), el relé, los diálogos reales y el servidor OpenSSH en Docker:
+- **Ambos paneles al mismo servidor:**
+  - una sola pregunta de clave de host y una sola contraseña;
+  - los dos paneles listan;
+  - F5 baja un archivo por la misma cola que una copia local. Esto es el criterio de M5 en la tabla de hitos (PLAN §5).
+- **Clave declinada:** el panel queda en `PanelUnavailable` con el texto del catálogo y no se envía nada.
+- **Contraseña equivocada:** la segunda pregunta dice que la primera no fue aceptada.
+
+Mientras se conecta, el trabajo más largo del dispatcher debe quedar por debajo de 250 ms. Una pausa de 600 ms
+inyectada en el hilo de la UI lo pone en rojo. Hallazgo: la ventana no dependía de `ForceYielding`, porque
+`PanelViewModel.Fetch` ya lleva la carga al pool. El `ForceYielding` del conector es una segunda capa, y su propio
+test lo cubre para otros llamadores.
+
+La duda de "una pregunta abierta y el usuario sale del panel" no se da: el diálogo es modal, sobre la ventana, y no
+se puede salir del panel mientras está abierto. Si quien llamó deja de esperar (otra navegación, el cierre), el
+intento sigue con el token del módulo y termina con su resultado o con el cierre del módulo (§3a).
+
+### Medición en un enlace lento (`--only SftpWan`)
+
+`dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only SftpWan [--rtt 50] [--size 1024] [--phase list|links|small|big]`.
+Es informativa: no tiene presupuesto en PLAN §4 y no forma parte de la corrida completa.
+
+Montaje:
+- el servidor de tests con NET_ADMIN y `netem` retrasando todo lo que envía, en Docker sobre loopback;
+- el motor sobre una conexión ya abierta, como tras la primera navegación;
+- contra el `sftp` de OpenSSH con `-F /dev/null`, la clave del benchmark y sin agente;
+- al CLI se le resta su arranque, handshake e inicio de sesión, medido aparte con un `pwd`;
+- el archivo grande está recién escrito, en la caché de páginas.
+
+Con `--trace` el servidor registra cada petición SFTP por syslog y la corrida imprime las de una subida y un listado,
+en lugar de medir. El registro solo se enciende ahí, para no cargar los demás tests.
+
+Release, macOS, Docker Desktop, +50 ms por ida y vuelta, mediana de 5 listados o 3 copias:
+
+| Operación | Motor | `sftp` CLI (neto) | Motor/CLI |
+|---|---:|---:|---:|
+| Listar 10 000 entradas | 5,9 s | 6,0 s | 1,0× |
+| Listar 1 000 enlaces | 110,9 s | 0,9 s | ~120× |
+| Subir 100 archivos de 4 KB | 143,7 s | 16,8 s | 8,6× |
+| Subir 64 MB | 115,8 s | 2,3 s | 51× |
+| Bajar 64 MB | 2,2 s | 3,8 s | 0,6× |
+
+El archivo grande se midió con 64 MB y no con 1 GB: a ~0,55 MB/s, subir 1 GB tardaría media hora por ronda.
+
+Las peticiones (con `--trace`) explican las diferencias:
+- **Subida:** `SftpFileStream.WriteAsync` de SSH.NET espera el estado de cada escritura de 32 KB antes de enviar la
+  siguiente: una ida y vuelta por bloque (2 048 × ~56 ms). La lectura sí mantiene varias peticiones en vuelo, y por
+  eso bajar es más rápido que con OpenSSH. `UploadFile` de SSH.NET también escribe con varias peticiones en vuelo,
+  pero toma un `Stream` de origen y no encaja con `IWriteHandle`, que recibe bloques del motor.
+- **Enlaces:** 2 peticiones por enlace, una tras otra (`realpath` + `stat` del destino), para saber si apunta a una
+  carpeta. Con 1 000 enlaces son 2 000 idas y vueltas. `ls -l` de `sftp` no resuelve ningún destino.
+- **Cada archivo nuevo:** 36 peticiones, todas en serie:
+  - SSH.NET antepone un `realpath` a casi toda llamada;
+  - el motor sube por los ancestros del destino (`LineageAsync`, un `stat` por nivel);
+  - el destino inexistente se confirma **listando su carpeta**, porque un `stat` de SSH.NET no distingue "no
+    existe" de "enlace a nada" (§2). Ese costo crece con el tamaño de la carpeta destino;
+  - el commit hace dos `rename`.
+
+### Pendiente, cada uno en su propio commit y medido por número de peticiones
+
+El conteo de peticiones es determinista y no necesita `netem`. Los tiempos quedan como información.
+1. **Subida con escrituras en vuelo.** Es la brecha mayor y el criterio de M5 es copiar.
+   - Opciones: un escritor propio en `SftpWriteHandle` que mantenga N escrituras pendientes y espere sus estados al
+     cerrar, o `UploadFile` con un `Stream` puente.
+   - Medir por peticiones en vuelo con el registro del servidor, no por tiempo.
+   - Un error en una escritura pendiente debe llegar como resultado de la operación (§2: sin reintentar escrituras).
+2. **Nombre inexistente sin listar la carpeta.** Es lo único que crece con la carpeta.
+   - Probar que copiar a una carpeta de 1 000 entradas envía las mismas peticiones que a una vacía.
+   - Si ninguna llamada pública de SSH.NET hace `lstat` sin `realpath`, preguntar menos veces desde el motor: una
+     lectura por carpeta destino en vez de una por archivo. Es una decisión de arquitectura: ADR y TDD en el motor.
+3. **Enlaces al listar:**
+   - decidir quién necesita saber si el destino es carpeta en el momento de listar;
+   - resolverlo bajo demanda o en paralelo acotado;
+   - si es en paralelo, repetir los tests de caída y bloqueo.
+4. **Costo por operación y por archivo:** el ascenso por ancestros y el doble `rename`. Antes, trazar una copia de 3
+   archivos para separar lo que se paga una vez de lo que se paga por archivo.
+
+M5 cumple su criterio funcional: copiar por la misma cola, comprobado en la ventana. En un enlace lento:
+- los listados normales y la bajada están a la par de OpenSSH, o mejor;
+- subir, las carpetas con muchos enlaces y los muchos archivos pequeños no lo están.
+
+Esas brechas quedan abiertas y medidas.

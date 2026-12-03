@@ -14,5 +14,8 @@
     <ProjectReference Include="../../src/Tekium.Commander.Core/Tekium.Commander.Core.csproj" />
     <!-- The 1 GB copy runs through the operations engine, as F5 does. -->
     <ProjectReference Include="../../src/Tekium.Commander.Operations/Tekium.Commander.Operations.csproj" />
+    <!-- SftpWan: the SFTP plugin against the OpenSSH test server with added latency (docs/adr/0023 §4). -->
+    <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.Sftp/Tekium.Commander.Plugin.Sftp.csproj" />
+    <ProjectReference Include="../Tekium.Commander.Testing/Tekium.Commander.Testing.csproj" />
   </ItemGroup>
 </Project>

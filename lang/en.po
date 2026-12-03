@@ -656,3 +656,8 @@ msgstr ""
 msgctxt "dialog.server_prompt.prompt"
 msgid "{0} asks:"
 msgstr ""
+
+#. Under the password field when the previous password was not accepted
+msgctxt "dialog.secret.rejected"
+msgid "That was not accepted. Try again."
+msgstr ""

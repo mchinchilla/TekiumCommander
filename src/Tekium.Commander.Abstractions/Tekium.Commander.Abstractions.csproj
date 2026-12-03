@@ -3,6 +3,6 @@
   <PropertyGroup>
     <!-- Major.Minor of ContractVersion. A plugin's compiled reference to this assembly records it, and the host reads
          it from the plugin's metadata before loading any code (docs/adr/0015). A test keeps the two equal. -->
-    <AssemblyVersion>0.5.0.0</AssemblyVersion>
+    <AssemblyVersion>0.6.0.0</AssemblyVersion>
   </PropertyGroup>
 </Project>

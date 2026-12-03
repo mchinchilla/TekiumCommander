@@ -7,7 +7,7 @@ namespace Tekium.Commander.Testing;
 
 /// <summary>
 /// A real OpenSSH server in a throwaway Docker container (docs/adr/0023): native image, a random port on 127.0.0.1, a
-/// host key generated per server so its fingerprint is known. Without Docker, <see cref="TryStart"/> says why and the
+/// host key generated per server so its fingerprint is known. Without Docker, <c>TryStart</c> says why and the
 /// tests that need it are skipped, never passed.
 /// </summary>
 internal sealed class SshTestServer : IDisposable
@@ -41,7 +41,27 @@ internal sealed class SshTestServer : IDisposable
     /// <summary>Starts a server, or returns null with the reason it could not.</summary>
     /// <param name="problem">Why it could not start.</param>
     /// <param name="sshdOptions">Extra sshd options, such as <c>-o MaxAuthTries=2</c>.</param>
-    public static SshTestServer? TryStart(out string? problem, params string[] sshdOptions)
+    public static SshTestServer? TryStart(out string? problem, params string[] sshdOptions) => TryStart(out problem, [], sshdOptions);
+
+    /// <summary>
+    /// A server whose network can be slowed down (<see cref="AddLatency"/>): the container gets NET_ADMIN, for netem.
+    /// Only for measurements.
+    /// </summary>
+    /// <param name="problem">Why it could not start.</param>
+    /// <param name="traceRequests">Also log every SFTP request, for <see cref="SftpRequests"/>.</param>
+    public static SshTestServer? TryStartShapeable(out string? problem, bool traceRequests = false) =>
+        TryStart(out problem, traceRequests ? ["--cap-add", "NET_ADMIN", "-e", "TEKIUM_SFTP_TRACE=1"] : ["--cap-add", "NET_ADMIN"], []);
+
+    /// <summary>
+    /// Delays every packet the server sends by <paramref name="milliseconds"/> (netem): a round trip gains that much,
+    /// as over a WAN. Needs a server from <see cref="TryStartShapeable"/>.
+    /// </summary>
+    public void AddLatency(int milliseconds) =>
+        Assert(
+            Run("docker", ["exec", _container, "tc", "qdisc", "replace", "dev", "eth0", "root", "netem", "delay", milliseconds.ToString(CultureInfo.InvariantCulture) + "ms"], out string output) == 0,
+            output);
+
+    private static SshTestServer? TryStart(out string? problem, string[] dockerOptions, string[] sshdOptions)
     {
         string keys = Path.Combine(Path.GetTempPath(), "tekium-ssh-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(keys);
@@ -64,7 +84,7 @@ internal sealed class SshTestServer : IDisposable
 
             // "256 SHA256:<base64> comment (ED25519)"
             string fingerprint = output.Split(' ')[1]["SHA256:".Length..];
-            if (Run("docker", ["run", "--rm", "-d", "--name", container, "-p", "127.0.0.1::22", "--tmpfs", OtherFileSystem + ":mode=1777", "-v", keys + ":/keys:ro", Image, .. sshdOptions], out output) != 0
+            if (Run("docker", ["run", "--rm", "-d", "--name", container, .. dockerOptions, "-p", "127.0.0.1::22", "--tmpfs", OtherFileSystem + ":mode=1777", "-v", keys + ":/keys:ro", Image, .. sshdOptions], out output) != 0
                 || Run("docker", ["port", container, "22"], out output) != 0)
             {
                 problem = "docker run failed: " + output;
@@ -133,6 +153,24 @@ internal sealed class SshTestServer : IDisposable
     {
         Assert(Run("docker", ["exec", "-u", User, _container, .. command], out string output) == 0, output);
         return output;
+    }
+
+    /// <summary>The SFTP requests the server logged so far, one line each ("request N: …"), oldest first. Only on a
+    /// server started with request tracing.</summary>
+    public IReadOnlyList<string> SftpRequests()
+    {
+        Run("docker", ["exec", _container, "cat", "/var/log/messages"], out string output);
+        List<string> requests = [];
+        foreach (string line in output.Split('\n'))
+        {
+            int at = line.IndexOf("request ", StringComparison.Ordinal);
+            if (at >= 0 && line.AsSpan(at).Contains(": ", StringComparison.Ordinal))
+            {
+                requests.Add(line[at..].Trim());
+            }
+        }
+
+        return requests;
     }
 
     public void Dispose()

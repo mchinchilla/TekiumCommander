@@ -20,5 +20,6 @@
     <InternalsVisibleTo Include="Tekium.Commander.Plugin.Sftp.Tests" />
     <!-- The provider contract suite (docs/adr/0013) runs against it there. -->
     <InternalsVisibleTo Include="Tekium.Commander.Operations.Tests" />
+    <InternalsVisibleTo Include="Tekium.Commander.Benchmarks" />
   </ItemGroup>
 </Project>

@@ -163,7 +163,7 @@ public sealed class SshConnectorTests(ServerFixture fixture) : IClassFixture<Ser
         await ConnectedAsync(connector);
         await ConnectedAsync(connector);   // after a drop: nothing asked
 
-        Assert.Equal(["secret Password", "secret Password"], _prompts.Asked);
+        Assert.Equal(["secret Password", "secret Password again"], _prompts.Asked);
     }
 
     [Fact]

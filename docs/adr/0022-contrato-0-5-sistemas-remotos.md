@@ -100,7 +100,7 @@ sistema de archivos".
 - **Al descargar,** un panel que quedó en un servidor sin proveedor va a la carpeta personal. Uno dentro de un archivo
   comprimido va, como antes, a la carpeta que lo contiene, si esa carpeta sigue servida.
 - **Contrato 0.5:** hay casos nuevos en unions públicas y miembros nuevos en `IModuleRegistry`, así que un plugin 0.4
-  no carga.
+  no carga. Ampliado después a 0.6 por `SecretQuestion.Retry` (ADR 0023 §4).
 
 ## Consecuencias
 

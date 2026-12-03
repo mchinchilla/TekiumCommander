@@ -105,7 +105,7 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
             {
                 Attempt outcome = await AttemptAsync(authority, known, accepted, sources, cancellationToken).ConfigureAwait(false);
                 // Refused while signing in: these were all tried. Any other end (a host key question, say) came before.
-                if (outcome.Kind == AttemptKind.NeedsCredentials)
+                if (outcome.Kind is AttemptKind.NeedsCredentials or AttemptKind.SignInCut)
                 {
                     offered.UnionWith(offering);
                 }
@@ -144,6 +144,16 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
 
                         break;
 
+                    case AttemptKind.SignInCut:
+                        // Cut while keys were offered: a password in memory comes after them and was never tried. Kept,
+                        // and tried in the next round, which has fewer keys; with none left, the cut was the password.
+                        if (sources.Count > 0 && HasPassword(authority))
+                        {
+                            break;
+                        }
+
+                        goto case AttemptKind.NeedsCredentials;
+
                     case AttemptKind.NeedsCredentials:
                         if (waiting > 0)
                         {
@@ -169,14 +179,15 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
                             break;
                         }
 
-                        Forget(authority);
+                        // A password in memory was part of the attempt that failed: it was the one refused.
+                        bool rejected = Forget(authority);
                         if (++passwordTries > MaxPasswordTries)
                         {
                             return new ConnectRefused(UnavailableReason.AuthenticationFailed);
                         }
 
                         SecretAnswer password = await prompts.AskSecretAsync(
-                            new SecretQuestion(authority, SecretKind.Password, null), cancellationToken).ConfigureAwait(false);
+                            new SecretQuestion(authority, SecretKind.Password, null) { Retry = rejected }, cancellationToken).ConfigureAwait(false);
                         switch (password)
                         {
                             case SecretGiven given:
@@ -223,11 +234,20 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
         return null;
     }
 
-    private void Forget(VfsAuthority authority)
+    private bool HasPassword(VfsAuthority authority)
     {
         lock (_lock)
         {
-            _passwords.Remove(authority);
+            return _passwords.ContainsKey(authority);
+        }
+    }
+
+    /// <returns>Whether there was one.</returns>
+    private bool Forget(VfsAuthority authority)
+    {
+        lock (_lock)
+        {
+            return _passwords.Remove(authority);
         }
     }
 
@@ -276,7 +296,7 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
                 // lower MaxAuthTries): what it refused is the credentials, not the connection.
                 SshConnectionException { DisconnectReason: not (DisconnectReason.ConnectionLost or DisconnectReason.None) }
                     when seen.Verdict == HostKeyVerdict.Trusted && !info.IsAuthenticated =>
-                    new Attempt(AttemptKind.NeedsCredentials, null, default, null, ""),
+                    new Attempt(AttemptKind.SignInCut, null, default, null, ""),
                 SshConnectionException when seen.Key is not null => seen.Verdict switch
                 {
                     HostKeyVerdict.Unknown => new Attempt(AttemptKind.UnknownHostKey, null, default, seen.Key, seen.Fingerprint),
@@ -368,6 +388,9 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
         Cancelled,
         UnknownHostKey,
         NeedsCredentials,
+
+        /// <summary>The server ended the sign-in before every method was tried (below a lower MaxAuthTries).</summary>
+        SignInCut,
     }
 
     /// <summary>What the handshake offered, written by SSH.NET's event.</summary>

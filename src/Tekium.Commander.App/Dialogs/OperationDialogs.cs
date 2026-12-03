@@ -139,25 +139,30 @@ internal sealed class OperationDialogs(RowFormat format)
     };
 
     /// <summary>A password, a key's passphrase, or the server's own question: typed masked, never pre-filled.</summary>
-    public DialogViewModel Secret(SecretQuestion question) => question.Kind switch
+    public DialogViewModel Secret(SecretQuestion question)
     {
-        SecretKind.Password => Masked(Strings.DialogPasswordPrompt(question.Authority.ToString()), []),
-        SecretKind.KeyPassphrase => Masked(Strings.DialogPassphrasePrompt(question.Detail ?? string.Empty), []),
-        // The server's words are untrusted: shown apart, as the server's, without control or direction characters.
-        SecretKind.ServerPrompt => Masked(Strings.DialogServerPromptPrompt(question.Authority.ToString()), [Printable(question.Detail)]),
-        _ => throw new ArgumentOutOfRangeException(nameof(question), question.Kind, null),
-    };
+        string? problem = question.Retry ? Strings.DialogSecretRejected : null;
+        return question.Kind switch
+        {
+            SecretKind.Password => Masked(Strings.DialogPasswordPrompt(question.Authority.ToString()), [], problem),
+            SecretKind.KeyPassphrase => Masked(Strings.DialogPassphrasePrompt(question.Detail ?? string.Empty), [], problem),
+            // The server's words are untrusted: shown apart, as the server's, without control or direction characters.
+            SecretKind.ServerPrompt => Masked(Strings.DialogServerPromptPrompt(question.Authority.ToString()), [Printable(question.Detail)], problem),
+            _ => throw new ArgumentOutOfRangeException(nameof(question), question.Kind, null),
+        };
+    }
 
     /// <summary>The dialog's answer to a secret question; cancel declines.</summary>
     public static SecretAnswer ToSecret(DialogAnswer answer) =>
         answer.Choice == Accept ? new SecretGiven(answer.Input ?? string.Empty) : new Declined();
 
-    private DialogViewModel Masked(string prompt, IReadOnlyList<string> lines) =>
+    private DialogViewModel Masked(string prompt, IReadOnlyList<string> lines, string? problem) =>
         new(Strings.DialogSignInTitle, prompt, [Go(Strings.DialogOk), Stop(Strings.DialogCancel)])
         {
             HasInput = true,
             IsSecret = true,
             Lines = lines,
+            Problem = problem,
         };
 
     /// <summary>

@@ -68,6 +68,7 @@ public sealed class ModulePromptTests
 
         Assert.Equal("Sign in", dialog.Title);
         Assert.Contains("Password for ana@files.example.com:2222:", Texts(dialog));
+        Assert.DoesNotContain("That was not accepted. Try again.", Texts(dialog));
         Assert.True(box.IsFocused);
         Assert.Equal(string.Empty, box.Text);
         Assert.NotEqual('\0', box.PasswordChar);
@@ -77,6 +78,17 @@ public sealed class ModulePromptTests
         Press(dialog, PhysicalKey.Enter);
 
         Assert.Equal(new SecretGiven("s3 cret"), Assert.IsType<SecretGiven>((await answer).Value));
+    });
+
+    [Fact]
+    public Task APasswordAskedAgainSaysTheLastOneWasNotAccepted() => WithOwner(async (owner, prompts) =>
+    {
+        Task<SecretAnswer> answer = AskFromThePool(() => prompts.AskSecretAsync(new SecretQuestion(Server, SecretKind.Password, null) { Retry = true }, CancellationToken.None));
+        DialogWindow dialog = await WaitOpenAsync(owner);
+
+        Assert.Contains("That was not accepted. Try again.", Texts(dialog));
+        Press(dialog, PhysicalKey.Escape);
+        await answer;
     });
 
     [Fact]
