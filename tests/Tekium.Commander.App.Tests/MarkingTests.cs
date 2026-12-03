@@ -34,7 +34,7 @@ public sealed class MarkingTests : IDisposable
         Assert.Equal(3, _panel.MarkedCount);
         Assert.True(_panel.Rows[1].IsMarked);
         Assert.False(_panel.Rows[3].IsMarked);
-        Assert.Equal(["/here/d", "/here/a.txt", "/here/c.txt"], Paths(_panel.Selection()));
+        Assert.Equal([Listings.Under("d"), Listings.Under("a.txt"), Listings.Under("c.txt")], Paths(_panel.Selection()));
     });
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class MarkingTests : IDisposable
         await ShowAsync("a.txt", "b.txt");
 
         _panel.SelectedIndex = 2;
-        Assert.Equal(["/here/b.txt"], Paths(_panel.Selection()));
+        Assert.Equal([Listings.Under("b.txt")], Paths(_panel.Selection()));
 
         _panel.SelectedIndex = 0;
         _panel.ToggleMarkAndMove(0);
@@ -77,7 +77,7 @@ public sealed class MarkingTests : IDisposable
         _panel.FilterText = string.Empty;
         await _panel.Settled;
 
-        Assert.Equal(["/here/a.cs"], Paths(_panel.Selection()));
+        Assert.Equal([Listings.Under("a.cs")], Paths(_panel.Selection()));
         Assert.False(_panel.Rows[_panel.Rows.IndexOfName("b.txt")].IsMarked);
     });
 
@@ -88,8 +88,8 @@ public sealed class MarkingTests : IDisposable
         _panel.SelectedIndex = 2;
         _panel.ToggleMarkAndMove(0);
 
-        _provider.Answer(new Listed(Listings.With(VfsPath.Local("/here/d"), "x.txt")));
-        await _panel.LoadAsync(VfsPath.Local("/here/d"));
+        _provider.Answer(new Listed(Listings.With(VfsPath.Local(Listings.Under("d")), "x.txt")));
+        await _panel.LoadAsync(VfsPath.Local(Listings.Under("d")));
 
         Assert.Equal(0, _panel.MarkedCount);
     });
@@ -106,7 +106,7 @@ public sealed class MarkingTests : IDisposable
         _provider.Answer(new Listed(Listings.With(Listings.Here, "0-new.txt", "a.txt", "c.txt")));
         await _panel.ReloadAsync();
 
-        Assert.Equal(["/here/a.txt"], Paths(_panel.Selection()));   // b.txt's mark went with it
+        Assert.Equal([Listings.Under("a.txt")], Paths(_panel.Selection()));   // b.txt's mark went with it
         Assert.Equal(2, _panel.SelectedIndex);                       // its name is gone: same position
         Assert.Equal("a.txt", _panel.Rows[2].Name);
     });

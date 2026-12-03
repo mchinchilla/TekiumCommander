@@ -180,9 +180,25 @@ public sealed class PluginHostTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(_scratch))
+        if (!Directory.Exists(_scratch))
+        {
+            return;
+        }
+
+        // Windows refuses to delete a DLL that is still mapped: let unloaded plugins be collected first. One whose
+        // shutdown hangs stays loaded for the life of the test process, so its copy is left in the temp folder.
+        for (int i = 0; i < 10; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        try
         {
             Directory.Delete(_scratch, recursive: true);
+        }
+        catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows())
+        {
         }
     }
 

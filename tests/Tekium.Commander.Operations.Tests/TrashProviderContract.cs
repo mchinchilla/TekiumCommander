@@ -11,6 +11,7 @@ public abstract class TrashProviderContract : ProviderContract
     [Fact]
     public async Task TrashTakesAFolderWholeAndRestorePutsItBack()
     {
+        Assert.SkipWhen(NoTrash is not null, NoTrash ?? "");
         var trash = Assert.IsAssignableFrom<ITrashFileSystemProvider>(Provider);
         await Provider.CreateDirectoryAsync(At("d"), Token);
         await Provider.CreateDirectoryAsync(At("d/sub"), Token);
@@ -27,6 +28,7 @@ public abstract class TrashProviderContract : ProviderContract
     [Fact]
     public async Task RestoreNeverReplacesWhatTookThePlace()
     {
+        Assert.SkipWhen(NoTrash is not null, NoTrash ?? "");
         var trash = Assert.IsAssignableFrom<ITrashFileSystemProvider>(Provider);
         await WriteAsync("a.txt", "old");
         TrashedEntry trashed = Assert.IsType<Trashed>((await trash.TrashAsync(At("a.txt"), Token)).Value).Entry;
@@ -44,6 +46,7 @@ public abstract class TrashProviderContract : ProviderContract
     [Fact]
     public async Task TrashingALinkTakesTheLinkNotWhatItPointsTo()
     {
+        Assert.SkipWhen(NoTrash is not null, NoTrash ?? "");
         var trash = Assert.IsAssignableFrom<ITrashFileSystemProvider>(Provider);
         await Provider.CreateDirectoryAsync(At("real"), Token);
         await WriteAsync("real/keep.txt", "keep");
@@ -60,6 +63,7 @@ public abstract class TrashProviderContract : ProviderContract
     [Fact]
     public async Task TwoEntriesWithTheSameNameAreBothTrashedAndRestored()
     {
+        Assert.SkipWhen(NoTrash is not null, NoTrash ?? "");
         var trash = Assert.IsAssignableFrom<ITrashFileSystemProvider>(Provider);
         await Provider.CreateDirectoryAsync(At("a"), Token);
         await Provider.CreateDirectoryAsync(At("b"), Token);
@@ -76,6 +80,12 @@ public abstract class TrashProviderContract : ProviderContract
     }
 
     [Fact]
-    public async Task TrashingWhatIsNotThereIsNotFound() =>
+    public async Task TrashingWhatIsNotThereIsNotFound()
+    {
+        Assert.SkipWhen(NoTrash is not null, NoTrash ?? "");
         Assert.IsType<NotFound>((await Assert.IsAssignableFrom<ITrashFileSystemProvider>(Provider).TrashAsync(At("missing"), Token)).Value);
+    }
+
+    /// <summary>Why this provider has no trash on this OS, or null when it has one.</summary>
+    private protected virtual string? NoTrash => null;
 }

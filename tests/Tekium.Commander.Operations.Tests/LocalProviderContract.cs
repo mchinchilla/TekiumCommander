@@ -24,6 +24,8 @@ public sealed class LocalProviderContract : TrashProviderContract, IDisposable
 
     private protected override IWritableFileSystemProvider Provider => _provider;
 
+    private protected override string? NoTrash => OperatingSystem.IsWindows() ? "No Windows trash yet (docs/adr/0013)." : null;
+
     private protected override VfsPath At(string relative) => VfsPath.Local(_folder.Combine(relative));
 
     private protected override void LinkToFolder(string relative, string targetRelative) =>

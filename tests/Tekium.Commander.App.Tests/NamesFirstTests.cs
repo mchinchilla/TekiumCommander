@@ -12,7 +12,7 @@ namespace Tekium.Commander.App.Tests;
 public sealed class NamesFirstTests : IDisposable
 {
     private const int Large = PanelViewModel.ProvisionalMinimum;
-    private static readonly VfsPath Beta = VfsPath.Local("/here/beta");
+    private static readonly VfsPath Beta = VfsPath.Local(Listings.Under("beta"));
 
     private readonly ScriptedProvider _provider = new();
     private readonly PanelViewModel _panel;

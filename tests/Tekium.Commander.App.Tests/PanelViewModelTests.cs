@@ -12,7 +12,7 @@ namespace Tekium.Commander.App.Tests;
 
 public sealed class PanelViewModelTests : IDisposable
 {
-    private static readonly VfsPath Beta = VfsPath.Local("/here/beta");
+    private static readonly VfsPath Beta = VfsPath.Local(Listings.Under("beta"));
 
     private readonly ScriptedProvider _provider = new();
     private readonly RowFormat _format = Formats.Invariant();
@@ -36,7 +36,7 @@ public sealed class PanelViewModelTests : IDisposable
         Assert.Equal(4, _panel.Rows.Count);
         Assert.True(_panel.Rows[0].IsParent);
         Assert.Equal("file-000001.txt", _panel.Rows[2].Name);
-        Assert.Equal("/here", _panel.Location);
+        Assert.Equal(Listings.Here.Path, _panel.Location);
         Assert.Equal(0, _panel.SelectedIndex);
         Assert.False(_panel.HasProblem);
         Assert.Equal("0 folders, 3 files", _panel.Summary);
@@ -69,7 +69,7 @@ public sealed class PanelViewModelTests : IDisposable
         await load;
 
         Assert.Equal([Listings.Here, Beta], _provider.Requests);
-        Assert.Equal("/here/beta", _panel.Location);
+        Assert.Equal(Listings.Under("beta"), _panel.Location);
         Assert.Equal(2, _panel.Rows.Count);
     });
 

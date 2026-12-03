@@ -233,6 +233,7 @@ public sealed class TarFileSystemTests : IDisposable
     [Fact]
     public async Task AnArchiveCutShortAfterIndexingIsDamagedOnRead()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows does not let a file open for reading be truncated.");
         new RawTar().Entry("a.txt", new byte[5000]).End().WriteTo(_archive);
         await ListAsync("/");
         await using IReadHandle handle = Assert.IsType<Opened>((await _tar.OpenReadAsync(At("/a.txt"), Token)).Value).Handle;

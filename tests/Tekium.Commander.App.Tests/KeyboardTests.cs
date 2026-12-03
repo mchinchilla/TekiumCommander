@@ -13,7 +13,7 @@ namespace Tekium.Commander.App.Tests;
 /// <summary>The keyboard map on the real window: what M2 wires (Tab, Enter, Backspace, Alt+arrows).</summary>
 public sealed class KeyboardTests
 {
-    private static readonly VfsPath Beta = VfsPath.Local("/here/beta");
+    private static readonly VfsPath Beta = VfsPath.Local(Listings.Under("beta"));
 
     [Fact]
     public async Task TabSwitchesTheActivePanel()
@@ -169,7 +169,7 @@ public sealed class KeyboardTests
             },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(["/here/a.txt", "/here/b.txt", "/here/d.txt"], marked);
+        Assert.Equal([Listings.Under("a.txt"), Listings.Under("b.txt"), Listings.Under("d.txt")], marked);
         Assert.Equal(4, cursor);
         Assert.Equal(3, marksAfterSpaceInBox);
         Assert.Equal(1, marksAfterFilter);   // the filter hides b and d: their marks go (docs/adr/0014)

@@ -21,7 +21,7 @@ public sealed class VfsPathsTests
     [Theory]
     [InlineData(@"C:\a\b", @"C:\a", "b")]
     [InlineData(@"C:\a", @"C:\", "a")]
-    [InlineData(@"\\server\share\dir", @"\\server\share\", "dir")]
+    [InlineData(@"\\server\share\dir", @"\\server\share", "dir")]   // .NET's root of a share ends without a backslash
     public void WindowsLocalParent(string path, string parent, string child)
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows path rules.");
@@ -80,7 +80,8 @@ public sealed class VfsPathsTests
     public void DifferentSchemesAreNeverUnderEachOther() =>
         Assert.False(VfsPaths.IsSameOrUnder(new VfsPath("zip", "/a/b"), new VfsPath("mem", "/a")));
 
-    private static readonly VfsPath Archive = VfsPath.Local("/home/u/a.zip");
+    private static readonly string Home = OperatingSystem.IsWindows() ? @"C:\home\u" : "/home/u";
+    private static readonly VfsPath Archive = VfsPath.Local(Path.Join(Home, "a.zip"));
 
     [Fact]
     public void TheParentOfAnArchivesRootIsTheFolderHoldingTheArchive()
@@ -88,7 +89,7 @@ public sealed class VfsPathsTests
         VfsPath root = VfsPath.Inside(Archive, "zip");
 
         Assert.True(VfsPaths.TryGetParent(root, out VfsPath parent, out string? child));
-        Assert.Equal(VfsPath.Local("/home/u"), parent);
+        Assert.Equal(VfsPath.Local(Home), parent);
         Assert.Equal("a.zip", child);
     }
 

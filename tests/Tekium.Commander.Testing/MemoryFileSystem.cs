@@ -284,8 +284,15 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
     /// </summary>
     public Task? CreateGate { get; set; }
 
-    /// <summary>Every create yields first, so files handled at once really interleave on the thread pool.</summary>
+    /// <summary>Every create yields first, so files handled at once interleave on the thread pool.</summary>
     public bool YieldOnCreate { get; set; }
+
+    /// <summary>
+    /// Every create waits until a second one is in flight (10 s at most), so a test that needs files to overlap gets
+    /// them: a yield alone did not on a two-core runner, where each create could finish before the next began.
+    /// Only where the engine starts more than one file at once, or each create waits the full 10 s.
+    /// </summary>
+    public bool OverlapCreates { get; set; }
 
     /// <summary>Creates waiting at <see cref="CreateGate"/> now.</summary>
     public int AtCreateGate => Volatile.Read(ref _atCreateGate);
@@ -293,6 +300,7 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
     /// <summary>The most creates in flight at once, gate or not.</summary>
     public int PeakCreates => Volatile.Read(ref _peakCreates);
 
+    private readonly TaskCompletionSource _overlapped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _atCreateGate;
     private int _creating;
     private int _peakCreates;
@@ -310,6 +318,16 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
             if (YieldOnCreate)
             {
                 await Task.Yield();
+            }
+
+            if (OverlapCreates)
+            {
+                if (creating >= 2)
+                {
+                    _overlapped.TrySetResult();
+                }
+
+                await Task.WhenAny(_overlapped.Task, Task.Delay(TimeSpan.FromSeconds(10), CancellationToken.None)).ConfigureAwait(false);
             }
 
             if (CreateGate is { } gate)

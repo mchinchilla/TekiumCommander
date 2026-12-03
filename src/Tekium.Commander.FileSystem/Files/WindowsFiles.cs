@@ -125,13 +125,15 @@ internal sealed class WindowsFiles : ILocalFiles
 
     public CreateFileResult CreateFile(VfsPath path)
     {
+        // Without FILE_FLAG_OPEN_REPARSE_POINT, CREATE_NEW at a link to nothing follows it and creates its target
+        // (docs/adr/0023 §8); with it, the link itself is the name taken and the create is refused.
         nint handle = Kernel32.CreateFile(
             WindowsPaths.Extended(path.Path),
             Kernel32.GenericWrite,
             0,
             0,
             Kernel32.CreateNew,
-            Kernel32.FlagSequentialScan,
+            Kernel32.FlagSequentialScan | Kernel32.FlagOpenReparsePoint,
             0);
         if (handle != Kernel32.InvalidHandle)
         {

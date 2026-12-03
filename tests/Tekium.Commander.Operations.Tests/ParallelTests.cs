@@ -87,7 +87,7 @@ public sealed class ParallelTests
     public async Task ACopiedTreeIsUndoneCompletely()
     {
         Tree("/src/top");
-        _fs.YieldOnCreate = true;
+        _fs.OverlapCreates = true;
         string[] before = _fs.Tree();
 
         OperationReport copied = await _engine.CopyAsync(_fs, "/dst", "/src/top");
@@ -110,7 +110,7 @@ public sealed class ParallelTests
         var engine = new Engine(_fs, other) { Width = Width };
         other.AddDirectory("/dst");
         Tree("/src/top");
-        _fs.YieldOnCreate = other.YieldOnCreate = true;
+        _fs.YieldOnCreate = other.OverlapCreates = true;
         string[] before = _fs.Tree();
 
         OperationReport moved = await engine.RunAsync(new MoveRequest([_fs.Path("/src/top")], other.Path("/dst")));

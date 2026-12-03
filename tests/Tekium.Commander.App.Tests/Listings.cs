@@ -5,7 +5,20 @@ namespace Tekium.Commander.App.Tests;
 
 internal static class Listings
 {
-    public static readonly VfsPath Here = VfsPath.Local("/here");
+    /// <summary>A local folder in the host's own path form: on Windows the app joins names with '\\'.</summary>
+    public static readonly VfsPath Here = VfsPath.Local(OperatingSystem.IsWindows() ? @"C:\here" : "/here");
+
+    /// <summary>A path under <see cref="Here"/>, joined as the app joins it.</summary>
+    public static string Under(params string[] names)
+    {
+        string path = Here.Path;
+        foreach (string name in names)
+        {
+            path = Path.Join(path, name);
+        }
+
+        return path;
+    }
 
     public static DirectoryListing Of(int count)
     {
