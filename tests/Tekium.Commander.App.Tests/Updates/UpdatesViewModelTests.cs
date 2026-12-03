@@ -91,7 +91,7 @@ public sealed class UpdatesViewModelTests : IDisposable
 
         Assert.Equal(_strings.UpdatesStatusUpToDate("0.5.0"), updates.Status);
         Assert.False(updates.IsReady);
-        Assert.Equal(Now, _log.LastCheck());
+        Assert.Equal(new LastChecked(Now), _log.Read().Value);
     });
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class UpdatesViewModelTests : IDisposable
         await updates.StartAutomaticAsync(CancellationToken.None);
 
         Assert.Equal(_strings.UpdatesStatusFailed("No such host is known."), updates.Status);
-        Assert.Null(_log.LastCheck());
+        Assert.IsType<NeverChecked>(_log.Read().Value);
         Assert.False(updates.IsReady);
     });
 
@@ -138,6 +138,7 @@ public sealed class UpdatesViewModelTests : IDisposable
 
         Assert.False(updates.IsReady);
         Assert.Equal(_strings.UpdatesStatusFailed("Checksum failed."), updates.Status);
+        Assert.IsType<NeverChecked>(_log.Read().Value);   // tried again on the next start
         updates.ApplyOnExit();
         Assert.DoesNotContain(_updater.Asked, a => a.StartsWith("on exit", StringComparison.Ordinal));
     });

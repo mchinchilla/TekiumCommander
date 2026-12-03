@@ -47,9 +47,13 @@ con `User-Agent: Velopack/1.2.161`.
 - **Como mucho una vez al día** (`UpdateSchedule`, con TDD en Core).
   - Una última búsqueda con fecha futura (el reloj se atrasó, el archivo se copió de otra máquina) cuenta como vencida:
     esperar podría significar no buscar nunca.
-  - Solo cuenta una búsqueda que obtuvo respuesta. Si falla (sin red), se intenta en el siguiente arranque.
+  - Solo cuenta una búsqueda que terminó: el feed dijo que no hay nada nuevo, o la actualización ya está descargada.
+    Si la búsqueda o la descarga fallan (sin red, feed roto, checksum), se intenta en el siguiente arranque.
 - **La fecha de la última búsqueda va en su propio archivo**, `<datos>/last-update-check`, no en `settings.json`:
   escribir una vez al día no debe reescribir el archivo que el usuario edita.
+  - Leerlo y escribirlo devuelve unions (`LastCheckRead`, `LastCheckWrite`), sin tragar excepciones (invariante 3).
+  - Si no se puede leer, la búsqueda cuenta como vencida. Si no se puede escribir, queda en el log y mañana se busca
+    un día antes. Las dos opciones están del lado seguro.
 - **`updates.check: false`** la apaga. El interruptor está en Settings ("Buscar actualizaciones una vez al día"), que
   también tiene "Buscar ahora". Ese botón busca aunque la búsqueda automática esté apagada o no haya vencido.
 - **Una copia no instalada no hace nada**, ni se conecta ni escribe: `dotnet run` y el `.app` de macOS, que no arma
@@ -98,6 +102,9 @@ con `User-Agent: Velopack/1.2.161`.
     el script lo avisa: `vpk` se niega a repetir una versión.
 - **`TEKIUM_VERSION`** empaqueta otra versión sin tocar el `.csproj`, para tener una actualización contra la cual
   probar.
+  - Llega como `-p:TekiumVersion`, que solo lee el `.csproj` de Host.
+  - `-p:Version` es global: llegaba a todos los proyectos, contrato de plugins incluido (se vio
+    `Tekium.Commander.Abstractions/9.9.9` en el `deps.json`), y la versión del contrato es del contrato (ADR 0015).
 - **Deltas:**
   - **Linux:** se generan en el contenedor, al que se agregó `zstd`. El delta de 0.5.0 a 0.5.1 pesó 0.5 MB, contra
     72 MB del paquete completo.
@@ -120,6 +127,20 @@ con `User-Agent: Velopack/1.2.161`.
   así que las siguientes actualizaciones sí pueden usar delta mientras `/var/tmp` se conserve.
 - **En la carpeta de datos solo quedó `last-update-check`.** Velopack lleva su registro en `/tmp/velopack_TekiumCommander.log`.
 
+**Fallos con el adaptador real** (`packaging/linux/update-failures.sh`), en un contenedor:
+
+| Caso | La app | Excepción sin manejar | Se registró la búsqueda |
+|---|---|---|---|
+| Feed en una carpeta que no existe | sigue | no | sí: Velopack lo toma como un feed vacío ("al día") |
+| Puerto que rechaza la conexión | sigue | no | no |
+| `releases.*.json` corrupto | sigue | no | no |
+| AppImage de solo lectura y "Reiniciar ahora" | vuelve a abrirse en la versión vieja | no | sí: la descarga terminó |
+
+- **La carpeta inexistente** solo puede venir de `TEKIUM_UPDATE_FEED`, el atajo de pruebas: `settings.json` solo
+  acepta `https`.
+- **El AppImage de solo lectura no se puede reemplazar.** Velopack pide elevar permisos, no hay con qué y lo deja
+  escrito en su registro. La app no se entera. Al día siguiente vuelve a descargar y vuelve a fallar.
+
 **Otras comprobaciones:**
 
 - **macOS sin instalar, con un feed:** ni falla ni escribe nada.
@@ -131,9 +152,7 @@ con `User-Agent: Velopack/1.2.161`.
 
 - **Windows:** instalar, buscar, descargar y aplicar. Se armaron dos releases seguidos sin errores, pero no hay
   Windows aquí.
-- **Un AppImage de solo lectura** (en una carpeta de root): la descarga va a `/var/tmp`, pero instalar requiere
-  reemplazar el archivo y eso le toca al actualizador de Velopack, que es otro proceso. Si falla, el error queda en su
-  registro, no en la app.
+- **Un AppImage de solo lectura con un escritorio real:** ahí Velopack pide la contraseña (pkexec) en vez de fallar.
 - **Un servidor `https` real** con su certificado. Se probó con una carpeta y con un `http` local.
 - **x64.**
 

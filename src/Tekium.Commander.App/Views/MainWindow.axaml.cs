@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using CommunityToolkit.Mvvm.Input;
 using Tekium.Commander.App.Operations;
 using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.Startup;
@@ -192,10 +193,10 @@ internal sealed partial class MainWindow : Window
         AddGroup(toolbar, [(ToolbarButtons.Undo, "TcUndoGlyph", _viewModel.UndoCommand, mac ? "⌘Z" : "Ctrl+Z")]);
     }
 
-    private void AddGroup(ToolbarSettings toolbar, (ToolbarButtons Button, string Glyph, System.Windows.Input.ICommand Command, string Shortcut)[] group)
+    private void AddGroup(ToolbarSettings toolbar, (ToolbarButtons Button, string Glyph, IAsyncRelayCommand Command, string Shortcut)[] group)
     {
         bool separated = ToolbarPanel.Children.Count == 0;
-        foreach ((ToolbarButtons button, string glyph, System.Windows.Input.ICommand command, string shortcut) in group)
+        foreach ((ToolbarButtons button, string glyph, IAsyncRelayCommand command, string shortcut) in group)
         {
             if (!toolbar.Buttons.HasFlag(button))
             {
@@ -212,7 +213,7 @@ internal sealed partial class MainWindow : Window
         }
     }
 
-    private Button ToolButton(ToolbarButtons button, string glyph, System.Windows.Input.ICommand command, string shortcut, bool labels)
+    private Button ToolButton(ToolbarButtons button, string glyph, IAsyncRelayCommand command, string shortcut, bool labels)
     {
         string label = ToolbarButtonOption.LabelOf(button, _viewModel!.Strings);
         var content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
@@ -222,10 +223,36 @@ internal sealed partial class MainWindow : Window
             content.Children.Add(new TextBlock { Text = label, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
         }
 
-        var tool = new Button { Classes = { "tool" }, Content = content, Command = command, Name = "Tool" + button };
+        var tool = new Button { Classes = { "tool" }, Content = content, Name = "Tool" + button };
         ToolTip.SetTip(tool, _viewModel.Strings.ToolbarTip(label, shortcut));
-        // A click acts on the active panel; the keyboard goes back to its rows once the command has run.
-        tool.Click += (_, _) => Dispatcher.UIThread.Post(() => ActiveView.FocusRows(), DispatcherPriority.Background);
+        // As the key does: run, wait for it (a question it asks keeps the keyboard meanwhile), then back to the rows.
+        tool.Click += async (_, e) =>
+        {
+            e.Handled = true;
+            if (command.IsRunning)
+            {
+                return;
+            }
+
+            await command.ExecuteAsync(null);
+            ActiveView.FocusRows();
+        };
+        if (button == ToolbarButtons.Undo)
+        {
+            // Greyed while there is nothing to undo; the handler goes with the button when the toolbar is rebuilt.
+            OperationsViewModel operations = _viewModel.Operations;
+            tool.IsEnabled = operations.CanUndo;
+            PropertyChangedEventHandler follow = (_, change) =>
+            {
+                if (change.PropertyName == nameof(OperationsViewModel.CanUndo))
+                {
+                    tool.IsEnabled = operations.CanUndo;
+                }
+            };
+            operations.PropertyChanged += follow;
+            tool.DetachedFromVisualTree += (_, _) => operations.PropertyChanged -= follow;
+        }
+
         return tool;
     }
 

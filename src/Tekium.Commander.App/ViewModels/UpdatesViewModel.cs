@@ -93,7 +93,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
 
         // The first look at the package's state reads the disk: not on the UI thread.
         UpdaterState state = await Task.Run(() => _updater.State, cancellationToken).ConfigureAwait(true);
-        if (state.Value is not UpdatesInstalled || !UpdateSchedule.IsDue(_log?.LastCheck(), _time.GetUtcNow()))
+        if (state.Value is not UpdatesInstalled || !UpdateSchedule.IsDue(LastCheck(), _time.GetUtcNow()))
         {
             return;
         }
@@ -172,7 +172,8 @@ internal sealed partial class UpdatesViewModel : ObservableObject
             UpdatesNoFeed => Shown(static s => s.UpdatesStatusNoFeed),
             UpdatesNotInstalled => Shown(static s => s.UpdatesStatusNotInstalled),
             UpToDate current => Checked(s => s.UpdatesStatusUpToDate(current.CurrentVersion)),
-            UpdateAvailable update => Checked(_ => string.Empty) ?? update,
+            // Recorded only once it is downloaded: a download that fails is tried again on the next start.
+            UpdateAvailable update => update,
             UpdateFailed failed => Shown(s => s.UpdatesStatusFailed(failed.Reason)),
             UpdateCancelled => null,
             null => throw new InvalidOperationException("The updater returned no result."),
@@ -206,6 +207,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
 
     private UpdateAvailable? Ready(UpdateDownloaded ready)
     {
+        Record();
         _downloaded = ready;
         Show(s => s.UpdatesStatusReady(ready.Version));
         IsReady = true;
@@ -213,12 +215,40 @@ internal sealed partial class UpdatesViewModel : ObservableObject
         return null;
     }
 
-    /// <summary>The feed answered: today's check is done, whatever it said.</summary>
+    /// <summary>The feed said there is nothing newer: today's check is done.</summary>
     private UpdateAvailable? Checked(Func<Strings, string> status)
     {
-        _log?.Record(_time.GetUtcNow());
+        Record();
         Show(status);
         return null;
+    }
+
+    /// <summary>When the last check was; an unreadable record means never, so the check is due: the safe side.</summary>
+    private DateTimeOffset? LastCheck()
+    {
+#pragma warning disable CA1508 // Its flow analysis predates unions: every arm is reachable.
+        return _log?.Read() switch
+        {
+            null => null,
+            LastChecked last => last.Time,
+            NeverChecked => null,
+            LastCheckUnreadable unreadable => Logged(unreadable.Reason),
+        };
+#pragma warning restore CA1508
+
+        DateTimeOffset? Logged(string reason)
+        {
+            Trace.TraceWarning("updates: {0} unreadable: {1}", _log.Path, reason);
+            return null;
+        }
+    }
+
+    private void Record()
+    {
+        if (_log?.Record(_time.GetUtcNow()).Value is LastCheckNotRecorded failed)
+        {
+            Trace.TraceWarning("updates: {0} not written: {1}", _log.Path, failed.Reason);
+        }
     }
 
     private UpdateAvailable? Shown(Func<Strings, string> status)

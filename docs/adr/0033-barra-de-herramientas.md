@@ -20,8 +20,12 @@ Nueve, en un orden fijo y en tres grupos separados por una línea fina:
 | | Deshacer | Ctrl+Z / ⌘Z |
 
 - **Recargar es nuevo**, también con teclado: **Ctrl+R** (⌘R en macOS).
-- **Los botones ejecutan los mismos comandos que las teclas.** Nunca toman el foco: tras un clic, el teclado vuelve a
-  las filas del panel activo, como con las teclas de función.
+- **Los botones ejecutan los mismos comandos que las teclas.** Nunca toman el foco.
+  - Tras un clic, el botón espera a que el comando termine y solo entonces devuelve el teclado a las filas del panel
+    activo, como las teclas de función.
+  - Mientras tanto, la pregunta que abre el comando (el nombre de la carpeta nueva, el destino) conserva el teclado.
+    Devolverlo antes de que el comando termine se lo quitaba.
+- **Deshacer se atenúa cuando no hay nada que deshacer** (`OperationsViewModel.CanUndo`).
 - **Los nombres de las operaciones son los de las teclas de función** (`fkeys.*`), para que nada diga "Copiar" de dos
   maneras. Los atajos no se traducen (invariante 11).
 - **Íconos propios** en `Brand.axaml`: formas rellenas en la cuadrícula de 24 de los demás glifos, con huecos
@@ -77,14 +81,18 @@ Cada tanda compara sus dos filas; entre tandas la máquina no estaba en el mismo
   - sin etiquetas no hay texto;
   - la franja no cambia de altura;
   - Settings aplica los cambios al instante;
-  - Subir actúa sobre el panel activo y el teclado vuelve a las filas;
+  - con clics reales (puntero abajo y arriba):
+    - Subir actúa sobre el panel activo y el teclado vuelve a las filas;
+    - Nueva carpeta deja el teclado en su pregunta, se escribe el nombre, se crea la carpeta y el teclado vuelve a las
+      filas;
+  - Deshacer atenuado;
   - Ctrl/⌘+R;
   - el menú de la franja.
 - **Capturas** (`TEKIUM_SNAPSHOT_DIR`): `toolbar.png` y `settings.png`.
 
 ## Sin verificar
 
-- **Con una pantalla y un ratón reales:** el hover y el clic. Las pruebas ejecutan el comando y el evento por separado.
+- **Con una pantalla real:** el hover. Las pruebas hacen clics de puntero en una ventana sin pantalla.
 - **RTL:** el reflejo de Atrás y Adelante y el orden de los grupos.
 
 ## Alternativas descartadas

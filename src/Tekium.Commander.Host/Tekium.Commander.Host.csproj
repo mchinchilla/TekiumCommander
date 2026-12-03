@@ -7,6 +7,9 @@
     <!-- The product's version, in one place: packaging reads it (docs/adr/0025). Only this assembly takes it; the
          contract's version is the contract's (docs/adr/0015). -->
     <Version>0.5.0</Version>
+    <!-- Packaging another version (docs/adr/0032): -p:TekiumVersion, read only here. -p:Version would be global and
+         reach every project, the contract included. -->
+    <Version Condition="'$(TekiumVersion)' != ''">$(TekiumVersion)</Version>
     <!-- Brand (invariant 8): the product and publisher names Windows shows for the .exe and the installed app. -->
     <Product>TekiumCommander</Product>
     <Company>Tekium</Company>

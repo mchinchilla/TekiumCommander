@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -98,10 +99,7 @@ public sealed class ToolbarTests
             {
                 using var harness = new WindowHarness(provider, beta, Shown);
                 await harness.ShowAsync();
-                Button up = Toolbar(harness).Children.OfType<Button>().Single(b => b.Name == "ToolUp");
-
-                up.Command!.Execute(null);
-                up.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Click(harness, "ToolUp");
                 await WindowHarness.Until(() => harness.ViewModel.Left.Location == Listings.Here.Path && harness.ViewModel.Left.Rows.Count == 2);
                 await WindowHarness.Until(() => harness.Window.FocusManager?.GetFocusedElement() is ListBoxItem);
                 return (harness.ViewModel.Left.Location, harness.Window.FocusManager?.GetFocusedElement() is ListBoxItem);
@@ -110,6 +108,57 @@ public sealed class ToolbarTests
 
         Assert.Equal(Listings.Here.Path, location);
         Assert.True(rowsFocused);
+    }
+
+    /// <summary>
+    /// A real click, pointer down and up: the question the button asks keeps the keyboard, the answer is typed into it,
+    /// and the rows get the keyboard back once it closes.
+    /// </summary>
+    [Fact]
+    public async Task AClickedNewFolderAsksWithTheKeyboardInItsQuestion()
+    {
+        var fs = new Tekium.Commander.Testing.MemoryFileSystem();
+        fs.AddDirectory("/here");
+        fs.AddFile("/here/a.txt", "a");
+
+        (bool boxFocused, bool rowsFocused) = await KeyboardTests.Session().Dispatch(
+            async () =>
+            {
+                using var harness = new WindowHarness(fs, fs.Path("/here"), Shown);
+                await harness.ShowAsync();
+                Window window = harness.Window;
+                Click(harness, "ToolNewFolder");
+                await WindowHarness.Until(() => window.OwnedWindows.Count == 1 && window.OwnedWindows[0].IsVisible);
+                Window dialog = window.OwnedWindows[0];
+                TextBox box = dialog.FindControl<TextBox>("InputBox")!;
+                await WindowHarness.Until(() => box.IsFocused);
+                for (int i = 0; i < 20; i++)
+                {
+                    Dispatcher.UIThread.RunJobs(DispatcherPriority.Background);
+                    await Task.Delay(10);
+                }
+
+                bool inBox = box.IsFocused;
+                box.SelectAll();
+                dialog.KeyTextInput("made");
+                dialog.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                await WindowHarness.Until(() => window.OwnedWindows.Count == 0 && fs.Exists("/here/made"));
+                await WindowHarness.Until(() => window.FocusManager?.GetFocusedElement() is ListBoxItem);
+                return (inBox, window.FocusManager?.GetFocusedElement() is ListBoxItem);
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.True(boxFocused);
+        Assert.True(rowsFocused);
+    }
+
+    [Fact]
+    public async Task UndoIsGreyedUntilThereIsSomethingToUndo()
+    {
+        bool enabled = await InWindow(Shown, harness =>
+            Task.FromResult(Toolbar(harness).Children.OfType<Button>().Single(b => b.Name == "ToolUndo").IsEffectivelyEnabled));
+
+        Assert.False(enabled);
     }
 
     [Fact]
@@ -152,6 +201,16 @@ public sealed class ToolbarTests
         Assert.Equal("Hide the toolbar", hideHeader);
         Assert.False(afterHide);
         Assert.Equal("Show the toolbar", showHeader);
+    }
+
+    /// <summary>A real click: pointer down and up at the button's centre.</summary>
+    private static void Click(WindowHarness harness, string name)
+    {
+        Button button = Toolbar(harness).Children.OfType<Button>().Single(b => b.Name == name);
+        Point center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), harness.Window)!.Value;
+        harness.Window.MouseDown(center, MouseButton.Left);
+        harness.Window.MouseUp(center, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
     }
 
     private static StackPanel Toolbar(WindowHarness harness) => harness.Window.FindControl<StackPanel>("ToolbarPanel")!;

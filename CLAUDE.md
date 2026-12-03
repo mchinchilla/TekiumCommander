@@ -75,6 +75,7 @@ packaging/windows/build.sh [x64|arm64]                  # Setup.exe + portable c
 packaging/linux/build.sh [x64|arm64]                    # AppImage con Velopack, en un contenedor Docker (ADR 0031)
 packaging/linux/verify.sh [x64|arm64]                   # revisa su contenido; lo ejecuta con X virtual si Docker corre esa arquitectura
 packaging/linux/update-test.sh <versión vieja> [close|restart]   # una copia instalada se actualiza sola en un contenedor (ADR 0032)
+packaging/linux/update-failures.sh <versión> [arm64]   # feed ausente, rechazado, corrupto y AppImage de solo lectura: la app sigue viva
 TEKIUM_VERSION=0.5.1 packaging/linux/build.sh arm64     # empaqueta otra versión sin tocar el csproj; TEKIUM_FEED_URL=https://… fija el feed
 packaging/icons/render.sh                               # tras cambiar un SVG de assets/icons: regenera los PNG (solo macOS)
 TEKIUM_EXIT_AFTER_FIRST_RENDER=1 <publish>/TekiumCommander <ruta>   # mide arranque y navegación → frame
