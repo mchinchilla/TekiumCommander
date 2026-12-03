@@ -8,18 +8,28 @@ namespace Tekium.Commander.Operations;
 /// <summary>Runs one request to the end and reports what it did. Expected I/O results never throw (invariant 3).</summary>
 internal static class OperationRunner
 {
+    /// <param name="request">What to do.</param>
+    /// <param name="catalog">The file systems it reaches.</param>
+    /// <param name="observer">Hears progress and answers conflicts.</param>
+    /// <param name="time">Paces progress reports.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <param name="transferWidth">Files a copy or move handles at once.</param>
+    /// <returns>What the operation did.</returns>
     public static async Task<OperationReport> RunAsync(
         OperationRequest request,
         ModuleCatalog catalog,
         IOperationObserver observer,
         TimeProvider time,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int transferWidth = 1)
     {
+        // How many files at once (docs/adr/0024): 1 until providers declare what they tolerate and gain (step 2).
         using var context = new OperationContext(catalog, observer, time, cancellationToken);
+        using var transfer = new TransferWalker(context, move: request is MoveRequest, transferWidth);
         await (request switch
         {
-            CopyRequest copy => new TransferWalker(context, move: false).RunAsync(copy.Sources, copy.TargetDirectory),
-            MoveRequest moving => new TransferWalker(context, move: true).RunAsync(moving.Sources, moving.TargetDirectory),
+            CopyRequest copy => transfer.RunAsync(copy.Sources, copy.TargetDirectory),
+            MoveRequest moving => transfer.RunAsync(moving.Sources, moving.TargetDirectory),
             DeleteRequest delete => new DeleteWalker(context, delete.Permanent).RunAsync(delete.Items),
             CreateDirectoryRequest folder => CreateDirectoryAsync(context, folder),
             UndoRequest undo => new UndoPlayer(context).RunAsync(undo.Journal),
@@ -55,7 +65,7 @@ internal static class OperationRunner
         }
         else if (created.Value is DirectoryCreated)
         {
-            context.Journal.Steps.Add(new UndoCreatedDirectory(request.Path));
+            context.Record(new UndoCreatedDirectory(request.Path));
             context.Done();
         }
 

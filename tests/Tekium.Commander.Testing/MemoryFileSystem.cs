@@ -273,19 +273,74 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
 
     // ---- IWritableFileSystemProvider ----
 
-    public ValueTask<CreateFileResult> CreateFileAsync(VfsPath path, CancellationToken cancellationToken)
+    /// <summary>
+    /// When set, every create waits for it first, counted: a test sees how many creates are in flight at once, then
+    /// opens it. Cancelling the call while it waits answers <see cref="Cancelled"/>.
+    /// </summary>
+    public Task? CreateGate { get; set; }
+
+    /// <summary>Every create yields first, so files handled at once really interleave on the thread pool.</summary>
+    public bool YieldOnCreate { get; set; }
+
+    /// <summary>Creates waiting at <see cref="CreateGate"/> now.</summary>
+    public int AtCreateGate => Volatile.Read(ref _atCreateGate);
+
+    /// <summary>The most creates in flight at once, gate or not.</summary>
+    public int PeakCreates => Volatile.Read(ref _peakCreates);
+
+    private int _atCreateGate;
+    private int _creating;
+    private int _peakCreates;
+
+    public async ValueTask<CreateFileResult> CreateFileAsync(VfsPath path, CancellationToken cancellationToken)
+    {
+        int creating = Interlocked.Increment(ref _creating);
+        int peak;
+        while (creating > (peak = Volatile.Read(ref _peakCreates)) && Interlocked.CompareExchange(ref _peakCreates, creating, peak) != peak)
+        {
+        }
+
+        try
+        {
+            if (YieldOnCreate)
+            {
+                await Task.Yield();
+            }
+
+            if (CreateGate is { } gate)
+            {
+                Interlocked.Increment(ref _atCreateGate);
+                try
+                {
+                    await Task.WhenAny(gate, Task.Delay(Timeout.Infinite, cancellationToken)).ConfigureAwait(false);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _atCreateGate);
+                }
+            }
+
+            return Create(path, cancellationToken);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _creating);
+        }
+    }
+
+    private CreateFileResult Create(VfsPath path, CancellationToken cancellationToken)
     {
         lock (_gate)
         {
             Record($"create {path.Path}");
             if (cancellationToken.IsCancellationRequested)
             {
-                return ValueTask.FromResult<CreateFileResult>(new Cancelled());
+                return new Cancelled();
             }
 
             if (Fault(MemoryOp.CreateFile, path.Path, 0) is { } fault)
             {
-                return ValueTask.FromResult<CreateFileResult>(fault switch
+                return fault switch
                 {
                     MemoryFault.Denied => new Denied(path),
                     MemoryFault.Locked => new Locked(path, null),
@@ -293,23 +348,23 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
                     MemoryFault.InvalidName => new InvalidName(path),
                     MemoryFault.Unavailable => new Unavailable(path, UnavailableReason.ConnectionLost),
                     _ => new Failed(path, 5),
-                });
+                };
             }
 
             if (_nodes.ContainsKey(path.Path))
             {
-                return ValueTask.FromResult<CreateFileResult>(new AlreadyExists(path));
+                return new AlreadyExists(path);
             }
 
             if (!ParentIsDirectory(path.Path))
             {
-                return ValueTask.FromResult<CreateFileResult>(new NotFound(path));
+                return new NotFound(path);
             }
 
             var node = new Node(FileEntryKind.File) { LastWrite = DateTime.UtcNow.Ticks, Mode = 0b110_100_100 };
             _nodes[path.Path] = node;
 #pragma warning disable CA2000 // Ownership of the handle passes to the caller with the result.
-            return ValueTask.FromResult<CreateFileResult>(new FileCreated(new Writer(this, path, node)));
+            return new FileCreated(new Writer(this, path, node));
 #pragma warning restore CA2000
         }
     }

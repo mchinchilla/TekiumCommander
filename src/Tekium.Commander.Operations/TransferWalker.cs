@@ -12,10 +12,18 @@ namespace Tekium.Commander.Operations;
 /// Copies or moves entries into a folder (docs/adr/0013). Every file is written to a temporary sibling and renamed into
 /// place, so nothing is ever left truncated under its real name; a move deletes its source only once the copy is in
 /// place; one entry's failure is reported and the walk goes on.
+/// <para>
+/// Up to <paramref name="width"/> files at once (docs/adr/0024): one walk handles folders in order, and each file runs
+/// its whole cycle as a task holding one slot. A folder waits for its files before it ends, so a move deletes its
+/// source only after them and the journal keeps a folder before its contents. Width 1 is this same path.
+/// </para>
 /// </summary>
-internal sealed class TransferWalker(OperationContext context, bool move)
+internal sealed class TransferWalker(OperationContext context, bool move, int width) : IDisposable
 {
     private const int MaxAlternatives = 10_000;
+
+    /// <summary>One per file in flight. The walk never holds one, and a file holds one and waits for no other.</summary>
+    private readonly SemaphoreSlim _slots = new(width, width);
 
     /// <summary>Identities of the target folder and its ancestors: a source folder among them would go into itself.</summary>
     private HashSet<EntryIdentity> _targetLineage = [];
@@ -54,17 +62,81 @@ internal sealed class TransferWalker(OperationContext context, bool move)
         }
 
         context.EndScan();
+        List<Task<Step>> running = [];
+        bool stopped = false;
         foreach ((IFileSystemProvider provider, EntrySnapshot entry) in roots)
         {
             if (context.Token.IsCancellationRequested
-                || await TransferAsync(provider, entry, writable, targetDirectory, Walk.NameOf(entry.Path)).ConfigureAwait(false) == Step.Stop)
+                || await StartAsync(running, provider, entry, writable, targetDirectory, Walk.NameOf(entry.Path)).ConfigureAwait(false) == Step.Stop)
             {
-                context.Finish(OperationEnd.Cancelled);
-                return;
+                stopped = true;
+                break;
             }
         }
 
-        context.Finish(OperationEnd.Completed);
+        // Never finished with files still in flight: their results, and their temporary files, are this operation's.
+        (bool filesStopped, _) = await JoinAsync(running).ConfigureAwait(false);
+        context.Finish(stopped || filesStopped ? OperationEnd.Cancelled : OperationEnd.Completed);
+    }
+
+    public void Dispose() => _slots.Dispose();
+
+    /// <summary>
+    /// Starts one entry. A file runs as a task once a slot is free, its result collected by <see cref="JoinAsync"/>; the
+    /// rest (folders, links) runs here, in walk order.
+    /// </summary>
+    /// <returns>The entry's step when it ran here; <see cref="Step.Done"/> once a file started; Stop when stopped.</returns>
+    private async ValueTask<Step> StartAsync(List<Task<Step>> running, IFileSystemProvider from, EntrySnapshot entry, IWritableFileSystemProvider to, VfsPath folder, string name)
+    {
+        if (entry.Kind != FileEntryKind.File)
+        {
+            return await TransferAsync(from, entry, to, folder, name).ConfigureAwait(false);
+        }
+
+        // Not cancellable: a slot frees as soon as a file ends, and a stop ends every file in flight.
+        await _slots.WaitAsync().ConfigureAwait(false);
+        if (context.Token.IsCancellationRequested)
+        {
+            _slots.Release();
+            return Step.Stop;
+        }
+
+        running.Add(FileTaskAsync(from, entry, to, folder, name));
+        return Step.Done;
+    }
+
+    private async Task<Step> FileTaskAsync(IFileSystemProvider from, EntrySnapshot entry, IWritableFileSystemProvider to, VfsPath folder, string name)
+    {
+        try
+        {
+            Step step = await TransferAsync(from, entry, to, folder, name).ConfigureAwait(false);
+            if (step == Step.Stop)
+            {
+                context.Stop();   // a cancel answered to a question, or a cancelled call: the others stop too
+            }
+
+            return step;
+        }
+        finally
+        {
+            _slots.Release();
+        }
+    }
+
+    /// <summary>Waits for every file started in one folder.</summary>
+    /// <returns>Whether one stopped, and whether all of them were done.</returns>
+    private static async ValueTask<(bool Stopped, bool Complete)> JoinAsync(List<Task<Step>> running)
+    {
+        Step[] steps = await Task.WhenAll(running).ConfigureAwait(false);
+        bool stopped = false;
+        bool complete = true;
+        foreach (Step step in steps)
+        {
+            stopped |= step == Step.Stop;
+            complete &= step == Step.Done;
+        }
+
+        return (stopped, complete);
     }
 
     /// <returns>The sources that exist, or null when cancelled.</returns>
@@ -175,21 +247,34 @@ internal sealed class TransferWalker(OperationContext context, bool move)
         }
 
         bool complete = true;
+        bool stopped = false;
+        List<Task<Step>> running = [];
         foreach (EntrySnapshot child in children)
         {
             if (context.Token.IsCancellationRequested)
             {
-                return Step.Stop;
+                stopped = true;
+                break;
             }
 
-            Step step = await TransferAsync(from, child, to, target, Walk.NameOf(child.Path)).ConfigureAwait(false);
+            Step step = await StartAsync(running, from, child, to, target, Walk.NameOf(child.Path)).ConfigureAwait(false);
             if (step == Step.Stop)
             {
-                return Step.Stop;
+                stopped = true;
+                break;
             }
 
             complete &= step == Step.Done;
         }
+
+        // This folder's files end before it does: a move deletes the source after them, and undo sees them first.
+        (bool filesStopped, bool filesComplete) = await JoinAsync(running).ConfigureAwait(false);
+        if (stopped || filesStopped)
+        {
+            return Step.Stop;
+        }
+
+        complete &= filesComplete;
 
         if (!move)
         {
@@ -587,14 +672,14 @@ internal sealed class TransferWalker(OperationContext context, bool move)
     {
         if (mode == RenameMode.Replace)
         {
-            context.Journal.Lost.Add(new NotUndoable(target, NotUndoableReason.Overwritten));
+            context.RecordLost(new NotUndoable(target, NotUndoableReason.Overwritten));
             return;
         }
 
         StatResult stat = await to.StatAsync(target, CancellationToken.None).ConfigureAwait(false);
         if (stat.Value is Found found)
         {
-            context.Journal.Steps.Add(new UndoCreatedFile(found.Entry));
+            context.Record(new UndoCreatedFile(found.Entry));
         }
     }
 
@@ -636,14 +721,14 @@ internal sealed class TransferWalker(OperationContext context, bool move)
 
     private Step Journaled(UndoStep step)
     {
-        context.Journal.Steps.Add(step);
+        context.Record(step);
         return Step.Done;
     }
 
     /// <summary>A folder moved with one rename: its content went with it.</summary>
     private Step Moved(VfsPath target, VfsPath source)
     {
-        context.Journal.Steps.Add(new UndoMove(target, source));
+        context.Record(new UndoMove(target, source));
         context.Done();
         return Step.Done;
     }
@@ -658,7 +743,7 @@ internal sealed class TransferWalker(OperationContext context, bool move)
     {
         if (mode == RenameMode.Replace)
         {
-            context.Journal.Lost.Add(new NotUndoable(target, NotUndoableReason.Overwritten));
+            context.RecordLost(new NotUndoable(target, NotUndoableReason.Overwritten));
         }
 
         return Moved(target, source);

@@ -78,7 +78,7 @@ internal sealed class DeleteWalker(OperationContext context, bool permanent)
                 step = await DeleteTreeAsync(writable, entry).ConfigureAwait(false);
                 if (context.Report.Done > before)
                 {
-                    context.Journal.Lost.Add(new NotUndoable(entry.Path, NotUndoableReason.DeletedPermanently));
+                    context.RecordLost(new NotUndoable(entry.Path, NotUndoableReason.DeletedPermanently));
                 }
             }
             else
@@ -184,7 +184,7 @@ internal sealed class DeleteWalker(OperationContext context, bool permanent)
 
     private Step Trashed(TrashedEntry entry)
     {
-        context.Journal.Steps.Add(new UndoTrash(entry));
+        context.Record(new UndoTrash(entry));
         return Gone();
     }
 

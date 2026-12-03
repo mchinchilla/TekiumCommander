@@ -1,6 +1,6 @@
 # 0024 — Varios archivos a la vez dentro de una operación
 
-**Estado:** propuesto · 2026-12-02 · M5
+**Estado:** en curso (paso 1 hecho) · 2026-12-02 · M5
 
 ## Contexto
 
@@ -177,3 +177,16 @@ medición.
 2. Contrato 0.7 y las declaraciones: local, archivos comprimidos y SFTP.
 3. SFTP: presupuesto por conexión y retiro al quedar inactiva. Tests contra OpenSSH.
 4. Medición y ancho final. Se actualizan este ADR y PLAN.
+
+## Paso 1: hecho
+
+- `TransferWalker` recibe el ancho; `OperationRunner` lo pasa, y por ahora vale 1 para todos.
+- `OperationContext`:
+  - contadores, informe, registro y progreso cambian bajo un `Lock`; el registro pasa por `Record` y `RecordLost`;
+  - `Stop()` cancela **fuera** del candado, porque los callbacks del token corren en quien cancela;
+  - las preguntas esperan su turno sin cancelación: la pregunta abierta termina con la parada, y entonces las que
+    esperaban ven el token cancelado y responden "cancelar" sin preguntar.
+- Un archivo que se detiene (cancelación o "cancelar") detiene la operación entera.
+- Pruebas en `ParallelTests`, con puertas en `MemoryFileSystem` (`CreateGate`, `PeakCreates`) y nunca esperas de
+  tiempo. Cada una se verificó con una mutación que la pone en rojo, salvo la comprobación del token en el bucle de
+  raíces: es redundante con la de después de tomar la plaza.
