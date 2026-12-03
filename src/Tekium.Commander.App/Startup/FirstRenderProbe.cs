@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.ViewModels;
 
@@ -11,7 +12,8 @@ namespace Tekium.Commander.App.Startup;
 /// <summary>
 /// Startup sequencing plus the PLAN.md §4 measurements in the real app. Two numbers when tracing:
 /// <list type="bullet">
-/// <item><c>main->first-render</c>: process start to the first frame showing the first panel's rows (cold start).</item>
+/// <item><c>main->first-render</c>: process start to the first frame showing the first panel's rows (cold start), and
+/// the UI language: a language other than English only when its catalog was found (packaging checks it, docs/adr/0025).</item>
 /// <item><c>navigate->render</c>: listing the same directory again with the window up, to the frame showing it.</item>
 /// <item><c>navigate->complete</c>: when that frame was a names-only first look, to the frame with the full listing.</item>
 /// <item><c>plugins</c>: loading the plugins, after the first frame (docs/adr/0018).</item>
@@ -23,14 +25,14 @@ namespace Tekium.Commander.App.Startup;
 internal static class FirstRenderProbe
 {
     /// <summary>Completes once the current content has been rendered (two animation frames).</summary>
-    public static Task FirstFrameAsync(TopLevel topLevel, StartupOptions options, PanelViewModel panel)
+    public static Task FirstFrameAsync(TopLevel topLevel, StartupOptions options, PanelViewModel panel, Strings strings)
     {
         var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         AfterRender(topLevel, () =>
         {
             if (options.Trace.Print)
             {
-                Print($"startup: main->first-render {Since(options.StartedAt):F1} ms; rows {panel.Rows.Count}; realized {panel.Rows.MaterializedCount}");
+                Print($"startup: main->first-render {Since(options.StartedAt):F1} ms; rows {panel.Rows.Count}; realized {panel.Rows.MaterializedCount}; language {strings.Language.Name}");
             }
 
             rendered.SetResult();

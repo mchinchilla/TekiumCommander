@@ -16,7 +16,8 @@ M4: `.tar.gz` y una interfaz para descargar plugins. M5 hecho el 2026-12-02: SFT
 (ADR 0021); contrato 0.5 para sistemas remotos (ADR 0022); plugin con aceptación en la ventana y contrato 0.6 (ADR 0023);
 la subida mantiene escrituras en vuelo y los enlaces se resuelven juntos (ADR 0023
 §5 y §7). Una operación copia hasta 16 archivos a la vez cuando un extremo gana con ello (ADR 0024, contrato 0.7): a
-+50 ms, 100 archivos pequeños suben en 8,1 s, contra 16,7 s de OpenSSH (antes 105,6 s).
++50 ms, 100 archivos pequeños suben en 8,1 s, contra 16,7 s de OpenSSH (antes 105,6 s). M6 en curso (ADR 0025):
+`.app` de macOS por arquitectura, firmado ad hoc y verificado en solo lectura; Windows portable y Linux, pendientes.
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---
@@ -69,6 +70,7 @@ la subida mantiene escrituras en vuelo y los enlaces se resuelven juntos (ADR 00
 | D42 | **Al listar en SFTP, los enlaces se resuelven juntos, hasta 32 a la vez, sobre la misma conexión** ([ADR 0023](docs/adr/0023-plugin-sftp.md) §7) | Saber si un enlace lleva a una carpeta hace falta para ordenar y dibujar el panel; de a uno, 1 000 enlaces eran 2 000 idas y vueltas |
 | D43 | **El `.part` del plugin SFTP se queda: es parte de "nunca por ruta"; su commit va por la entrada (`UpdateStatus`, `MoveTo`). Costo por archivo fijado en un test (19 peticiones)** ([ADR 0023](docs/adr/0023-plugin-sftp.md) §8) | SSH.NET resuelve toda ruta que abre o renombra: crear o renombrar por ruta sobre un enlace a nada crearía su destino. El commit por ruta ya lo hacía (bug corregido) |
 | D44 | **Hasta 16 archivos a la vez dentro de una operación cuando un extremo gana con ello (`MaxConcurrentTransfers`, `GainsFromConcurrentTransfers`, contrato 0.7); preguntas de a una; presupuesto de subida por conexión** ([ADR 0024](docs/adr/0024-copias-en-paralelo.md)) | Por SFTP cada archivo pequeño cuesta 19 idas y vueltas necesarias en serie; solaparlas es lo único que cierra la brecha con OpenSSH (6,3×) |
+| D45 | **Empaque: scripts por sistema en `packaging/` sobre la salida de `publish`; la carpeta de instalación es de solo lectura y lo que agrega el usuario va a su carpeta de datos; `.app` ad hoc por arquitectura (`com.tekium.commander`, macOS 14), Windows `.zip` portable, AppImage y `.deb`** ([ADR 0025](docs/adr/0025-empaque.md)) | Las herramientas de cada sistema quedan fuera del build; un bundle firmado no admite archivos sueltos; la firma real llega sin cambiar el empaque |
 
 ### Descartado explícitamente
 MediatR / CQRS (no hay escrituras que separar de lecturas) · Event sourcing · Repositorios sobre el filesystem · Fody · `DllImport` con marshalling clásico · `ReflectionBinding` en XAML · `.resx` con satellite assemblies · `ResourceManager`.

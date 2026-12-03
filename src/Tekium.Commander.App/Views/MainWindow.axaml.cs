@@ -66,7 +66,7 @@ internal sealed partial class MainWindow : Window
         // the slower one. The left panel renders first; the right one fills in right after.
         await _viewModel.Left.LoadAsync(_options.InitialPath);
         LeftPanel.FocusRows();
-        await FirstRenderProbe.FirstFrameAsync(this, _options, _viewModel.Left);
+        await FirstRenderProbe.FirstFrameAsync(this, _options, _viewModel.Left, _viewModel.Strings);
         // A names-first look is still completing: reads of one directory serialize in the kernel, so the right panel
         // would only queue behind it and slow it down (docs/adr/0012).
         await _viewModel.Left.Completed;

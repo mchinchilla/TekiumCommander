@@ -4,6 +4,9 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>TekiumCommander</AssemblyName>
     <RootNamespace>Tekium.Commander.Host</RootNamespace>
+    <!-- The product's version, in one place: packaging reads it (docs/adr/0025). Only this assembly takes it; the
+         contract's version is the contract's (docs/adr/0015). -->
+    <Version>0.5.0</Version>
   </PropertyGroup>
 
   <!-- Publishing: ReadyToRun composite + plugins, NOT Native AOT (D7). Composite requires self-contained;
