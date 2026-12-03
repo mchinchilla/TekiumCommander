@@ -59,13 +59,13 @@ public sealed class SftpWindowTests : IDisposable
         Task<Task> leftGoing = Posted(left.GoToLocationAsync);
         Task<Task> rightGoing = Posted(right.GoToLocationAsync);
 
-        (DialogWindow key, TimeSpan longestJob) = await WaitDialogAsync(harness.Window);
+        (DialogWindow key, TimeSpan longestJob) = await WaitDialogAsync(harness.Window, () => State(left, server));
         Assert.True(longestJob < TimeSpan.FromMilliseconds(250), $"the UI thread was held {longestJob.TotalMilliseconds:F0} ms while connecting");
         Assert.Equal("Unknown server", key.Title);
         Assert.Contains("SHA256:" + server.HostKeyFingerprint, Texts(key));
         Choice(key, "Trust this time").Command!.Execute(null);
 
-        (DialogWindow password, _) = await WaitDialogAsync(harness.Window);
+        (DialogWindow password, _) = await WaitDialogAsync(harness.Window, () => State(left, server));
         Assert.Equal("Sign in", password.Title);
         password.KeyTextInput(SshTestServer.Password);
         Press(password, PhysicalKey.Enter);
@@ -99,7 +99,7 @@ public sealed class SftpWindowTests : IDisposable
 
         left.Location = $"sftp://{SshTestServer.User}@{SshTestServer.Host}:{server.Port}{SshTestServer.Home}";
         Task going = left.GoToLocationAsync();
-        (DialogWindow key, _) = await WaitDialogAsync(harness.Window);
+        (DialogWindow key, _) = await WaitDialogAsync(harness.Window, () => State(left, server));
         Press(key, PhysicalKey.Enter);   // Enter declines: trusting is never the default
         await WindowHarness.Until(() => going.IsCompleted);
 
@@ -119,13 +119,13 @@ public sealed class SftpWindowTests : IDisposable
 
         left.Location = $"sftp://{SshTestServer.User}@{SshTestServer.Host}:{server.Port}{SshTestServer.Home}";
         Task going = left.GoToLocationAsync();
-        Choice((await WaitDialogAsync(harness.Window)).Dialog, "Trust this time").Command!.Execute(null);
-        DialogWindow first = (await WaitDialogAsync(harness.Window)).Dialog;
+        Choice((await WaitDialogAsync(harness.Window, () => State(left, server))).Dialog, "Trust this time").Command!.Execute(null);
+        DialogWindow first = (await WaitDialogAsync(harness.Window, () => State(left, server))).Dialog;
         Assert.DoesNotContain("That was not accepted. Try again.", Texts(first));
         first.KeyTextInput("wrong");
         Press(first, PhysicalKey.Enter);
 
-        DialogWindow second = (await WaitDialogAsync(harness.Window)).Dialog;
+        DialogWindow second = (await WaitDialogAsync(harness.Window, () => State(left, server))).Dialog;
         Assert.Contains("That was not accepted. Try again.", Texts(second));
         Assert.Equal(string.Empty, second.FindControl<TextBox>("InputBox")!.Text);
         second.KeyTextInput(SshTestServer.Password);
@@ -147,13 +147,18 @@ public sealed class SftpWindowTests : IDisposable
     /// Pumps the UI thread until a dialog is open and active, measuring the longest single run of UI work: a connect
     /// that blocked the UI thread would show up as one long run.
     /// </summary>
-    private static async Task<(DialogWindow Dialog, TimeSpan LongestJob)> WaitDialogAsync(Window owner)
+    private static async Task<(DialogWindow Dialog, TimeSpan LongestJob)> WaitDialogAsync(Window owner, Func<string> state)
     {
         TimeSpan longest = TimeSpan.Zero;
         long deadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 30;
         while (!(owner.OwnedWindows.Count == 1 && owner.OwnedWindows[0] is DialogWindow { IsVisible: true, IsActive: true }))
         {
-            Assert.True(Stopwatch.GetTimestamp() < deadline, "no dialog within 30 s");
+            if (Stopwatch.GetTimestamp() >= deadline)
+            {
+                // Once in CI (Ubuntu) the host key question never showed: say what the window and the server were doing.
+                Assert.Fail($"no dialog within 30 s. Owned windows: {Owned(owner)}. {state()}");
+            }
+
             long started = Stopwatch.GetTimestamp();
             Dispatcher.UIThread.RunJobs();
             TimeSpan job = Stopwatch.GetElapsedTime(started);
@@ -164,6 +169,14 @@ public sealed class SftpWindowTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         return ((DialogWindow)owner.OwnedWindows[0], longest);
     }
+
+    private static string Owned(Window owner) =>
+        owner.OwnedWindows.Count == 0
+            ? "none"
+            : string.Join(", ", owner.OwnedWindows.Select(w => $"{w.GetType().Name} '{w.Title}' visible={w.IsVisible} active={w.IsActive}"));
+
+    private static string State(PanelViewModel panel, SshTestServer server) =>
+        $"Panel: {panel.State.Value?.GetType().Name}, message '{panel.Message}'. sshd:\n{server.SshdLog()}";
 
     private static Task<Task> Posted(Func<Task> action)
     {

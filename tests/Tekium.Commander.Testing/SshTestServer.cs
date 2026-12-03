@@ -162,6 +162,13 @@ internal sealed class SshTestServer : IDisposable
         return output;
     }
 
+    /// <summary>What sshd said so far (it logs to the container's output, <c>-e</c>), last lines first cut: for a failure message.</summary>
+    public string SshdLog(int lines = 20)
+    {
+        Run("docker", ["logs", "--tail", lines.ToString(CultureInfo.InvariantCulture), _container], out string output);
+        return output;
+    }
+
     /// <summary>The SFTP requests the server logged so far, one line each ("request N: …"), oldest first. Only on a
     /// server started with request tracing.</summary>
     public IReadOnlyList<string> SftpRequests()
