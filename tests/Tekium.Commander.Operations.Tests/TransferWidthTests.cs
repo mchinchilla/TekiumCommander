@@ -41,6 +41,18 @@ public sealed class TransferWidthTests
         Assert.False(((IFileSystemProvider)local).GainsFromConcurrentTransfers);
     }
 
+    /// <summary>Copies to and from a server go several at once; the cap holds them.</summary>
+    [Fact]
+    public async Task LocalAndSftpGoSeveralAtOnce()
+    {
+        var local = new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs());
+        await using var sessions = new Tekium.Commander.Plugin.Sftp.Sessions.SftpSessions((_, _) => throw new InvalidOperationException("never connects"));
+        var sftp = new Tekium.Commander.Plugin.Sftp.Files.SftpFileSystem(sessions);
+
+        Assert.Equal(8, TransferWidth.Of(sftp, [local]));
+        Assert.Equal(8, TransferWidth.Of(local, [sftp]));
+    }
+
     /// <summary>The engine takes the width from the providers when no test forces one.</summary>
     [Fact]
     public async Task TheEngineCopiesAsWideAsTheProvidersAllow()

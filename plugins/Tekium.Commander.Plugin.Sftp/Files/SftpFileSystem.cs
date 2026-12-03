@@ -21,21 +21,27 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
 
     /// <summary>
     /// Requests from several calls go out together on the one connection, as a listing's links already do (docs/adr/0023
-    /// §7). It does not yet claim to gain from it: a refused upload still closes the connection under the others, and
-    /// the in-flight bound is per upload; both change first (docs/adr/0024, step 3).
+    /// §7). Safe alongside each other: a connection retired under them waits for them (docs/adr/0024 §5), and their
+    /// uploads share one budget (§6).
     /// </summary>
     public int MaxConcurrentTransfers => 8;
+
+    /// <summary>Every request is a round trip: files at once overlap them (docs/adr/0024).</summary>
+    public bool GainsFromConcurrentTransfers => true;
 
     /// <summary>Links whose target is asked at once: a few round trips for hundreds of links, a modest load on the server.</summary>
     private const int LinkProbes = 32;
 
     public async ValueTask<ListResult> ListAsync(VfsPath path, CancellationToken cancellationToken)
     {
-        (SftpClient? client, UnavailableReason? refused) = await ClientAsync(path, cancellationToken).ConfigureAwait(false);
-        if (client is null)
+        (SessionLease? lease, UnavailableReason? refused) = await LeaseAsync(path, cancellationToken).ConfigureAwait(false);
+        if (lease is null)
         {
             return refused is { } reason ? new Unavailable(path, reason) : new Cancelled();
         }
+
+        using SessionLease held = lease;
+        SftpClient client = lease.Client;
 
         try
         {
@@ -94,11 +100,14 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
 
     public async ValueTask<StatResult> StatAsync(VfsPath path, CancellationToken cancellationToken)
     {
-        (SftpClient? client, UnavailableReason? refused) = await ClientAsync(path, cancellationToken).ConfigureAwait(false);
-        if (client is null)
+        (SessionLease? lease, UnavailableReason? refused) = await LeaseAsync(path, cancellationToken).ConfigureAwait(false);
+        if (lease is null)
         {
             return refused is { } reason ? new Unavailable(path, reason) : new Cancelled();
         }
+
+        using SessionLease held = lease;
+        SftpClient client = lease.Client;
 
         try
         {
@@ -123,11 +132,14 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
 
     public async ValueTask<OpenReadResult> OpenReadAsync(VfsPath path, CancellationToken cancellationToken)
     {
-        (SftpClient? client, UnavailableReason? refused) = await ClientAsync(path, cancellationToken).ConfigureAwait(false);
-        if (client is null)
+        (SessionLease? lease, UnavailableReason? refused) = await LeaseAsync(path, cancellationToken).ConfigureAwait(false);
+        if (lease is null)
         {
             return refused is { } reason ? new Unavailable(path, reason) : new Cancelled();
         }
+
+        using SessionLease held = lease;
+        SftpClient client = lease.Client;
 
         try
         {
@@ -140,7 +152,7 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
 
             SftpFileStream stream = await client.OpenAsync(path.Path, FileMode.Open, FileAccess.Read, cancellationToken).ConfigureAwait(false);
 #pragma warning disable CA2000 // Ownership of the handle passes to the caller with the result.
-            return new Opened(new SftpReadHandle(sessions, client, stream, path, attributes.Size));
+            return new Opened(new SftpReadHandle(sessions, lease.Hold(), stream, path, attributes.Size));
 #pragma warning restore CA2000
         }
         catch (Exception exception) when (SftpFailure.IsExpected(exception, client))
@@ -165,11 +177,14 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
     /// </summary>
     public async ValueTask<CreateFileResult> CreateFileAsync(VfsPath path, CancellationToken cancellationToken)
     {
-        (SftpClient? client, UnavailableReason? refused) = await ClientAsync(path, cancellationToken).ConfigureAwait(false);
-        if (client is null)
+        (SessionLease? lease, UnavailableReason? refused) = await LeaseAsync(path, cancellationToken).ConfigureAwait(false);
+        if (lease is null)
         {
             return refused is { } reason ? new Unavailable(path, reason) : new Cancelled();
         }
+
+        using SessionLease held = lease;
+        SftpClient client = lease.Client;
 
         try
         {
@@ -183,7 +198,7 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
             string part = RemotePaths.Join(RemotePaths.Parent(path.Path) ?? "/", SftpWriteHandle.PartName());
             // Opening is not cancellable once sent (the upload owns the remote file): bounded by the operation timeout.
 #pragma warning disable CA2000 // Ownership of the handle passes to the caller with the result.
-            return new FileCreated(await SftpWriteHandle.OpenAsync(sessions, client, path, part).ConfigureAwait(false));
+            return new FileCreated(await SftpWriteHandle.OpenAsync(sessions, lease, path, part).ConfigureAwait(false));
 #pragma warning restore CA2000
         }
         catch (Exception exception) when (SftpFailure.IsExpected(exception, client))
@@ -203,11 +218,14 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
 
     public async ValueTask<CreateDirectoryResult> CreateDirectoryAsync(VfsPath path, CancellationToken cancellationToken)
     {
-        (SftpClient? client, UnavailableReason? refused) = await ClientAsync(path, cancellationToken).ConfigureAwait(false);
-        if (client is null)
+        (SessionLease? lease, UnavailableReason? refused) = await LeaseAsync(path, cancellationToken).ConfigureAwait(false);
+        if (lease is null)
         {
             return refused is { } reason ? new Unavailable(path, reason) : new Cancelled();
         }
+
+        using SessionLease held = lease;
+        SftpClient client = lease.Client;
 
         try
         {
@@ -236,11 +254,14 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
 
     public async ValueTask<RenameResult> RenameAsync(VfsPath source, VfsPath target, RenameMode mode, CancellationToken cancellationToken)
     {
-        (SftpClient? client, UnavailableReason? refused) = await ClientAsync(source, cancellationToken).ConfigureAwait(false);
-        if (client is null)
+        (SessionLease? lease, UnavailableReason? refused) = await LeaseAsync(source, cancellationToken).ConfigureAwait(false);
+        if (lease is null)
         {
             return refused is { } reason ? new Unavailable(source, reason) : new Cancelled();
         }
+
+        using SessionLease held = lease;
+        SftpClient client = lease.Client;
 
         try
         {
@@ -297,11 +318,14 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
 
     public async ValueTask<ResolveResult> ResolveAsync(VfsPath path, CancellationToken cancellationToken)
     {
-        (SftpClient? client, UnavailableReason? refused) = await ClientAsync(path, cancellationToken).ConfigureAwait(false);
-        if (client is null)
+        (SessionLease? lease, UnavailableReason? refused) = await LeaseAsync(path, cancellationToken).ConfigureAwait(false);
+        if (lease is null)
         {
             return refused is { } reason ? new Unavailable(path, reason) : new Cancelled();
         }
+
+        using SessionLease held = lease;
+        SftpClient client = lease.Client;
 
         try
         {
@@ -326,11 +350,14 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
 
     public async ValueTask<DeleteResult> DeleteAsync(VfsPath path, CancellationToken cancellationToken)
     {
-        (SftpClient? client, UnavailableReason? refused) = await ClientAsync(path, cancellationToken).ConfigureAwait(false);
-        if (client is null)
+        (SessionLease? lease, UnavailableReason? refused) = await LeaseAsync(path, cancellationToken).ConfigureAwait(false);
+        if (lease is null)
         {
             return refused is { } reason ? new Unavailable(path, reason) : new Cancelled();
         }
+
+        using SessionLease held = lease;
+        SftpClient client = lease.Client;
 
         try
         {
@@ -365,17 +392,18 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
         }
     }
 
-    private async ValueTask<(SftpClient? Client, UnavailableReason? Refused)> ClientAsync(VfsPath path, CancellationToken cancellationToken)
+    /// <summary>A use of the path's server, held for the call (docs/adr/0024 §5), or why there is none.</summary>
+    private async ValueTask<(SessionLease? Lease, UnavailableReason? Refused)> LeaseAsync(VfsPath path, CancellationToken cancellationToken)
     {
         if (path.Authority is not { } authority)
         {
             return (null, UnavailableReason.Unreachable);   // an sftp path always names its server (docs/adr/0022)
         }
 
-        ConnectResult session = await sessions.GetAsync(authority, cancellationToken).ConfigureAwait(false);
+        (SessionLease? lease, ConnectResult session) = await sessions.LeaseAsync(authority, cancellationToken).ConfigureAwait(false);
         return session switch
         {
-            Connected connected => (connected.Client, null),
+            Connected => (lease, null),
             ConnectRefused refused => (null, refused.Reason),
             Cancelled => (null, null),
         };

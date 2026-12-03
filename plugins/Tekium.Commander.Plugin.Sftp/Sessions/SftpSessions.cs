@@ -10,6 +10,11 @@ namespace Tekium.Commander.Plugin.Sftp.Sessions;
 /// while it runs wait for the same attempt, so a panel and a copy never ask for the same password twice. A caller that
 /// gives up stops waiting, not the attempt others wait on. A failed attempt is not kept: the next call tries again.
 /// A connection that dropped is replaced on the next call, never in the middle of one: a write is never retried.
+/// <para>
+/// Calls and open handles hold a <see cref="SessionLease"/> (docs/adr/0024 §5): a connection retired because it holds
+/// something only closing releases stops being handed out at once, and closes when the last lease on it ends, so files
+/// copied alongside are not cut off. A lost connection closes at once: the others are failing already.
+/// </para>
 /// </summary>
 internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTimeout) : IAsyncDisposable
 {
@@ -28,7 +33,72 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
     private readonly Dictionary<VfsAuthority, Task<ConnectResult>> _sessions = [];
     private readonly CancellationTokenSource _closing = new();
     private readonly List<Task> _dropping = [];
+    /// <summary>
+    /// By client, compared by reference. Keyed as object: a field of a type over SftpClient would load SSH.NET when the
+    /// plugin registers, and it loads on the first connection (docs/adr/0023 §1).
+    /// </summary>
+    private readonly Dictionary<object, SessionUsage> _usage = new(ReferenceEqualityComparer.Instance);
     private bool _closed;
+
+    /// <summary>
+    /// A use of the server's connection, connecting if needed: the connection, held until the lease is disposed, or why
+    /// there is none (<see cref="ConnectRefused"/>, <see cref="Cancelled"/>).
+    /// </summary>
+    public async ValueTask<(SessionLease? Lease, ConnectResult Result)> LeaseAsync(VfsAuthority authority, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            ConnectResult result = await GetAsync(authority, cancellationToken).ConfigureAwait(false);
+            if (result.Value is not Connected connected)
+            {
+                return (null, result);
+            }
+
+            lock (_lock)
+            {
+                if (IsCurrent(authority, connected.Client))
+                {
+                    if (!_usage.TryGetValue(connected.Client, out SessionUsage? usage))
+                    {
+                        usage = new SessionUsage(Files.UploadSource.MaxInFlight);
+                        _usage[connected.Client] = usage;
+                    }
+
+                    usage.Count++;
+                    return (new SessionLease(this, connected.Client, usage), result);
+                }
+            }
+
+            // Retired or dropped since it was handed out: the next round connects again.
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return (null, new Cancelled());
+            }
+        }
+    }
+
+    /// <summary>Another lease on a connection a live lease already holds: it cannot be closing for retirement.</summary>
+    internal SessionLease Hold(SftpClient client, SessionUsage usage)
+    {
+        lock (_lock)
+        {
+            usage.Count++;
+        }
+
+        return new SessionLease(this, client, usage);
+    }
+
+    internal void Release(SftpClient client, SessionUsage usage)
+    {
+        lock (_lock)
+        {
+            usage.Count--;
+            if (usage.Count == 0 && usage.Retiring && !usage.Closing)
+            {
+                StartClosing(client, usage);
+            }
+        }
+    }
 
     public async ValueTask<ConnectResult> GetAsync(VfsAuthority authority, CancellationToken cancellationToken)
     {
@@ -78,11 +148,42 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
     }
 
     /// <summary>
-    /// Closes a healthy connection that holds something only closing it releases: a file SSH.NET left open on the server
-    /// after a refused write (docs/adr/0023 §5). Awaited, so the next call finds the server's resources free; calls in
-    /// flight on it end as a lost connection, and the next one connects again.
+    /// Retires a healthy connection that holds something only closing it releases: a file SSH.NET left open on the
+    /// server after a refused write (docs/adr/0023 §5). It is handed out no more, at once, and closes when the last lease
+    /// on it ends (docs/adr/0024 §5): files in flight on it finish. Completes once it is closed, so the next call finds
+    /// the server's resources free. A caller holding a lease releases it after calling this, before awaiting.
     /// </summary>
-    public Task RetireAsync(SftpClient client) => CloseIfCurrent(client) ?? Task.CompletedTask;
+    public Task RetireAsync(SftpClient client)
+    {
+        lock (_lock)
+        {
+            Forget(client);
+            if (!_usage.TryGetValue(client, out SessionUsage? usage))
+            {
+                return Task.CompletedTask;   // closed already, or never leased
+            }
+
+            usage.Retiring = true;
+            if (usage.Count == 0 && !usage.Closing)
+            {
+                StartClosing(client, usage);
+            }
+
+            return usage.Closed.Task;
+        }
+    }
+
+    /// <summary>Under the lock: closes off the caller's time, and shutting down waits for it.</summary>
+    private void StartClosing(SftpClient client, SessionUsage usage)
+    {
+        usage.Closing = true;
+        _usage.Remove(client);
+        _dropping.Add(Task.Run(() =>
+        {
+            Close(client);
+            usage.Closed.TrySetResult();
+        }));
+    }
 
     /// <summary>Closing a stalled connection can itself wait for the timeout: not on the caller's time.</summary>
     private void Drop(SftpClient client) => _ = CloseIfCurrent(client);
@@ -100,11 +201,18 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
                 return null;
             }
 
-            Task closing = Task.Run(() => Close(client));
-            _dropping.Add(closing);
-            return closing;
+            // Leases still out end as a lost connection: it was lost.
+            SessionUsage usage = _usage.GetValueOrDefault(client) ?? new SessionUsage(0);
+            StartClosing(client, usage);
+            return usage.Closed.Task;
         }
     }
+
+    private bool IsCurrent(VfsAuthority authority, SftpClient client) =>
+        _sessions.TryGetValue(authority, out Task<ConnectResult>? attempt)
+        && attempt.IsCompletedSuccessfully
+        && attempt.Result.Value is Connected connected
+        && ReferenceEquals(connected.Client, client);
 
     /// <returns>Whether <paramref name="client"/> was a current connection, now no longer handed out.</returns>
     private bool Forget(SftpClient client)
@@ -138,6 +246,16 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
             _closed = true;
             sessions = [.. _sessions.Values];
             _sessions.Clear();
+
+            // Retired connections still waiting for their last lease: shutting down does not wait for leases.
+            foreach ((object client, SessionUsage usage) in _usage.ToArray())
+            {
+                if (usage.Retiring && !usage.Closing)
+                {
+                    StartClosing((SftpClient)client, usage);
+                }
+            }
+
             dropping = [.. _dropping];
         }
 

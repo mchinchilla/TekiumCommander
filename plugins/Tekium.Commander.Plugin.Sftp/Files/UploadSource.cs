@@ -1,19 +1,21 @@
 using System.Buffers;
 using System.IO.Pipelines;
 using Renci.SshNet;
+using Tekium.Commander.Plugin.Sftp.Sessions;
 
 namespace Tekium.Commander.Plugin.Sftp.Files;
 
 /// <summary>
-/// What SSH.NET's upload reads: the engine's blocks, through a pipe, with at most <see cref="MaxInFlight"/> bytes
-/// sent and not yet acknowledged (docs/adr/0023 §5). SSH.NET's upload sends a write per read without waiting for its
-/// answer; this bound keeps a slow link from holding megabytes behind a single timeout, and a slow engine from mattering.
+/// What SSH.NET's upload reads: the engine's blocks, through a pipe, with what is sent and not yet acknowledged taken
+/// from the connection's <see cref="UploadBudget"/> (docs/adr/0023 §5, docs/adr/0024 §6). SSH.NET's upload sends a
+/// write per read without waiting for its answer; the budget keeps a slow link from holding megabytes behind a single
+/// timeout, however many upload at once, and a slow engine from mattering.
 /// </summary>
-internal sealed class UploadSource(PipeReader reader, Func<Task> barrier) : Stream, IProgress<UploadFileProgressReport>
+internal sealed class UploadSource(PipeReader reader, UploadBudget budget, Func<Task> barrier) : Stream, IProgress<UploadFileProgressReport>
 {
     /// <summary>
-    /// 32 writes of 32 KB: 20 MB/s at a 50 ms round trip, and a link down to ~35 KB/s still drains it within the
-    /// 30-second operation timeout. OpenSSH's sftp keeps 64.
+    /// A connection's budget: 32 writes of 32 KB, 20 MB/s at a 50 ms round trip, and a link down to ~35 KB/s still
+    /// drains it within the 30-second operation timeout. OpenSSH's sftp keeps 64; kept at 1 MB by decision (docs/adr/0023 §5).
     /// </summary>
     public const long MaxInFlight = 1 << 20;
 
@@ -21,7 +23,6 @@ internal sealed class UploadSource(PipeReader reader, Func<Task> barrier) : Stre
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
 
     private readonly TaskCompletionSource _opened = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly SemaphoreSlim _acknowledged = new(0);
     private long _sent;
     private long _acked;
 
@@ -45,8 +46,8 @@ internal sealed class UploadSource(PipeReader reader, Func<Task> barrier) : Stre
     /// <summary>Called by SSH.NET, on its receive thread, for each write the server accepted, in order.</summary>
     public void Report(UploadFileProgressReport value)
     {
-        Volatile.Write(ref _acked, (long)value.TotalBytesUploaded);
-        _acknowledged.Release();
+        long acked = (long)value.TotalBytesUploaded;
+        budget.Return(acked - Interlocked.Exchange(ref _acked, acked));
     }
 
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
@@ -61,37 +62,60 @@ internal sealed class UploadSource(PipeReader reader, Func<Task> barrier) : Stre
             return 0;
         }
 
-        await RoomAsync().ConfigureAwait(false);
         int count = (int)Math.Min(buffer.Length, data.Length);
+        await RoomAsync(count).ConfigureAwait(false);
         data.Slice(0, count).CopyTo(buffer.Span);
         reader.AdvanceTo(data.GetPosition(count));
-        _sent += count;
         return count;
     }
 
-    /// <summary>
-    /// Waits until the server has acknowledged enough. A failed write is never acknowledged, and SSH.NET reports it only
-    /// on its next read: if acknowledgements pause, a request answered after every write in flight (the server answers in
-    /// order) says whether they were answered. Answered and still unacknowledged: one failed, and returning lets SSH.NET
-    /// throw it before it sends anything more. Not answered within the operation timeout: the server stopped, and the
-    /// barrier throws SSH.NET's timeout, which ends the upload as a lost connection.
-    /// </summary>
-    private async Task RoomAsync()
+    /// <summary>Waits for room in the budget.</summary>
+    /// <remarks>
+    /// Takes <paramref name="count"/> bytes from the budget, waiting until the server has acknowledged enough. A failed
+    /// write is never acknowledged, and SSH.NET reports it only on its next read: if acknowledgements pause while this
+    /// upload has writes out, a request answered after all of them (the server answers in order) says whether they were
+    /// answered. Answered and still unacknowledged: one failed, and returning lets SSH.NET throw it before it sends
+    /// anything more. Not answered within the operation timeout: the server stopped, and the barrier throws SSH.NET's
+    /// timeout, which ends the upload as a lost connection. With nothing of its own out, it waits: the uploads holding
+    /// the budget are bounded by their own barriers, and give their share back when they end.
+    /// </remarks>
+    private async Task RoomAsync(int count)
     {
-        while (_sent - Volatile.Read(ref _acked) >= MaxInFlight)
+        while (true)
         {
-            if (await _acknowledged.WaitAsync(Patience).ConfigureAwait(false))
+            Task changed = budget.Changed;
+            if (budget.TryTake(count))
+            {
+                break;
+            }
+
+            if (await ReturnedWithinPatienceAsync(changed).ConfigureAwait(false) || Outstanding == 0)
             {
                 continue;
             }
 
             await barrier().ConfigureAwait(false);
-            if (_sent - Volatile.Read(ref _acked) >= MaxInFlight)
+            if (Outstanding > 0)
             {
-                return;
+                budget.Take(count);   // SSH.NET throws the refusal before sending it; disposing gives it back
+                break;
             }
         }
+
+        _sent += count;
     }
+
+    /// <summary>Whether some upload gave budget back before <see cref="Patience"/> ran out.</summary>
+    private static async Task<bool> ReturnedWithinPatienceAsync(Task changed)
+    {
+        using var timer = new CancellationTokenSource();
+        Task first = await Task.WhenAny(changed, Task.Delay(Patience, timer.Token)).ConfigureAwait(false);
+        await timer.CancelAsync().ConfigureAwait(false);
+        return first == changed;
+    }
+
+    /// <summary>Sent by this upload and not yet acknowledged.</summary>
+    private long Outstanding => _sent - Volatile.Read(ref _acked);
 
     public override int Read(byte[] buffer, int offset, int count) =>
         throw new NotSupportedException("SSH.NET's asynchronous upload reads asynchronously.");
@@ -110,7 +134,9 @@ internal sealed class UploadSource(PipeReader reader, Func<Task> barrier) : Stre
     {
         if (disposing)
         {
-            _acknowledged.Dispose();
+            // Ended either way: what it still had out is not this upload's any more. A refused write is never
+            // acknowledged, so without this its share would be lost to the connection for good.
+            budget.Return(_sent - Interlocked.Exchange(ref _acked, _sent));
         }
 
         base.Dispose(disposing);

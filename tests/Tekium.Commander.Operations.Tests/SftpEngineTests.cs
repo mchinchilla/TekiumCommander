@@ -149,6 +149,35 @@ public sealed class SftpEngineTests(SftpServerFixture server) : IClassFixture<Sf
     /// nothing at the target is learned without listing the folder (docs/adr/0023 §6). Counted on the server, which is
     /// deterministic where time is not.
     /// </summary>
+    /// <summary>
+    /// Several files at once into a disk that fills (docs/adr/0024 §5): the file that does not fit fails as a failure,
+    /// not a lost connection, so the operation is not interrupted and the files beside it land.
+    /// </summary>
+    [Fact]
+    public async Task AFullDiskFailsOnlyTheFileThatDoesNotFit()
+    {
+        await File.WriteAllBytesAsync(_local.Combine("big.bin"), new byte[4 << 20], TestContext.Current.CancellationToken);
+        string[] smalls = new string[6];
+        for (int i = 0; i < smalls.Length; i++)
+        {
+            smalls[i] = "small" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Write(smalls[i], new string('x', 16 * 1024));
+        }
+
+        string folder = SshTestServer.SmallFileSystem + "/" + Guid.NewGuid().ToString("N");
+        server.Server.Exec("mkdir", folder);
+        VfsPath target = new("sftp", folder) { Authority = server.Authority };
+
+        OperationReport copy = await Run.RunAsync(new CopyRequest([Local("big.bin"), .. smalls.Select(Local)], target));
+
+        Assert.Equal(OperationEnd.Completed, copy.End);
+        ItemFailed failed = Assert.Single(copy.Failed);
+        Assert.Equal(Local("big.bin"), failed.Path);
+        Assert.IsType<Tekium.Commander.Abstractions.Listing.Failed>(failed.Error.Value);
+        Assert.Equal(smalls, server.Server.Exec("ls", "-A", folder).Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        server.Server.Exec("rm", "-rf", folder);   // the small disk is shared by the tests on this server
+    }
+
     [Fact]
     public async Task CopyingIntoAFullFolderSendsNoMoreRequestsThanIntoAnEmptyOne()
     {

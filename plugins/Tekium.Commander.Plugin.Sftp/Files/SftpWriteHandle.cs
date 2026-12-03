@@ -22,6 +22,7 @@ internal sealed class SftpWriteHandle : IWriteHandle
     private static readonly PipeOptions Buffering = new(pauseWriterThreshold: 256 * 1024, resumeWriterThreshold: 128 * 1024, useSynchronizationContext: false);
 
     private readonly SftpSessions _sessions;
+    private readonly SessionLease _lease;
     private readonly SftpClient _client;
     private readonly Pipe _pipe;
     private readonly UploadSource _source;
@@ -31,10 +32,11 @@ internal sealed class SftpWriteHandle : IWriteHandle
     private bool _finished;
     private bool _committed;
 
-    private SftpWriteHandle(SftpSessions sessions, SftpClient client, Pipe pipe, UploadSource source, Task upload, VfsPath path, string part)
+    private SftpWriteHandle(SftpSessions sessions, SessionLease lease, Pipe pipe, UploadSource source, Task upload, VfsPath path, string part)
     {
         _sessions = sessions;
-        _client = client;
+        _lease = lease;
+        _client = lease.Client;
         _pipe = pipe;
         _source = source;
         _upload = upload;
@@ -48,13 +50,14 @@ internal sealed class SftpWriteHandle : IWriteHandle
     /// <summary>
     /// Creates <paramref name="part"/> (never replacing) and starts the upload into it. Returns once the file is open;
     /// a failure to open throws as SSH.NET reports it. Not cancellable once started: the handle ends it by finishing the
-    /// file, so SSH.NET closes it on the server.
+    /// file, so SSH.NET closes it on the server. The handle holds its own lease on the connection until disposed.
     /// </summary>
-    public static async Task<SftpWriteHandle> OpenAsync(SftpSessions sessions, SftpClient client, VfsPath path, string part)
+    public static async Task<SftpWriteHandle> OpenAsync(SftpSessions sessions, SessionLease lease, VfsPath path, string part)
     {
+        SftpClient client = lease.Client;
         var pipe = new Pipe(Buffering);
 #pragma warning disable CA2000 // Owned by the handle once open; disposed here otherwise.
-        var source = new UploadSource(pipe.Reader, () => client.GetAttributesAsync(part, CancellationToken.None));
+        var source = new UploadSource(pipe.Reader, lease.Budget, () => client.GetAttributesAsync(part, CancellationToken.None));
 #pragma warning restore CA2000
         Task upload = UploadAsync(client, pipe.Reader, source, part);
         await Task.WhenAny(source.Opened, upload).ConfigureAwait(false);
@@ -65,7 +68,7 @@ internal sealed class SftpWriteHandle : IWriteHandle
             throw new InvalidOperationException("The upload ended before the file was written.");
         }
 
-        return new SftpWriteHandle(sessions, client, pipe, source, upload, path, part);
+        return new SftpWriteHandle(sessions, lease.Hold(), pipe, source, upload, path, part);
     }
 
     private static async Task UploadAsync(SftpClient client, PipeReader reader, UploadSource source, string part)
@@ -161,9 +164,10 @@ internal sealed class SftpWriteHandle : IWriteHandle
             refused = _sessions.Classify(_client, exception).Fault is SftpFault.NotFound or SftpFault.Denied or SftpFault.Failure;
         }
 
-        await _source.DisposeAsync().ConfigureAwait(false);
+        await _source.DisposeAsync().ConfigureAwait(false);   // gives its share of the budget back
         if (_committed)
         {
+            _lease.Dispose();
             return;
         }
 
@@ -179,12 +183,18 @@ internal sealed class SftpWriteHandle : IWriteHandle
             _sessions.Classify(_client, exception);
         }
 
-        if (refused)
+        if (!refused)
         {
-            // SSH.NET's upload ends at a refused write without closing the file, and offers no way to close it: on a
-            // full disk, the deleted file would keep its space until the connection ends.
-            await _sessions.RetireAsync(_client).ConfigureAwait(false);
+            _lease.Dispose();
+            return;
         }
+
+        // SSH.NET's upload ends at a refused write without closing the file, and offers no way to close it: on a full
+        // disk, the deleted file would keep its space until the connection ends. Retired, it closes once the files in
+        // flight beside this one end (docs/adr/0024 §5); this lease is released first, or it would wait for itself.
+        Task retired = _sessions.RetireAsync(_client);
+        _lease.Dispose();
+        await retired.ConfigureAwait(false);
     }
 
     /// <summary>The end of the file: SSH.NET sends what remains, waits for every answer and closes the file.</summary>

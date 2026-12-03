@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Listing;
@@ -466,7 +467,139 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"took {clock.Elapsed}");
         Assert.Equal("", server.Server.Exec("ls", "-A", folder));
         Assert.Equal("Committed", await WriteAsync(provider, At(server.Authority, folder + "/after.bin"), Chunks(512 * 1024, 64 * 1024)));
+        server.Server.Exec("rm", "-rf", folder);   // the small disk is shared by the tests on this server
     }
+
+    /// <summary>
+    /// A full disk retires the connection to free the refused file's space, but not under the files beside it
+    /// (docs/adr/0024 §5): uploads written before the disk filled still commit on it, and the refused file's space is
+    /// free once they end.
+    /// </summary>
+    [Fact]
+    public async Task AFullDiskLetsTheUploadsBesideItFinish()
+    {
+        await using var sessions = new SftpSessions(server.Connector);
+        var provider = new SftpFileSystem(sessions);
+        string folder = SshTestServer.SmallFileSystem + "/" + Guid.NewGuid().ToString("N");
+        server.Server.Exec("mkdir", folder);
+        var beside = new List<(VfsPath Path, IWriteHandle Writer)>();
+        for (int i = 0; i < 3; i++)
+        {
+            VfsPath path = At(server.Authority, folder + "/small" + i.ToString(CultureInfo.InvariantCulture));
+            IWriteHandle writer = Assert.IsType<FileCreated>((await provider.CreateFileAsync(path, Token)).Value).Handle;
+            Assert.IsType<Written>((await writer.WriteAsync(new byte[64 * 1024], Token)).Value);
+            beside.Add((path, writer));
+        }
+
+        try
+        {
+            // Every small upload is on the server before the big one fills the disk: committing needs no more space.
+            var waiting = Stopwatch.StartNew();
+            while (server.Server.Exec("sh", "-c", $"cat {folder}/.tekium-* | wc -c").Trim() != (3 * 64 * 1024).ToString(CultureInfo.InvariantCulture))
+            {
+                Assert.True(waiting.Elapsed < Within, "The small uploads never reached the server.");
+                await Task.Delay(50, Token);
+            }
+
+            VfsPath big = At(server.Authority, folder + "/big.bin");
+            IWriteHandle bigWriter = Assert.IsType<FileCreated>((await provider.CreateFileAsync(big, Token)).Value).Handle;
+            string bigOutcome = "";
+            foreach (ReadOnlyMemory<byte> chunk in Chunks(4 << 20, 256 * 1024))
+            {
+                if ((await bigWriter.WriteAsync(chunk, Token)).Value is not Written and var failure)
+                {
+                    bigOutcome = Describe(failure);
+                    break;
+                }
+            }
+
+            if (bigOutcome.Length == 0)
+            {
+                bigOutcome = Describe((await bigWriter.CommitAsync(Snapshot(big, 4 << 20), Token)).Value);
+            }
+
+            Assert.Equal("Failed", bigOutcome);
+            Task disposing = bigWriter.DisposeAsync().AsTask();   // retires the connection: waits for the files beside
+
+            foreach ((VfsPath path, IWriteHandle writer) in beside)
+            {
+                Assert.Equal("Committed", Describe((await writer.CommitAsync(Snapshot(path, 64 * 1024), Token)).Value));
+            }
+
+            Assert.False(disposing.IsCompleted, "The refused file's connection closed before the files beside it ended.");
+            foreach ((VfsPath _, IWriteHandle writer) in beside)
+            {
+                await writer.DisposeAsync();
+            }
+
+            beside.Clear();
+            await disposing.WaitAsync(Within, Token);
+            Assert.Equal(["small0", "small1", "small2"], server.Server.Exec("ls", "-A", folder).Split('\n', StringSplitOptions.RemoveEmptyEntries));
+            Assert.Equal("Committed", await WriteAsync(provider, At(server.Authority, folder + "/after.bin"), Chunks(512 * 1024, 64 * 1024)));
+        }
+        finally
+        {
+            foreach ((VfsPath _, IWriteHandle writer) in beside)
+            {
+                await writer.DisposeAsync();
+            }
+
+            server.Server.Exec("rm", "-rf", folder);   // the small disk is shared by the tests on this server
+        }
+    }
+
+    /// <summary>
+    /// Uploads at once on one connection share its budget (docs/adr/0024 §6): sent and unacknowledged, together, never
+    /// above what one upload alone may have out.
+    /// </summary>
+    [Fact]
+    public async Task UploadsAtOnceShareOneBudget()
+    {
+        await using var sessions = new SftpSessions(server.Connector);
+        var provider = new SftpFileSystem(sessions);
+        string folder = SshTestServer.Home + "/" + Guid.NewGuid().ToString("N");
+        server.Server.Exec("mkdir", folder);
+
+        string[] outcomes = await Task.WhenAll(Enumerable.Range(0, 4).Select(i =>
+            WriteAsync(provider, At(server.Authority, folder + "/f" + i.ToString(CultureInfo.InvariantCulture)), Chunks(8 << 20, 256 * 1024)))).WaitAsync(Within, Token);
+
+        Assert.All(outcomes, o => Assert.Equal("Committed", o));
+        (SessionLease? lease, _) = await sessions.LeaseAsync(server.Authority, Token);
+        using (lease)
+        {
+            long peak = Assert.IsType<SessionLease>(lease).Budget.Peak;
+            TestContext.Current.SendDiagnosticMessage($"most in flight on the connection: {peak / 1024} KB");
+            Assert.InRange(peak, UploadSource.MaxInFlight / 2, UploadSource.MaxInFlight);
+        }
+    }
+
+    /// <summary>
+    /// A server that stops answering ends every upload in flight, also those waiting for budget with nothing of their
+    /// own out: the ones holding it end by their barriers and give it back.
+    /// </summary>
+    [Fact]
+    public async Task AServerThatStopsAnsweringEndsUploadsAtOnceWithinTheBound()
+    {
+        using var frozen = SftpServerFixture.StartAnother();
+        await using var sessions = new SftpSessions(SftpServerFixture.For(frozen), TimeSpan.FromSeconds(3));
+        var provider = new SftpFileSystem(sessions);
+        VfsAuthority authority = SftpServerFixture.AuthorityOf(frozen);
+        await provider.StatAsync(At(authority, SshTestServer.Home), Token);   // connected first
+        var clock = Stopwatch.StartNew();
+
+        Task<string>[] uploads = [.. Enumerable.Range(0, 4).Select(i =>
+            WriteAsync(provider, At(authority, SshTestServer.Home + "/f" + i.ToString(CultureInfo.InvariantCulture)), Chunks(64 << 20, 256 * 1024)))];
+        await Task.Delay(300, Token);
+        frozen.Pause();
+        string[] outcomes = await Task.WhenAll(uploads).WaitAsync(Within, Token);
+
+        TestContext.Current.SendDiagnosticMessage($"stalled uploads ended after {clock.Elapsed.TotalSeconds:F1} s: {string.Join(", ", outcomes)}");
+        Assert.All(outcomes, o => Assert.Equal("Unavailable:ConnectionLost", o));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"took {clock.Elapsed}");
+    }
+
+    private static EntrySnapshot Snapshot(VfsPath path, long length) =>
+        new(path, FileEntryKind.File, FileEntryAttributes.None, length, DateTime.UtcNow.Ticks, null, null);
 
     private static List<ReadOnlyMemory<byte>> Chunks(int total, int size)
     {

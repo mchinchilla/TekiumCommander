@@ -1,6 +1,6 @@
 # 0024 — Varios archivos a la vez dentro de una operación
 
-**Estado:** en curso (pasos 1 y 2 hechos) · 2026-12-02 · M5
+**Estado:** en curso (pasos 1 a 3 hechos) · 2026-12-02 · M5
 
 ## Contexto
 
@@ -215,3 +215,36 @@ medición.
   - la regla: ningún extremo gana, uno gana, uno tolera 1, el tope, y un proveedor que no declara nada;
   - local → local va a 1;
   - el motor, sin ancho forzado, llega a 8 con proveedores que lo permiten.
+
+## Paso 3: hecho
+
+- **Préstamos.** Cada llamada SFTP toma un `SessionLease` de `SftpSessions.LeaseAsync` y lo suelta al terminar; un
+  handle de lectura o escritura conserva el suyo hasta cerrarse.
+  - `RetireAsync` deja de entregar la conexión al instante y la cierra cuando se suelta el último préstamo. El handle
+    rechazado suelta el suyo después de pedir el retiro y espera el cierre.
+  - Una conexión perdida se sigue cerrando al momento.
+  - Al apagar, se cierran también las conexiones que esperaban retirarse.
+- **Presupuesto por conexión.** `UploadBudget`, de 1 MB, lo comparten todas las subidas de la conexión.
+  - `UploadSource` toma antes de enviar y devuelve con cada confirmación. Al cerrarse devuelve lo que aún tenía fuera.
+  - Si esa subida no tiene nada propio fuera, espera sin barrera.
+  - Si tiene, y nada vuelve en 1 s, usa su barrera como antes. Si la barrera muestra un rechazo, toma sin esperar,
+    para que SSH.NET lance el error.
+  - La espera usa un temporizador cancelable, no `TimeoutException`.
+- **SFTP declara que gana** con el paralelismo: local ↔ SFTP va a 8.
+- **Detalle de carga:** el registro de usos va indexado por `object`. Un campo de un tipo genérico sobre `SftpClient`
+  cargaba SSH.NET al registrar el plugin, y SSH.NET debe cargarse recién con la primera conexión (lo comprueba
+  `SftpPluginTests`).
+- **Pruebas contra OpenSSH:**
+  - disco lleno con tres subidas al lado: confirman sobre la misma conexión, y el espacio del rechazado queda libre
+    cuando terminan;
+  - en el motor, la copia de un archivo grande y seis pequeños a un disco que se llena termina `Completed`, con un
+    solo `Failed` (no `ConnectionLost`) y los seis pequeños copiados;
+  - cuatro subidas a la vez nunca superan 1 MB en vuelo en la conexión;
+  - un servidor congelado termina las cuatro subidas como conexión perdida dentro del límite;
+  - el ancho local ↔ SFTP es 8.
+
+  Mutaciones: cerrar al retirar sin esperar los préstamos rompe los dos tests de disco lleno, y un presupuesto por
+  subida rompe el de presupuesto y el de servidor congelado. Los tests de disco lleno borran su carpeta al terminar,
+  porque el disco de 1 MB es compartido por la clase.
+- **Sin test propio:** que una subida devuelva su parte al cerrarse tras un rechazo. Una subida hermana que ya escribió
+  todo no necesita presupuesto, y la conexión retirada no recibe subidas nuevas.

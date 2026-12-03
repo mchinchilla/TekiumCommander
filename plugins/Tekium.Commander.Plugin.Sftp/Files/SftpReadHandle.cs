@@ -8,8 +8,10 @@ using Tekium.Commander.Plugin.Sftp.Sessions;
 namespace Tekium.Commander.Plugin.Sftp.Files;
 
 /// <summary>A remote file open for reading. Random access too, so an archive on a server opens like a local one.</summary>
-internal sealed class SftpReadHandle(SftpSessions sessions, SftpClient client, SftpFileStream stream, VfsPath path, long length) : IRandomAccessReadHandle
+internal sealed class SftpReadHandle(SftpSessions sessions, SessionLease lease, SftpFileStream stream, VfsPath path, long length) : IRandomAccessReadHandle
 {
+    private SftpClient Client => lease.Client;
+
     public long Length => length;
 
     public async ValueTask<ReadResult> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
@@ -18,9 +20,9 @@ internal sealed class SftpReadHandle(SftpSessions sessions, SftpClient client, S
         {
             return new BytesRead(await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false));
         }
-        catch (Exception exception) when (SftpFailure.IsExpected(exception, client))
+        catch (Exception exception) when (SftpFailure.IsExpected(exception, Client))
         {
-            return Failure(sessions.Classify(client, exception));
+            return Failure(sessions.Classify(Client, exception));
         }
     }
 
@@ -36,9 +38,13 @@ internal sealed class SftpReadHandle(SftpSessions sessions, SftpClient client, S
         {
             await stream.DisposeAsync().ConfigureAwait(false);
         }
-        catch (Exception exception) when (SftpFailure.IsExpected(exception, client))
+        catch (Exception exception) when (SftpFailure.IsExpected(exception, Client))
         {
             // Closing a read handle on a dropped connection: nothing was lost, and there is no one to tell.
+        }
+        finally
+        {
+            lease.Dispose();
         }
     }
 
