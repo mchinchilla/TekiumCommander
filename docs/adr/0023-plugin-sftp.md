@@ -397,13 +397,14 @@ Release, macOS, Docker Desktop, +50 ms por ida y vuelta, mediana de 5 listados o
 | Listar 10 000 entradas | 5,9 s | 6,0 s | 1,0× |
 | Listar 1 000 enlaces | 110,9 s | 0,9 s | ~120× |
 | Subir 100 archivos de 4 KB | 143,7 s | 16,8 s | 8,6× |
-| Subir 64 MB | 115,8 s | 2,3 s | 51× |
+| Subir 64 MB | 115,8 s → 5,4 s (§5) | 2,3 s | 51× → 2,4× |
 | Bajar 64 MB | 2,2 s | 3,8 s | 0,6× |
 
-El archivo grande se midió con 64 MB y no con 1 GB: a ~0,55 MB/s, subir 1 GB tardaría media hora por ronda.
+El archivo grande se midió primero con 64 MB y no con 1 GB: a ~0,55 MB/s, subir 1 GB tardaba media hora por ronda.
+Las cifras de 1 GB, tras §5, están en §5.
 
 Las peticiones (con `--trace`) explican las diferencias:
-- **Subida:** `SftpFileStream.WriteAsync` de SSH.NET espera el estado de cada escritura de 32 KB antes de enviar la
+- **Subida (resuelto en §5):** `SftpFileStream.WriteAsync` de SSH.NET espera el estado de cada escritura de 32 KB antes de enviar la
   siguiente: una ida y vuelta por bloque (2 048 × ~56 ms). La lectura sí mantiene varias peticiones en vuelo, y por
   eso bajar es más rápido que con OpenSSH. `UploadFile` de SSH.NET también escribe con varias peticiones en vuelo,
   pero toma un `Stream` de origen y no encaja con `IWriteHandle`, que recibe bloques del motor.
@@ -416,14 +417,12 @@ Las peticiones (con `--trace`) explican las diferencias:
     existe" de "enlace a nada" (§2). Ese costo crece con el tamaño de la carpeta destino;
   - el commit hace dos `rename`.
 
-### Pendiente, cada uno en su propio commit y medido por número de peticiones
+### Pendiente, cada uno en su propio commit
 
-El conteo de peticiones es determinista y no necesita `netem`. Los tiempos quedan como información.
-1. **Subida con escrituras en vuelo.** Es la brecha mayor y el criterio de M5 es copiar.
-   - Opciones: un escritor propio en `SftpWriteHandle` que mantenga N escrituras pendientes y espere sus estados al
-     cerrar, o `UploadFile` con un `Stream` puente.
-   - Medir por peticiones en vuelo con el registro del servidor, no por tiempo.
-   - Un error en una escritura pendiente debe llegar como resultado de la operación (§2: sin reintentar escrituras).
+Donde el arreglo cambia cuántas peticiones se envían (2 a 4), se mide por su número, que es determinista y no
+necesita `netem`. La subida (§5) cambia cuántas están en vuelo, no cuántas son: el servidor atiende de a una y su
+registro se ve igual, así que esa se mide por tiempo con un margen amplio.
+1. ~~Subida con escrituras en vuelo~~: hecho en §5.
 2. **Nombre inexistente sin listar la carpeta.** Es lo único que crece con la carpeta.
    - Probar que copiar a una carpeta de 1 000 entradas envía las mismas peticiones que a una vacía.
    - Si ninguna llamada pública de SSH.NET hace `lstat` sin `realpath`, preguntar menos veces desde el motor: una
@@ -437,6 +436,85 @@ El conteo de peticiones es determinista y no necesita `netem`. Los tiempos queda
 
 M5 cumple su criterio funcional: copiar por la misma cola, comprobado en la ventana. En un enlace lento:
 - los listados normales y la bajada están a la par de OpenSSH, o mejor;
-- subir, las carpetas con muchos enlaces y los muchos archivos pequeños no lo están.
+- las carpetas con muchos enlaces y los muchos archivos pequeños no lo están (subir, sí, desde §5).
 
 Esas brechas quedan abiertas y medidas.
+
+## 5. Subida con escrituras en vuelo
+
+`SftpFileStream.WriteAsync` espera la respuesta de cada bloque de 32 KB: una ida y vuelta por bloque. A +50 ms, subir
+64 MB tardaba 115,8 s contra 2,3 s de OpenSSH. `UploadFileAsync` de SSH.NET no espera: envía una escritura por cada
+lectura de su `Stream` de origen y al final espera todas las respuestas, cierra el archivo y lanza el primer error.
+
+### Cómo encaja con `IWriteHandle`
+
+El motor empuja bloques, y `UploadFileAsync` tira de un `Stream`. Entre ambos:
+- **Un `Pipe`** de `System.IO.Pipelines`, que viene en el framework y no es una dependencia nueva. El motor escribe en
+  él con contrapresión: como mucho 256 KB por delante de la red.
+- **`UploadSource`**, el `Stream` que lee SSH.NET:
+  - SSH.NET lo lee por primera vez solo tras abrir el archivo remoto. Esa primera lectura marca el archivo como
+    abierto. `CreateFileAsync` espera eso o el fallo de la subida, así que sigue devolviendo `Denied` y `NotFound` al
+    crear, sin peticiones de más;
+  - limita lo enviado y sin confirmar a **1 MB** (32 escrituras; OpenSSH usa 64). Las confirmaciones llegan por el
+    `IProgress` de SSH.NET, que avisa por cada escritura aceptada, en orden.
+
+### Lo que una escritura en vuelo obliga a decidir
+
+- **`Written` ya no quiere decir aceptado por el servidor**, sino tomado. Un rechazo llega en una escritura posterior
+  o en el commit, que espera la subida entera antes de poner atributos y renombrar. El progreso va por delante de la
+  red como mucho 1 MB más 256 KB.
+- **Una escritura rechazada no se confirma nunca.** SSH.NET la lanza solo cuando vuelve a leer, así que esperar
+  confirmaciones sin más colgaría la subida con el disco lleno. Si las confirmaciones se detienen 1 s, una barrera
+  (`stat` del archivo parcial) pregunta al servidor dónde está. Como responde en orden, esa respuesta llega después de
+  todas las escrituras en vuelo:
+  - **responde y aún falta confirmación:** alguna falló; la lectura devuelve el bloque y SSH.NET lanza el error antes de
+    enviarlo. El disco lleno llega como `Failed`, en menos de 5 s;
+  - **no responde en el tiempo de operación:** el servidor se detuvo. La barrera lanza el timeout de SSH.NET, que
+    termina como conexión perdida, igual que antes.
+
+  Sin barrera, un servidor congelado ya no termina la copia dentro de su límite: comprobado con una mutación.
+- **El tiempo de operación cubre ahora lo que queda en vuelo**, ya no un bloque. Con 1 MB, un enlace de subida de
+  menos de ~35 KB/s se toma por detenido al final del archivo. Antes, uno de menos de ~1 KB/s.
+  - Es el precio del límite: 2 MB, como OpenSSH, llevaría el umbral a ~70 KB/s.
+  - Ningún test lo discrimina: haría falta frenar lo que entra al servidor, y `netem` en el contenedor solo frena lo
+    que sale.
+- **SSH.NET no cierra el archivo cuando una escritura falla**, y no expone el handle para cerrarlo. Un parcial borrado
+  retiene su espacio mientras la conexión siga abierta: lo demostró el test de disco lleno, porque la copia siguiente
+  fallaba. Tras una subida rechazada, el manejador borra el parcial y **retira la conexión**
+  (`SftpSessions.RetireAsync`): la cierra y espera, y la llamada siguiente conecta de nuevo. Las llamadas en vuelo en
+  esa conexión terminan como conexión perdida. Es un caso raro y es la única forma de liberar el espacio.
+- **Abandonar una subida** (cancelación, error del motor) cierra el `Pipe` con fin de archivo, no cancela. Así SSH.NET
+  termina, cierra el archivo, y el parcial se borra después. Cancelar la subida también dejaría el archivo abierto.
+- **Bug previo, corregido de paso:** si cerrar el archivo fallaba (disco lleno), `DisposeAsync` nunca borraba el
+  parcial, porque cierre y borrado compartían el `try`.
+
+### Tests
+
+`SftpSessionTests` contra el servidor OpenSSH:
+- **4 MB a +100 ms:** 128 bloques. Uno a uno serían al menos 12,8 s; el test exige menos de 4 s. Antes tardaba 14,8 s
+  y ahora 2,2 s.
+- **Contenido íntegro:** 3 MB y algo, en trozos desiguales, comparados por SHA-256 en el servidor.
+- **Disco lleno:** un tmpfs de 1 MB en el contenedor. Resultado `Failed` y no conexión perdida, en menos de 5 s, sin
+  parcial, y la copia siguiente cabe.
+- Siguen en verde las caídas en cada fase, el servidor congelado (14,2 s dentro del límite de 18), la cancelación, la
+  escritura nunca confirmada y el listado mientras se escribe en la misma conexión.
+
+### Medición
+
+Release, macOS, Docker Desktop, mediana de 3, archivo recién escrito:
+
+| Subida | Antes | Ahora | `sftp` CLI (neto) |
+|---|---:|---:|---:|
+| 64 MB a +50 ms | 115,8 s | 5,4 s | 2,3 s |
+| 1 GB a +50 ms | (~30 min, no medido) | 56,3 s | 28,9 s |
+| 1 GB a +0 ms | — | 4,7 s | 4,8 s |
+
+Bajar 1 GB, que no cambia: 21,8 s a +50 ms (OpenSSH 31,0 s) y 5,4 s a +0 ms (OpenSSH 6,1 s).
+
+Sin latencia, la subida queda a la par de OpenSSH: el puente no cuesta ancho de banda local. A +50 ms, la mitad de
+velocidad es exactamente el límite de vuelo: 1 MB por ida y vuelta da 20 MB/s, unos 51 s por GB; los 2 MB de
+OpenSSH dan la mitad. Subir el límite a 2 MB igualaría a OpenSSH a cambio de llevar a ~70 KB/s el umbral del enlace
+lento descrito arriba. Queda en 1 MB hasta que se decida.
+
+Las peticiones por archivo no cambian (`--trace`: las mismas 36 por un archivo pequeño), así que los archivos pequeños
+siguen igual: su costo es el número de idas y vueltas, no el ancho de banda (§4, pendientes 2 y 4).

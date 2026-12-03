@@ -160,9 +160,9 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
             }
 
             string part = RemotePaths.Join(RemotePaths.Parent(path.Path) ?? "/", SftpWriteHandle.PartName());
-            SftpFileStream stream = await client.OpenAsync(part, FileMode.CreateNew, FileAccess.Write, cancellationToken).ConfigureAwait(false);
+            // Opening is not cancellable once sent (the upload owns the remote file): bounded by the operation timeout.
 #pragma warning disable CA2000 // Ownership of the handle passes to the caller with the result.
-            return new FileCreated(new SftpWriteHandle(sessions, client, stream, path, part));
+            return new FileCreated(await SftpWriteHandle.OpenAsync(sessions, client, path, part).ConfigureAwait(false));
 #pragma warning restore CA2000
         }
         catch (Exception exception) when (SftpFailure.IsExpected(exception, client))

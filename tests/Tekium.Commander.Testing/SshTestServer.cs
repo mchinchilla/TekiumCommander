@@ -18,6 +18,9 @@ internal sealed class SshTestServer : IDisposable
 
     /// <summary>A folder on another file system in the server, where a rename from home cannot go.</summary>
     public const string OtherFileSystem = "/mnt/far";
+
+    /// <summary>A 1 MB file system in the server: writing more fills it, as a full disk.</summary>
+    public const string SmallFileSystem = "/mnt/small";
     private const string Image = "tekium-sftp-test";
 
     private readonly string _container;
@@ -84,7 +87,7 @@ internal sealed class SshTestServer : IDisposable
 
             // "256 SHA256:<base64> comment (ED25519)"
             string fingerprint = output.Split(' ')[1]["SHA256:".Length..];
-            if (Run("docker", ["run", "--rm", "-d", "--name", container, .. dockerOptions, "-p", "127.0.0.1::22", "--tmpfs", OtherFileSystem + ":mode=1777", "-v", keys + ":/keys:ro", Image, .. sshdOptions], out output) != 0
+            if (Run("docker", ["run", "--rm", "-d", "--name", container, .. dockerOptions, "-p", "127.0.0.1::22", "--tmpfs", OtherFileSystem + ":mode=1777", "--tmpfs", SmallFileSystem + ":size=1m,mode=1777", "-v", keys + ":/keys:ro", Image, .. sshdOptions], out output) != 0
                 || Run("docker", ["port", container, "22"], out output) != 0)
             {
                 problem = "docker run failed: " + output;
@@ -164,7 +167,8 @@ internal sealed class SshTestServer : IDisposable
         foreach (string line in output.Split('\n'))
         {
             int at = line.IndexOf("request ", StringComparison.Ordinal);
-            if (at >= 0 && line.AsSpan(at).Contains(": ", StringComparison.Ordinal))
+            // Each request logs itself ("request 7: open …") and its answer ("request 7: sent handle 0"): only the first.
+            if (at >= 0 && line.AsSpan(at).Contains(": ", StringComparison.Ordinal) && !line.AsSpan(at).Contains(": sent ", StringComparison.Ordinal))
             {
                 requests.Add(line[at..].Trim());
             }

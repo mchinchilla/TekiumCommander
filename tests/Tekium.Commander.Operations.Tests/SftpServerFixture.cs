@@ -24,6 +24,9 @@ public sealed class SftpServerFixture : IDisposable
     /// <summary>A server of its own, for a test that kills it.</summary>
     internal static SshTestServer StartAnother() => SshTestServer.TryStart(out string? problem) ?? throw Skip(problem);
 
+    /// <summary>A server of its own whose network can be slowed down (<see cref="SshTestServer.AddLatency"/>).</summary>
+    internal static SshTestServer StartShapeable() => SshTestServer.TryStartShapeable(out string? problem) ?? throw Skip(problem);
+
     internal SshTestServer Server => _server ?? throw Skip();
 
     internal VfsAuthority Authority => AuthorityOf(Server);

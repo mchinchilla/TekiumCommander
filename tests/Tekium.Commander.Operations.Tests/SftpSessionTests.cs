@@ -340,6 +340,110 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
         _ => value.GetType().Name,
     };
 
+    /// <summary>
+    /// Writes stay in flight instead of waiting a round trip each (docs/adr/0023 §5). 4 MB is 128 blocks of 32 KB: at
+    /// +100 ms a round trip, one write at a time takes at least 12.8 s; with writes in flight it takes about a second.
+    /// </summary>
+    [Fact]
+    public async Task AnUploadDoesNotWaitARoundTripPerBlock()
+    {
+        using var slow = SftpServerFixture.StartShapeable();
+        await using var sessions = new SftpSessions(SftpServerFixture.For(slow));
+        var provider = new SftpFileSystem(sessions);
+        VfsPath file = At(SftpServerFixture.AuthorityOf(slow), SshTestServer.Home + "/up.bin");
+        await provider.StatAsync(At(SftpServerFixture.AuthorityOf(slow), SshTestServer.Home), Token);   // connected first
+        slow.AddLatency(100);
+        var clock = Stopwatch.StartNew();
+
+        Assert.Equal("Committed", await WriteAsync(provider, file, Chunks(4 << 20, 256 * 1024)).WaitAsync(Within, Token));
+
+        TestContext.Current.SendDiagnosticMessage($"4 MB at +100 ms took {clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(4), $"took {clock.Elapsed}");
+        Assert.Equal((4 << 20).ToString(System.Globalization.CultureInfo.InvariantCulture), slow.Exec("stat", "-c", "%s", SshTestServer.Home + "/up.bin").Trim());
+    }
+
+    /// <summary>Uneven chunks across many blocks, written ahead of the server's answers, arrive whole and in order.</summary>
+    [Fact]
+    public async Task AnUploadArrivesWholeAndInOrder()
+    {
+        await using var sessions = new SftpSessions(server.Connector);
+        var provider = new SftpFileSystem(sessions);
+        string name = SshTestServer.Home + "/" + Guid.NewGuid().ToString("N");
+        byte[] content = new byte[(3 << 20) + 12_345];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(content);
+        List<ReadOnlyMemory<byte>> chunks = [];
+        for (int at = 0, size = 1; at < content.Length; at += size, size = size * 7 % 200_003 + 1)
+        {
+            chunks.Add(content.AsMemory(at, Math.Min(size, content.Length - at)));
+        }
+
+        Assert.Equal("Committed", await WriteAsync(provider, At(server.Authority, name), chunks));
+
+        string expected = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content));
+        Assert.StartsWith(expected, server.Server.Exec("sha256sum", name), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A full disk fails each write the server answers: a failure of this file, reported promptly, not a lost
+    /// connection; and the temporary file is gone, its space free for the next copy.
+    /// </summary>
+    [Fact]
+    public async Task AFullDiskIsAFailureNotALostConnection()
+    {
+        await using var sessions = new SftpSessions(server.Connector);
+        var provider = new SftpFileSystem(sessions);
+        string folder = SshTestServer.SmallFileSystem + "/" + Guid.NewGuid().ToString("N");
+        server.Server.Exec("mkdir", folder);
+        var clock = Stopwatch.StartNew();
+
+        string outcome = await WriteAsync(provider, At(server.Authority, folder + "/big.bin"), Chunks(4 << 20, 256 * 1024)).WaitAsync(Within, Token);
+
+        Assert.Equal("Failed", outcome);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"took {clock.Elapsed}");
+        Assert.Equal("", server.Server.Exec("ls", "-A", folder));
+        Assert.Equal("Committed", await WriteAsync(provider, At(server.Authority, folder + "/after.bin"), Chunks(512 * 1024, 64 * 1024)));
+    }
+
+    private static List<ReadOnlyMemory<byte>> Chunks(int total, int size)
+    {
+        byte[] chunk = new byte[size];
+        List<ReadOnlyMemory<byte>> chunks = [];
+        for (int at = 0; at < total; at += size)
+        {
+            chunks.Add(chunk.AsMemory(0, Math.Min(size, total - at)));
+        }
+
+        return chunks;
+    }
+
+    /// <summary>Creates, writes and commits; the first result that is not a success, by its case's name.</summary>
+    private static async Task<string> WriteAsync(SftpFileSystem provider, VfsPath path, List<ReadOnlyMemory<byte>> chunks)
+    {
+        CreateFileResult created = await provider.CreateFileAsync(path, Token);
+        if (created.Value is not FileCreated { Handle: var writer })
+        {
+            return Describe(created.Value);
+        }
+
+        await using (writer)
+        {
+            long total = 0;
+            foreach (ReadOnlyMemory<byte> chunk in chunks)
+            {
+                WriteResult written = await writer.WriteAsync(chunk, Token);
+                if (written.Value is not Written)
+                {
+                    return Describe(written.Value);
+                }
+
+                total += chunk.Length;
+            }
+
+            var source = new EntrySnapshot(path, FileEntryKind.File, FileEntryAttributes.None, total, DateTime.UtcNow.Ticks, null, null);
+            return Describe((await writer.CommitAsync(source, Token)).Value);
+        }
+    }
+
     [Fact]
     public async Task AWriteNeverCommittedLeavesNothing()
     {

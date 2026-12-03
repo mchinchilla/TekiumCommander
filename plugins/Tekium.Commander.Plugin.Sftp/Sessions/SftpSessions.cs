@@ -77,7 +77,37 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
         return failure;
     }
 
-    private void Drop(SftpClient client)
+    /// <summary>
+    /// Closes a healthy connection that holds something only closing it releases: a file SSH.NET left open on the server
+    /// after a refused write (docs/adr/0023 §5). Awaited, so the next call finds the server's resources free; calls in
+    /// flight on it end as a lost connection, and the next one connects again.
+    /// </summary>
+    public Task RetireAsync(SftpClient client) => CloseIfCurrent(client) ?? Task.CompletedTask;
+
+    /// <summary>Closing a stalled connection can itself wait for the timeout: not on the caller's time.</summary>
+    private void Drop(SftpClient client) => _ = CloseIfCurrent(client);
+
+    /// <summary>
+    /// Stops handing out <paramref name="client"/> and starts closing it, in one step under the lock, so shutting down
+    /// always waits for the close. Null when it was not a current connection (already dropped, or never kept).
+    /// </summary>
+    private Task? CloseIfCurrent(SftpClient client)
+    {
+        lock (_lock)
+        {
+            if (!Forget(client))
+            {
+                return null;
+            }
+
+            Task closing = Task.Run(() => Close(client));
+            _dropping.Add(closing);
+            return closing;
+        }
+    }
+
+    /// <returns>Whether <paramref name="client"/> was a current connection, now no longer handed out.</returns>
+    private bool Forget(SftpClient client)
     {
         lock (_lock)
         {
@@ -86,12 +116,12 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
                 if (attempt.IsCompletedSuccessfully && attempt.Result.Value is Connected connected && ReferenceEquals(connected.Client, client))
                 {
                     _sessions.Remove(authority);
-                    // Closing a stalled connection can itself wait for the timeout: not on the caller's time.
-                    _dropping.Add(Task.Run(() => Close(client)));
-                    return;
+                    return true;
                 }
             }
         }
+
+        return false;
     }
 
     public async ValueTask DisposeAsync()
