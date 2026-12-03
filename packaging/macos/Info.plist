@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- docs/adr/0025 §3. No NS…UsageDescription: they would be user-visible literals outside the catalog (invariant 8);
-     macOS shows its own, translated text instead. @VERSION@ is replaced by build-app.sh. -->
+     macOS shows its own, translated text instead. @VERSION@ is replaced by build.sh. -->
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>

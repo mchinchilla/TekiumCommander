@@ -70,7 +70,7 @@ dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only Sftp
 TEKIUM_SNAPSHOT_DIR=<dir> dotnet test tests/Tekium.Commander.App.Tests      # además guarda capturas PNG de la ventana
 dotnet run --project src/Tekium.Commander.Host [ruta]   # la app; Host es el ejecutable
 dotnet publish src/Tekium.Commander.Host -c Release     # R2R composite, NO AOT
-packaging/macos/build-app.sh [arm64|x64]                # .app firmado ad hoc + .zip en artifacts/packages (ADR 0025)
+packaging/macos/build.sh [arm64|x64]                    # .app firmado ad hoc, .zip y .pkg con Velopack (ADR 0034)
 packaging/windows/build.sh [x64|arm64]                  # Setup.exe + portable con Velopack, desde cualquier SO (ADR 0030)
 packaging/linux/build.sh [x64|arm64]                    # AppImage con Velopack, en un contenedor Docker (ADR 0031)
 packaging/linux/verify.sh [x64|arm64]                   # revisa su contenido; lo ejecuta con X virtual si Docker corre esa arquitectura

@@ -63,6 +63,10 @@ Lo medido antes de escribir:
 
 ### 3. macOS
 
+> **Reemplazado por el ADR 0034:** el bundle lo arma y lo firma ad hoc `vpk` (`packaging/macos/build.sh`), que agrega
+> el actualizador y además produce un `.pkg`. Siguen valiendo el `Info.plist`, el ícono, un bundle por arquitectura, los
+> permisos de la firma y lo dicho sobre Gatekeeper.
+
 - **Bundle:**
   - `TekiumCommander.app/Contents/` con `Info.plist`, `MacOS/` (la salida de `publish` entera, con `lang/` y
     `plugins/`) y `Resources/TekiumCommander.icns`;

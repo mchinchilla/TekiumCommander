@@ -56,8 +56,8 @@ con `User-Agent: Velopack/1.2.161`.
     un día antes. Las dos opciones están del lado seguro.
 - **`updates.check: false`** la apaga. El interruptor está en Settings ("Buscar actualizaciones una vez al día"), que
   también tiene "Buscar ahora". Ese botón busca aunque la búsqueda automática esté apagada o no haya vencido.
-- **Una copia no instalada no hace nada**, ni se conecta ni escribe: `dotnet run` y el `.app` de macOS, que no arma
-  `vpk`.
+- **Una copia no instalada no hace nada**, ni se conecta ni escribe: `dotnet run`, por ejemplo. El `.app` de macOS
+  cuenta como instalado desde el ADR 0034.
 
 ### Qué ve el usuario
 
@@ -143,7 +143,8 @@ con `User-Agent: Velopack/1.2.161`.
 
 **Otras comprobaciones:**
 
-- **macOS sin instalar, con un feed:** ni falla ni escribe nada.
+- **macOS sin instalar, con un feed:** ni falla ni escribe nada. Era el `.app` de `build-app.sh`; desde el ADR 0034
+  macOS se actualiza como los otros dos.
 - **Primer cuadro** (carpeta de 100 000 archivos con vnodes vivos, el mejor caso; mediana de 9 corridas intercaladas):
   324 ms antes y 322 ms ahora. Sin cambio.
 - **Pruebas:** codec y calendario en Core (TDD); el modelo de vista y la sección de Settings en App.
@@ -172,5 +173,5 @@ con `User-Agent: Velopack/1.2.161`.
 - **Firmar:** código en Windows (`--signTemplate`), y verificar el feed o los paquetes antes de aceptar algo que no
   sea `https`.
 - **Deltas en Windows:** armar con `zstd` (en el contenedor de Linux o instalándolo).
-- **macOS con Velopack** (`.pkg`, notarización), que reemplazaría el `.app` del ADR 0025 §3.
+- ~~macOS con Velopack~~: hecho en el ADR 0034. Falta la notarización.
 - **La URL real del feed:** la define el usuario y se pasa con `TEKIUM_FEED_URL` al publicar.
