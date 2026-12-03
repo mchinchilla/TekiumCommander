@@ -107,10 +107,11 @@ public sealed class ReportTextTests
     public void AnEntryInsideAnArchiveIsReportedWithTheArchivesPath()
     {
         var report = new OperationReport();
-        VfsPath inner = new("zip", "/docs/x.txt") { Container = new VfsContainer(VfsPath.Local("/home/a.zip")) };
+        VfsPath inner = new("zip", "/docs/x.txt") { Container = new VfsContainer(VfsPath.Local(Listings.Under("a.zip"))) };
         report.Failed.Add(new ItemFailed(inner, new Unreadable(inner, UnreadableReason.Damaged)));
 
-        Assert.Equal("/home/a.zip/docs/x.txt: The archive is damaged.", _text.Lines(report)[1]);
+        // With the disk's separator throughout, as the location box shows it.
+        Assert.Equal(Listings.Under("a.zip", "docs", "x.txt") + ": The archive is damaged.", _text.Lines(report)[1]);
     }
 
     [Fact]

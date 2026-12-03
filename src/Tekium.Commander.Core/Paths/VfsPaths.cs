@@ -123,10 +123,44 @@ internal static class VfsPaths
     /// (<c>sftp://ana@host:22/home</c>, <c>mem:///a</c>); inside an archive, the archive's own path followed by the inner
     /// path (<c>/home/u/a.zip/docs</c>). Paths are data, never translated (invariant 11).
     /// </summary>
-    public static string Display(VfsPath path) =>
-        path.Container is { } container ? (path.Path == "/" ? Display(container.File) : string.Concat(Display(container.File), path.Path))
-        : IsLocal(path) ? path.Path
-        : string.Concat(path.Scheme, "://", path.Authority?.ToString(), path.Path);
+    public static string Display(VfsPath path) => Display(path, OperatingSystem.IsWindows());
+
+    /// <summary>
+    /// <see cref="Display(VfsPath)"/> under the given rules. With <paramref name="windows"/>, the inside of an archive on
+    /// the local disk is shown with '\' like the disk path before it; an archive elsewhere keeps the '/' of its address.
+    /// </summary>
+    public static string Display(VfsPath path, bool windows)
+    {
+        if (path.Container is not { } container)
+        {
+            return IsLocal(path) ? path.Path : string.Concat(path.Scheme, "://", path.Authority?.ToString(), path.Path);
+        }
+
+        string archive = Display(container.File, windows);
+        if (path.Path == "/")
+        {
+            return archive;
+        }
+
+        return BackslashesInside(path, windows) ? string.Concat(archive, path.Path.Replace('/', '\\')) : string.Concat(archive, path.Path);
+    }
+
+    /// <summary>Whether the inside of <paramref name="path"/>'s archives reads with '\': on Windows, under a local file.</summary>
+    private static bool BackslashesInside(VfsPath path, bool windows)
+    {
+        if (!windows)
+        {
+            return false;
+        }
+
+        VfsPath outermost = path;
+        while (outermost.Container is { } container)
+        {
+            outermost = container.File;
+        }
+
+        return IsLocal(outermost);
+    }
 
     /// <summary>
     /// What typed text means seen from <paramref name="current"/>:
@@ -138,21 +172,33 @@ internal static class VfsPaths
     /// </list>
     /// A password in the address is refused, never kept (docs/adr/0022).
     /// </summary>
+    public static TypedLocation FromTyped(VfsPath current, string typed, AddressDefaults defaults) =>
+        FromTyped(current, typed, defaults, OperatingSystem.IsWindows());
+
+    /// <summary>
+    /// <see cref="FromTyped(VfsPath, string, AddressDefaults)"/> under the given rules. With <paramref name="windows"/>,
+    /// inside an archive on the local disk either separator is accepted and the archive's own name ignores case, as
+    /// Windows names do.
+    /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Globalization",
         "CA1308:Normalize strings to uppercase",
         Justification = "URI schemes are case-insensitive and canonically lowercase (RFC 3986 §3.1), like every registered provider scheme.")]
-    public static TypedLocation FromTyped(VfsPath current, string typed, AddressDefaults defaults)
+    public static TypedLocation FromTyped(VfsPath current, string typed, AddressDefaults defaults, bool windows)
     {
         ArgumentNullException.ThrowIfNull(typed);
         ArgumentNullException.ThrowIfNull(defaults);
+        bool backslashes = BackslashesInside(current, windows);
+        StringComparison names = backslashes ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         VfsPath at = current;
         while (at.Container is { } container)
         {
-            string root = Display(container.File);
-            if (typed.StartsWith(root, StringComparison.Ordinal) && (typed.Length == root.Length || typed[root.Length] == '/'))
+            string root = Display(container.File, windows);
+            if (typed.StartsWith(root, names)
+                && (typed.Length == root.Length || typed[root.Length] == '/' || (backslashes && typed[root.Length] == '\\')))
             {
-                return new TypedPath(at with { Path = typed.Length == root.Length ? "/" : typed[root.Length..] });
+                string inner = typed.Length == root.Length ? "/" : typed[root.Length..];
+                return new TypedPath(at with { Path = backslashes ? inner.Replace('\\', '/') : inner });
             }
 
             at = container.File;

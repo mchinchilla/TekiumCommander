@@ -50,7 +50,7 @@ public sealed class ArchivePanelTests : IDisposable
         Select(left, "docs");
         Press(harness.Window, PhysicalKey.Enter);
         await WindowHarness.Until(() => Names(left).Contains("guide.txt"));
-        Assert.Equal(_archive + "/docs", left.Location);
+        Assert.Equal(Path.Join(_archive, "docs"), left.Location);   // the disk's separator throughout
 
         Press(harness.Window, PhysicalKey.Backspace);
         await WindowHarness.Until(() => left.Path.Path == "/" && Names(left).Contains("readme.txt"));
@@ -143,14 +143,14 @@ public sealed class ArchivePanelTests : IDisposable
         await harness.ViewModel.Right.LoadAsync(VfsPath.Inside(VfsPath.Local(_archive), "zip"));
         long before = new FileInfo(_archive).Length;
         Select(harness.ViewModel.Left, "plain.txt");
-        prompts.Targets.Enqueue(_archive + "/docs");
+        prompts.Targets.Enqueue(Path.Join(_archive, "docs"));
         prompts.Targets.Enqueue(null);
 
         Press(harness.Window, PhysicalKey.F5);
         await harness.Operations.Settled;
 
         Assert.Equal(
-            [$"target Copy 1 {_archive}", $"target Copy 1 {_archive} {strings.DialogTargetReadOnly(_archive + "/docs")}"],
+            [$"target Copy 1 {_archive}", $"target Copy 1 {_archive} {strings.DialogTargetReadOnly(Path.Join(_archive, "docs"))}"],
             prompts.Asked);
         Assert.Equal(before, new FileInfo(_archive).Length);
     });

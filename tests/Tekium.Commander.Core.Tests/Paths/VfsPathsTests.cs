@@ -83,8 +83,8 @@ public sealed class VfsPathsTests
     private static readonly string Home = OperatingSystem.IsWindows() ? @"C:\home\u" : "/home/u";
     private static readonly VfsPath Archive = VfsPath.Local(Path.Join(Home, "a.zip"));
 
-    /// <summary>The archive as the location box shows it, then what follows: the inner path keeps its '/'.</summary>
-    private static string Shown(string rest) => Path.Join(Home, "a.zip") + rest;
+    /// <summary>The archive as the location box shows it, then what follows, with the disk's separator (ArchiveSeparatorsTests).</summary>
+    private static string Shown(string rest) => Path.Join(Home, "a.zip") + (OperatingSystem.IsWindows() ? rest.Replace('/', '\\') : rest);
 
     [Fact]
     public void TheParentOfAnArchivesRootIsTheFolderHoldingTheArchive()
@@ -150,7 +150,7 @@ public sealed class VfsPathsTests
 
     [Fact]
     public void AnArchivePathShowsWhereTheArchiveIs() =>
-        Assert.Equal("file://" + Shown("!zip:///docs"), (new VfsPath("zip", "/docs") { Container = new VfsContainer(Archive) }).ToString());
+        Assert.Equal("file://" + Path.Join(Home, "a.zip") + "!zip:///docs", (new VfsPath("zip", "/docs") { Container = new VfsContainer(Archive) }).ToString());
 
     [Fact]
     public void ContainersCompareExactly()
@@ -168,8 +168,11 @@ public sealed class VfsPathsTests
     [InlineData("/", "")]
     [InlineData("/docs", "/docs")]
     [InlineData("/docs/x.txt", "/docs/x.txt")]
-    public void AnArchivePathIsShownAsTheArchiveFollowedByTheInnerPath(string inner, string shown) =>
+    public void AnArchivePathIsShownAsTheArchiveFollowedByTheInnerPath(string inner, string shown)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
         Assert.Equal(Shown(shown), VfsPaths.Display(new VfsPath("zip", inner) { Container = new VfsContainer(Archive) }));
+    }
 
     [Fact]
     public void APlainPathIsShownAsItIs() => Assert.Equal(Home, VfsPaths.Display(VfsPath.Local(Home)));
@@ -188,6 +191,7 @@ public sealed class VfsPathsTests
     [InlineData("per", "file", null, false)]
     public void TypingAPathInsideAnArchiveStaysInItAndAnythingElseLeaves(string typedAfterArchive, string scheme, string? path, bool inside)
     {
+        ArgumentNullException.ThrowIfNull(typedAfterArchive);
         VfsPath current = new("zip", "/x") { Container = new VfsContainer(Archive) };
         string typed = Shown(typedAfterArchive);
 
@@ -211,13 +215,4 @@ public sealed class VfsPathsTests
 
     private static VfsPath Typed(VfsPath current, string typed) =>
         Assert.IsType<TypedPath>(VfsPaths.FromTyped(current, typed, new AddressDefaults("me", new NoRemoteSchemes())).Value).Path;
-
-    private sealed class NoRemoteSchemes : IRemoteSchemes
-    {
-        public bool TryGetDefaultPort(string scheme, out int port)
-        {
-            port = 0;
-            return false;
-        }
-    }
 }

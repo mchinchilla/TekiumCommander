@@ -20,6 +20,14 @@ posición (el directorio central de un zip está al final) y un resultado para c
 - **Cómo se muestra.** `VfsPaths.Display` da la ruta del archivo seguida de la interior (`/home/u/a.zip/docs`), en la
   barra de ruta, el progreso y los informes. Lo que se escribe en la barra se interpreta con `VfsPaths.FromTyped`:
   dentro del archivo más interno cuya ruta sea prefijo, o en el sistema de archivos que contiene al más externo.
+  - **En Windows, con el separador del disco** (2026-12-03). Si el archivo más externo está en el disco local, la parte
+    interior también se muestra con `\`: `C:\u\a.zip\docs`, no `C:\u\a.zip/docs`.
+    - Al escribirla se acepta cualquiera de los dos separadores, y el nombre del archivo no distingue mayúsculas, como
+      los nombres de Windows. Por dentro la ruta sigue con `/`.
+    - Un archivo en otro sistema (`sftp://…/a.zip/docs`) conserva las `/` de su dirección.
+    - En macOS y Linux nada cambia: ahí `\` es parte de un nombre.
+    - `Display` y `FromTyped` reciben las reglas como parámetro (`windows:`), así que se prueban en cualquier sistema
+      (`ArchiveSeparatorsTests`).
 - **`Unreadable(Path, Reason)`**, con `Damaged`, `Encrypted`, `Unsupported`: caso nuevo en las unions de listar, stat,
   abrir, leer y copiar, y en el `ItemError` del motor. No es un error de E/S: reintentar no ayuda. El panel y el informe
   tienen un mensaje por motivo.
