@@ -46,3 +46,22 @@ for size in 48 64 128 256 512 1024; do
 done
 
 echo "render.sh: $(ls "$out"/*.png | wc -l | tr -d ' ') PNGs in $out, $(ls "$out"/macos/*.png | wc -l | tr -d ' ') in $out/macos"
+
+# Windows .ico: the PNGs above as they are, one entry each (PNG entries, Windows Vista and later). No rasterizer:
+# packaging for Windows reads the committed file (docs/adr/0030).
+python3 -I - "$out" "$icons/TekiumCommander.ico" <<'PY'
+import struct, sys
+out, ico = sys.argv[1], sys.argv[2]
+sizes = [16, 24, 32, 48, 64, 128, 256]
+images = [open(f"{out}/icon-{s}.png", "rb").read() for s in sizes]
+header = struct.pack("<HHH", 0, 1, len(images))
+offset = len(header) + 16 * len(images)
+entries = b""
+for size, data in zip(sizes, images):
+    side = 0 if size == 256 else size          # 0 means 256 in the directory
+    entries += struct.pack("<BBBBHHII", side, side, 0, 0, 1, 32, len(data), offset)
+    offset += len(data)
+with open(ico, "wb") as f:
+    f.write(header + entries + b"".join(images))
+PY
+echo "render.sh: $icons/TekiumCommander.ico ($(wc -c < "$icons/TekiumCommander.ico" | tr -d ' ') bytes)"

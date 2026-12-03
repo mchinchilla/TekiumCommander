@@ -16,5 +16,8 @@
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <!-- SFTP plugin only (docs/adr/0021). Brings BouncyCastle.Cryptography; neither warns when trimmed. -->
     <PackageVersion Include="SSH.NET" Version="2026.0.0" />
+    <!-- Host only: Windows installer, portable zip and install hooks (docs/adr/0030). MIT. Its net10.0 build has no
+         dependencies, declares IsTrimmable and reads JSON with a JsonSerializerContext. -->
+    <PackageVersion Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 </Project>

@@ -107,6 +107,9 @@ Lo medido antes de escribir:
 
 ### 4. Windows
 
+> **Reemplazado por el ADR 0030:** a pedido del usuario se usa Velopack, que arma desde macOS un instalador por usuario
+> y el portable, con el ícono en el `.exe`. Lo de abajo queda como el plan original.
+
 - **`.zip` portable** de `publish` para `win-x64` y `win-arm64`, armado desde macOS.
 - **Ícono del `.exe`:** `ApplicationIcon` con un `.ico` hecho de los PNG de §1, en el paso de Windows.
 - **Verificación:** solo por contenido (archivos, ícono, que `lang/` y `plugins/` estén). **No se ejecuta aquí.**
@@ -123,7 +126,7 @@ Lo medido antes de escribir:
 
 1. Este ADR, los íconos rasterizados y el `.app` de macOS.
 2. Ubicación por usuario de catálogos y plugins (§2), test primero.
-3. Windows portable.
+3. Windows: instalador y portable con Velopack (ADR 0030).
 4. Linux.
 
 ## Verificación del `.app`

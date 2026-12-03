@@ -7,6 +7,15 @@
     <!-- The product's version, in one place: packaging reads it (docs/adr/0025). Only this assembly takes it; the
          contract's version is the contract's (docs/adr/0015). -->
     <Version>0.5.0</Version>
+    <!-- Brand (invariant 8): the product and publisher names Windows shows for the .exe and the installed app. -->
+    <Product>TekiumCommander</Product>
+    <Company>Tekium</Company>
+  </PropertyGroup>
+
+  <!-- The .exe's icon (docs/adr/0030). Windows only: elsewhere it would add an unused resource to TekiumCommander.dll.
+       The SDK writes it into the apphost from any OS. -->
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('win'))">
+    <ApplicationIcon>../../assets/icons/TekiumCommander.ico</ApplicationIcon>
   </PropertyGroup>
 
   <!-- Publishing: ReadyToRun composite + plugins, NOT Native AOT (D7). Composite requires self-contained;
@@ -26,6 +35,7 @@
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Jab" PrivateAssets="all" />
+    <PackageReference Include="Velopack" />
   </ItemGroup>
 
   <!-- Language catalogs ship as plain files: translators replace or add them without rebuilding. -->
@@ -36,6 +46,8 @@
   <!-- The OFL asks for the license to travel with the font the App assembly embeds (docs/adr/0027). -->
   <ItemGroup>
     <None Include="../Tekium.Commander.App/Assets/Fonts/OpenMono/OFL.txt" Link="licenses/OpenMono-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Velopack's MIT notice travels with its library (docs/adr/0030); copied from its repository, the package has none. -->
+    <None Include="../../packaging/licenses/Velopack-MIT.txt" Link="licenses/Velopack-MIT.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

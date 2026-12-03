@@ -4,6 +4,7 @@ using Tekium.Commander.Abstractions;
 using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.Startup;
 using Tekium.Commander.App.ViewModels;
+using Velopack;
 
 namespace Tekium.Commander.Host;
 
@@ -15,6 +16,13 @@ internal static class Program
     public static int Main(string[] args)
     {
         long startedAt = Stopwatch.GetTimestamp();
+        // Velopack's install, update and uninstall hooks (docs/adr/0030): it runs the hook and ends the process here, so
+        // its arguments are never taken for a folder. Only then: on a normal start Run() cost 20 ms (198 ms the first
+        // time), and with no update feed yet it would have nothing to do. Revisit when updates arrive.
+        if (IsInstallerHook(args))
+        {
+            VelopackApp.Build().Run();
+        }
         var options = new StartupOptions(InitialPath(args), startedAt, StartupTrace.FromEnvironment());
         using var composition = new Composition();
         // The left panel starts listing now, on the pool, while the framework starts; the window adopts the result.
@@ -35,6 +43,10 @@ internal static class Program
             .UsePlatformDetect()
             .WithInterFont()
             .LogToTrace();
+
+    /// <summary>The arguments Velopack's installer and updater start the app with (--veloapp-install and the like).</summary>
+    private static bool IsInstallerHook(string[] args) =>
+        args.Length > 0 && (args[0].StartsWith("--veloapp-", StringComparison.Ordinal) || args[0].StartsWith("--squirrel-", StringComparison.Ordinal));
 
     private static VfsPath InitialPath(string[] args) =>
         VfsPath.Local(args.Length > 0
