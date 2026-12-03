@@ -49,8 +49,8 @@ public sealed class TransferWidthTests
         await using var sessions = new Tekium.Commander.Plugin.Sftp.Sessions.SftpSessions((_, _) => throw new InvalidOperationException("never connects"));
         var sftp = new Tekium.Commander.Plugin.Sftp.Files.SftpFileSystem(sessions);
 
-        Assert.Equal(8, TransferWidth.Of(sftp, [local]));
-        Assert.Equal(8, TransferWidth.Of(local, [sftp]));
+        Assert.Equal(16, TransferWidth.Of(sftp, [local]));
+        Assert.Equal(16, TransferWidth.Of(local, [sftp]));
     }
 
     /// <summary>The engine takes the width from the providers when no test forces one.</summary>

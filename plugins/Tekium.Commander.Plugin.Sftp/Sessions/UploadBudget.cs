@@ -13,6 +13,9 @@ internal sealed class UploadBudget(long capacity)
     private long _peak;
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>Someone read <see cref="Changed"/> since the last return: only then is a return worth a signal.</summary>
+    private bool _watched;
+
     public long Capacity => _capacity;
 
     /// <summary>The most ever out at once, for tests.</summary>
@@ -34,6 +37,7 @@ internal sealed class UploadBudget(long capacity)
         {
             lock (_lock)
             {
+                _watched = true;
                 return _changed.Task;
             }
         }
@@ -69,15 +73,20 @@ internal sealed class UploadBudget(long capacity)
             return;
         }
 
-        TaskCompletionSource changed;
+        TaskCompletionSource? changed = null;
         lock (_lock)
         {
             _free += bytes;
-            changed = _changed;
-            _changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (_watched)
+            {
+                // One return per acknowledged write: a new signal only when someone waits for one.
+                _watched = false;
+                changed = _changed;
+                _changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            }
         }
 
-        changed.TrySetResult();
+        changed?.TrySetResult();
     }
 
     private void Out(long bytes)

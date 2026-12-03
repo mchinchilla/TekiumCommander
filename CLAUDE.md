@@ -65,6 +65,7 @@ dotnet run -c Release --project tests/Tekium.Commander.Benchmarks             # 
 dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only List100k   # uno solo, aislado
 dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only Copy1GB    # copia de 1 GB contra cp (deja 1 GB en el temporal)
 dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only SftpWan --rtt 50 --phase links   # SFTP en enlace lento contra sftp; necesita Docker, informativo (ADR 0023 §4)
+dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only SftpWan --rtt 50 --phase small --width 8   # fuerza cuántos archivos a la vez (ADR 0024)
 TEKIUM_SNAPSHOT_DIR=<dir> dotnet test tests/Tekium.Commander.App.Tests      # además guarda capturas PNG de la ventana
 dotnet run --project src/Tekium.Commander.Host [ruta]   # la app; Host es el ejecutable
 dotnet publish src/Tekium.Commander.Host -c Release     # R2R composite, NO AOT

@@ -37,6 +37,8 @@ internal static class SftpBenchmark
         long size = Option(args, "--size", 1024) * (1L << 20);
         bool trace = args.Contains("--trace");
         string phase = OptionText(args, "--phase") ?? "all";
+        // Files a copy handles at once; by default what the providers allow (docs/adr/0024, step 4 measures it).
+        int? width = args.Contains("--width") ? Option(args, "--width", 1) : null;
         using SshTestServer? server = SshTestServer.TryStartShapeable(out string? problem, traceRequests: trace);
         if (server is null)
         {
@@ -89,7 +91,7 @@ internal static class SftpBenchmark
         }
 
         server.AddLatency(rtt);
-        Console.WriteLine($"{Name}: round trip +{rtt} ms (netem on the server's sends only), Docker on loopback, Release; large file {size >> 20} MB, freshly written (in the page cache)");
+        Console.WriteLine($"{Name}: round trip +{rtt} ms (netem on the server's sends only), Docker on loopback, Release; large file {size >> 20} MB, freshly written (in the page cache); width {(width is { } w ? w.ToString(CultureInfo.InvariantCulture) : "from the providers")}");
         VfsPath Remote(string path) => new("sftp", path) { Authority = authority };
 
         // Connect once, untimed: every engine number below is on an open connection, as after the first navigation.
@@ -118,7 +120,7 @@ internal static class SftpBenchmark
             Report("upload 100 files of 4 KB", await TimesAsync(CopyRounds, async () =>
                 {
                     server.Exec("sh", "-c", $"rm -rf {home}/up/small");
-                    return await CopyAsync(catalog, VfsPath.Local(small), Remote(home + "/up"), 100, failures).ConfigureAwait(false);
+                    return await CopyAsync(catalog, width, VfsPath.Local(small), Remote(home + "/up"), 100, failures).ConfigureAwait(false);
                 }).ConfigureAwait(false),
                 Times(CopyRounds, () =>
                 {
@@ -132,7 +134,7 @@ internal static class SftpBenchmark
             Report($"upload {size >> 20} MB", await TimesAsync(CopyRounds, async () =>
                 {
                     server.Exec("rm", "-f", $"{home}/up/big.bin");
-                    return await CopyAsync(catalog, VfsPath.Local(big), Remote(home + "/up"), 1, failures).ConfigureAwait(false);
+                    return await CopyAsync(catalog, width, VfsPath.Local(big), Remote(home + "/up"), 1, failures).ConfigureAwait(false);
                 }).ConfigureAwait(false),
                 Times(CopyRounds, () =>
                 {
@@ -144,7 +146,7 @@ internal static class SftpBenchmark
             Report($"download {size >> 20} MB", await TimesAsync(CopyRounds, async () =>
                 {
                     File.Delete(Path.Combine(down, "big.bin"));
-                    return await CopyAsync(catalog, Remote(home + "/up/big.bin"), VfsPath.Local(down), 1, failures).ConfigureAwait(false);
+                    return await CopyAsync(catalog, width, Remote(home + "/up/big.bin"), VfsPath.Local(down), 1, failures).ConfigureAwait(false);
                 }).ConfigureAwait(false),
                 Times(CopyRounds, () =>
                 {
@@ -167,7 +169,7 @@ internal static class SftpBenchmark
         _ = await provider.StatAsync(Remote(home), CancellationToken.None).ConfigureAwait(false);
         int before = server.SftpRequests().Count;
         List<string> failures = [];
-        await CopyAsync(catalog, VfsPath.Local(Path.Combine(small, "s000.bin")), Remote(home + "/up"), 1, failures).ConfigureAwait(false);
+        await CopyAsync(catalog, null, VfsPath.Local(Path.Combine(small, "s000.bin")), Remote(home + "/up"), 1, failures).ConfigureAwait(false);
         IReadOnlyList<string> after = server.SftpRequests();
         Console.WriteLine($"upload of one 4 KB file: {after.Count - before} requests");
         foreach (string request in after.Skip(before))
@@ -217,10 +219,10 @@ internal static class SftpBenchmark
         return elapsed;
     }
 
-    private static async Task<double> CopyAsync(ModuleCatalog catalog, VfsPath source, VfsPath target, int expected, List<string> failures)
+    private static async Task<double> CopyAsync(ModuleCatalog catalog, int? width, VfsPath source, VfsPath target, int expected, List<string> failures)
     {
         long start = Stopwatch.GetTimestamp();
-        OperationReport report = await OperationRunner.RunAsync(new CopyRequest([source], target), catalog, new QuietObserver(), TimeProvider.System, CancellationToken.None).ConfigureAwait(false);
+        OperationReport report = await OperationRunner.RunAsync(new CopyRequest([source], target), catalog, new QuietObserver(), TimeProvider.System, CancellationToken.None, width).ConfigureAwait(false);
         double elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         if (report.End != OperationEnd.Completed || report.Done < expected || report.Failed.Count > 0 || report.Skipped.Count > 0)
         {

@@ -24,7 +24,7 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
     /// §7). Safe alongside each other: a connection retired under them waits for them (docs/adr/0024 §5), and their
     /// uploads share one budget (§6).
     /// </summary>
-    public int MaxConcurrentTransfers => 8;
+    public int MaxConcurrentTransfers => 16;
 
     /// <summary>Every request is a round trip: files at once overlap them (docs/adr/0024).</summary>
     public bool GainsFromConcurrentTransfers => true;

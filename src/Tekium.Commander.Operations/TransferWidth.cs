@@ -9,8 +9,11 @@ namespace Tekium.Commander.Operations;
 /// </summary>
 internal static class TransferWidth
 {
-    /// <summary>An estimate, to be fixed by measuring (docs/adr/0024, step 4).</summary>
-    public const int Cap = 8;
+    /// <summary>
+    /// Measured (docs/adr/0024, step 4): 100 small uploads at +50 ms take 105.6 s one at a time, 14.5 s at 8, 8.1 s at
+    /// 16 and 5.2 s at 32. Past 16 the gain shrinks while the server's open files keep doubling.
+    /// </summary>
+    public const int Cap = 16;
 
     public static int Of(IFileSystemProvider target, ReadOnlySpan<IFileSystemProvider> sources)
     {

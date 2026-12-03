@@ -1,6 +1,6 @@
 # 0024 — Varios archivos a la vez dentro de una operación
 
-**Estado:** en curso (pasos 1 a 3 hechos) · 2026-12-02 · M5
+**Estado:** aceptado e implementado · 2026-12-02 · M5
 
 ## Contexto
 
@@ -24,7 +24,7 @@ sigue siendo una operación a la vez (D6).
 ### 1. Cuántos a la vez
 
 Un solo número mezclaría dos cosas: lo que un proveedor **tolera** y lo que **gana**. Con "el mínimo de ambos", copiar
-de local a SFTP daría mín(1, 8) = 1, justo el caso medido. Por eso son dos miembros nuevos de
+de local a SFTP daría mín(1, 16) = 1, justo el caso medido. Por eso son dos miembros nuevos de
 `IFileSystemProvider`, con implementación por defecto:
 
 | Miembro | Por defecto | Significado |
@@ -34,20 +34,20 @@ de local a SFTP daría mín(1, 8) = 1, justo el caso medido. Por eso son dos mie
 
 El ancho de una operación es:
 - **1** si ningún extremo gana con ello;
-- si alguno gana, **mín(tolera el origen, tolera el destino, 8)**.
+- si alguno gana, **mín(tolera el origen, tolera el destino, 16)**.
 
 Declaraciones previstas:
 
 | Proveedor | Tolera | Gana | Por qué |
 |---|---:|---|---|
 | Local | 16 | no | Llamadas al sistema sin estado: local → local queda en 1, como hoy. |
-| SFTP | 8 | sí | Peticiones simultáneas sobre la conexión, ya usadas al listar enlaces. |
+| SFTP | 16 | sí | Peticiones simultáneas sobre la conexión, ya usadas al listar enlaces. |
 | Zip, tar | 1 | no | Su lectura no se ha revisado para concurrencia. |
 | Plugins existentes | 1 | no | Por defecto: un plugin 0.6 recompilado no cambia de comportamiento. |
 
-Así, local → SFTP y SFTP → local van a 8; zip → SFTP va a 1.
+Así, local → SFTP y SFTP → local van a 16; zip → SFTP va a 1.
 
-8 es una **estimación**: se fija midiendo (§6), no por preferencia. Son miembros nuevos de un tipo público, así que
+El tope se fijó en 16 midiendo (paso 4); la propuesta partía de 8 como estimación. Son miembros nuevos de un tipo público, así que
 el contrato pasa a **0.7** (`Minor` exacto mientras `Major` sea 0, ADR 0015).
 
 ### 2. Cómo se recorre
@@ -149,11 +149,10 @@ ancho de banda y no la latencia. Los pequeños casi no ocupan presupuesto.
 - `--phase small` y `--phase big` a +50 ms y a +0 ms.
 - `Copy1GB` local no cambia: local → local queda en 1.
 
-## Estimación
+## Resultado
 
-Esto **no está medido**. Si las peticiones de archivos distintos se solapan como las de los enlaces, a +50 ms los 100
-archivos de 4 KB deberían bajar de 105,7 s a unos 15 s, cerca de los 16,8 s de OpenSSH. El ancho final se fija con la
-medición.
+La propuesta estimaba unos 15 s con ancho 8. Se midieron 14,5 s, y el tope quedó en 16 (paso 4): 8,1 s, la mitad de
+lo que tarda OpenSSH.
 
 ## Alternativas descartadas
 
@@ -205,7 +204,7 @@ medición.
 
 - Contrato **0.7**: `MaxConcurrentTransfers` (por defecto 1) y `GainsFromConcurrentTransfers` (por defecto `false`) en
   `IFileSystemProvider`, con implementación por defecto.
-- `TransferWidth.Of` aplica la regla de §1 con tope 8 y calcula el ancho cuando las raíces ya están resueltas. Un test
+- `TransferWidth.Of` aplica la regla de §1 con tope 8 (16 tras el paso 4) y calcula el ancho cuando las raíces ya están resueltas. Un test
   puede forzar el ancho; si no lo hace, el motor lo toma de los proveedores.
 - **Declaraciones:**
   - local tolera 16 y no gana, así que local → local sigue en 1;
@@ -258,3 +257,36 @@ medición.
   (una sola caída, `Interrupted`).
 - **Sin test propio:** que una subida devuelva su parte al cerrarse tras un rechazo. Una subida hermana que ya escribió
   todo no necesita presupuesto, y la conexión retirada no recibe subidas nuevas.
+- **Después del paso 3:** `UploadBudget` creaba una señal nueva por cada escritura confirmada (32 000 por GB). Ahora
+  la crea solo si alguien la espera. Sin latencia, subir 1 GB pasó de 5,1 s a 4,9 s, a la par de OpenSSH.
+
+## Paso 4: hecho
+
+Medido con `SftpWan`, la opción nueva `--width N` (fuerza el ancho) y `--phase small`. Release, macOS, Docker en
+loopback, 3 rondas, mediana:
+
+| Ancho | 100 × 4 KB a +50 ms | a +0 ms |
+|---:|---:|---:|
+| 1 | 105,6 s | — |
+| 4 | 26,9 s | — |
+| 8 | 14,5 s | 146 ms |
+| **16** | **8,1 s** | **111 ms** |
+| 32 | 5,2 s | — |
+| OpenSSH `sftp` | 16,7 s | 85 ms |
+
+- **Tope 16**, y SFTP declara tolerar 16. Escala casi lineal hasta 16. De 16 a 32 se ganan 2,9 s, contra 6,4 s de 8 a
+  16, y el servidor tendría el doble de archivos abiertos a la vez.
+- **Local → local sigue en 1:** local no gana con el paralelismo. `Copy1GB` no cambia.
+- **Archivos grandes** (1 GB, un solo archivo, no depende del ancho):
+
+  | | Antes del paso 3 | Ahora | OpenSSH |
+  |---|---:|---:|---:|
+  | Subir a +50 ms | 56,3 s | 57,7 s | 28,8 s |
+  | Subir a +0 ms | 4,7 s | 4,9 s | 4,9 s |
+  | Bajar a +50 ms | 21,8 s | 22,0 s | 34,0 s |
+
+  A +50 ms, subir quedó alrededor de un 2,5 % más lento, de forma consistente en tres corridas. La causa probable es
+  la espera por el presupuesto compartido: con un solo archivo despierta por una señal y ya no por un semáforo. Sigue
+  limitado por el tope de 1 MB en vuelo (ADR 0023 §5), que es la decisión que manda ahí.
+- **Listados**, sin cambios: 10 000 entradas en 5,9 s (OpenSSH 6,1 s) y 1 000 enlaces en 4,4 s (OpenSSH 0,9 s, que no
+  resuelve a dónde lleva cada enlace).
