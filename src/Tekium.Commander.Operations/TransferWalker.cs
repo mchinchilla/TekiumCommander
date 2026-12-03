@@ -15,7 +15,9 @@ namespace Tekium.Commander.Operations;
 /// <para>
 /// Up to <paramref name="width"/> files at once (docs/adr/0024): one walk handles folders in order, and each file runs
 /// its whole cycle as a task holding one slot. A folder waits for its files before it ends, so a move deletes its
-/// source only after them and the journal keeps a folder before its contents. Width 1 is this same path.
+/// source only after them and the journal keeps a folder before its contents. Width 1 is this same path, with each file
+/// awaited where it starts: nothing overlaps it, not even the walk. Above 1 the walk's own calls (a folder's mkdir, its
+/// listing) go alongside the files in flight.
 /// </para>
 /// </summary>
 internal sealed class TransferWalker(OperationContext context, bool move, int width) : IDisposable
@@ -85,7 +87,10 @@ internal sealed class TransferWalker(OperationContext context, bool move, int wi
     /// Starts one entry. A file runs as a task once a slot is free, its result collected by <see cref="JoinAsync"/>; the
     /// rest (folders, links) runs here, in walk order.
     /// </summary>
-    /// <returns>The entry's step when it ran here; <see cref="Step.Done"/> once a file started; Stop when stopped.</returns>
+    /// <returns>
+    /// The entry's step when it ran here (a file too, at width 1); <see cref="Step.Done"/> once a file started; Stop
+    /// when stopped.
+    /// </returns>
     private async ValueTask<Step> StartAsync(List<Task<Step>> running, IFileSystemProvider from, EntrySnapshot entry, IWritableFileSystemProvider to, VfsPath folder, string name)
     {
         if (entry.Kind != FileEntryKind.File)
@@ -101,7 +106,14 @@ internal sealed class TransferWalker(OperationContext context, bool move, int wi
             return Step.Stop;
         }
 
-        running.Add(FileTaskAsync(from, entry, to, folder, name));
+        Task<Step> file = FileTaskAsync(from, entry, to, folder, name);
+        if (width == 1)
+        {
+            // Nothing overlaps it, not even the walk's next folder: one call at a time is all a width of 1 promises.
+            return await file.ConfigureAwait(false);
+        }
+
+        running.Add(file);
         return Step.Done;
     }
 

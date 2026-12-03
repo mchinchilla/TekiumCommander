@@ -59,8 +59,10 @@ el contrato pasa a **0.7** (`Minor` exacto mientras `Major` sea 0, ADR 0015).
 - **Cada carpeta espera a sus archivos** antes de terminar. Una mudanza borra la carpeta de origen solo después, y
   `complete` se calcula con todos los resultados.
 - **Sin interbloqueos:** el recorrido nunca tiene una plaza, y una tarea de archivo tiene una sola y no espera a otra.
-- **Ancho 1 es el mismo camino de código**, no una segunda implementación. Con un semáforo de 1 la serie es la de hoy,
-  y toda la suite existente lo cubre.
+- **Ancho 1 es el mismo camino de código**, no una segunda implementación: cada archivo se espera donde empieza, así
+  que nada se solapa con él, ni siquiera la carpeta siguiente del recorrido. Toda la suite existente lo cubre.
+- **Por encima de 1**, las llamadas del propio recorrido (crear una carpeta, listarla) van junto a los archivos en
+  vuelo: un proveedor que declara tolerar N recibe hasta N archivos más el recorrido.
 
 ### 3. Lo que comparten las tareas
 
@@ -187,6 +189,12 @@ medición.
   - las preguntas esperan su turno sin cancelación: la pregunta abierta termina con la parada, y entonces las que
     esperaban ven el token cancelado y responden "cancelar" sin preguntar.
 - Un archivo que se detiene (cancelación o "cancelar") detiene la operación entera.
+- A ancho 1, `StartAsync` espera al archivo antes de devolver. La primera versión lo dejaba en vuelo y seguía con la
+  carpeta siguiente: un proveedor de ancho 1 recibía dos llamadas a la vez. Los proveedores en memoria y de archivos
+  comprimidos responden en el acto, así que la suite no lo veía; ahora lo cubre un test con puerta.
+- Varios archivos con el mismo nombre de destino a la vez: cada comprobación previa ve el nombre libre y el `rename`
+  que nunca reemplaza decide. Probado con "renombrar para todos" (cada uno con su nombre) y "omitir" (una pregunta por
+  perdedor).
 - Pruebas en `ParallelTests`, con puertas en `MemoryFileSystem` (`CreateGate`, `PeakCreates`) y nunca esperas de
   tiempo. Cada una se verificó con una mutación que la pone en rojo, salvo la comprobación del token en el bucle de
   raíces: es redundante con la de después de tomar la plaza.

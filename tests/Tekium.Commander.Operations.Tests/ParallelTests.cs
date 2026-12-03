@@ -57,6 +57,31 @@ public sealed class ParallelTests
         Assert.Equal(1, _fs.PeakCreates);
     }
 
+    /// <summary>
+    /// At width 1 nothing overlaps a file in flight, not even the next folder's work: a provider that tolerates one
+    /// call at a time is never given two.
+    /// </summary>
+    [Fact]
+    public async Task WidthOneStartsNoFolderWhileAFileIsInFlight()
+    {
+        Files("/src", 1);
+        Files("/src/d", 1);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _fs.CreateGate = gate.Task;
+        _engine.Width = 1;
+
+        Task<OperationReport> copying = _engine.CopyAsync(_fs, "/dst", "/src/f00.txt", "/src/d");
+        await UntilAsync(() => _fs.AtCreateGate == 1);
+        string[] meanwhile = [.. _fs.Calls];   // the walk is waiting for the file: nothing writes them now
+
+        gate.SetResult();
+        OperationReport report = await copying;
+
+        Assert.DoesNotContain("mkdir /dst/d", meanwhile);
+        Assert.Equal(OperationEnd.Completed, report.End);
+        Assert.Equal(2, report.Done);
+    }
+
     /// <summary>A folder is in the journal before its files, so undo removes the files first, then the folder.</summary>
     [Fact]
     public async Task ACopiedTreeIsUndoneCompletely()
@@ -154,6 +179,55 @@ public sealed class ParallelTests
     /// The other files wait at a gate that never opens while the question is asked: only the stop the answer causes
     /// ends them, and no file starts after it.
     /// </summary>
+    /// <summary>
+    /// Files from different folders with the same name, all in flight before any lands: each pre-check saw the name
+    /// free, and the rename that never replaces picks the winner. Renaming the others for all gives each its own name.
+    /// </summary>
+    [Fact]
+    public async Task FilesRacingForOneNameAreAllRenamedApart()
+    {
+        string[] names = SameName(6);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _fs.CreateGate = gate.Task;
+        _engine.Observer.Answer(ConflictAction.Rename, forAll: true);
+
+        Task<OperationReport> copying = _engine.CopyAsync(_fs, "/dst", names);
+        await UntilAsync(() => _fs.AtCreateGate == names.Length);
+        gate.SetResult();
+        OperationReport report = await copying;
+
+        Assert.Equal(names.Length, report.Done);
+        Assert.Empty(report.Failed);
+        string[] landed = [.. _fs.Tree().Where(p => p.StartsWith("/dst/", StringComparison.Ordinal) && p != "/dst/")];
+        Assert.Equal(names.Length, landed.Length);
+        Assert.Equal(names.Select(n => "content of " + n).Order(StringComparer.Ordinal), landed.Select(_fs.Content).Order(StringComparer.Ordinal));
+        AssertNoTemporaries();
+    }
+
+    /// <summary>The same race answered "skip" one by one: one question per loser, the winner intact.</summary>
+    [Fact]
+    public async Task FilesRacingForOneNameAskOncePerLoser()
+    {
+        string[] names = SameName(6);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _fs.CreateGate = gate.Task;
+        for (int i = 1; i < names.Length; i++)
+        {
+            _engine.Observer.Answer(ConflictAction.Skip);
+        }
+
+        Task<OperationReport> copying = _engine.CopyAsync(_fs, "/dst", names);
+        await UntilAsync(() => _fs.AtCreateGate == names.Length);
+        gate.SetResult();
+        OperationReport report = await copying;
+
+        Assert.Equal(1, report.Done);
+        Assert.Equal(names.Length - 1, report.Skipped.Count);
+        Assert.Equal(names.Length - 1, _engine.Observer.Asked.Count);
+        Assert.StartsWith("content of /src/", _fs.Content("/dst/x.txt"), StringComparison.Ordinal);
+        AssertNoTemporaries();
+    }
+
     [Fact]
     public async Task CancelInAQuestionStopsTheOtherFilesWithoutTemporaries()
     {
@@ -226,6 +300,21 @@ public sealed class ParallelTests
         for (int i = 0; i < count; i++)
         {
             names[i] = string.Create(CultureInfo.InvariantCulture, $"{folder}/f{i:00}.txt");
+            _fs.AddFile(names[i], "content of " + names[i]);
+        }
+
+        return names;
+    }
+
+    /// <summary>One file named x.txt in each of <paramref name="count"/> folders.</summary>
+    private string[] SameName(int count)
+    {
+        string[] names = new string[count];
+        for (int i = 0; i < count; i++)
+        {
+            string folder = string.Create(CultureInfo.InvariantCulture, $"/src/s{i}");
+            _fs.AddDirectory(folder);
+            names[i] = folder + "/x.txt";
             _fs.AddFile(names[i], "content of " + names[i]);
         }
 
