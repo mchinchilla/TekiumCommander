@@ -396,7 +396,7 @@ Release, macOS, Docker Desktop, +50 ms por ida y vuelta, mediana de 5 listados o
 |---|---:|---:|---:|
 | Listar 10 000 entradas | 5,9 s | 6,0 s | 1,0× |
 | Listar 1 000 enlaces | 110,9 s → 4,4 s (§7) | 0,9 s | ~120× → 4,8× |
-| Subir 100 archivos de 4 KB | 143,7 s | 16,8 s | 8,6× |
+| Subir 100 archivos de 4 KB | 143,7 s → 105,7 s (§6, §8) | 16,8 s | 8,6× → 6,3× |
 | Subir 64 MB | 115,8 s → 5,4 s (§5) | 2,3 s | 51× → 2,4× |
 | Bajar 64 MB | 2,2 s | 3,8 s | 0,6× |
 
@@ -433,7 +433,8 @@ registro se ve igual, así que esa se mide por tiempo con un margen amplio.
    - decidir quién necesita saber si el destino es carpeta en el momento de listar;
    - resolverlo bajo demanda o en paralelo acotado;
    - si es en paralelo, repetir los tests de caída y bloqueo.
-4. **Costo por operación y por archivo:** el ascenso por ancestros y el doble `rename`. Antes, trazar una copia de 3
+4. **Costo por operación y por archivo:** en parte en §8; lo que queda es la serie misma (§8, "Lo que queda").
+   Lo que sigue queda como registro. el ascenso por ancestros y el doble `rename`. Antes, trazar una copia de 3
    archivos para separar lo que se paga una vez de lo que se paga por archivo.
 
 M5 cumple su criterio funcional: copiar por la misma cola, comprobado en la ventana. En un enlace lento:
@@ -621,3 +622,62 @@ listado mientras se escribe.
 
 Release, macOS, Docker Desktop, +50 ms, mediana de 5: listar 1 000 enlaces pasa de 110,9 s a 4,4 s. `sftp` tarda
 0,9 s, pero no resuelve ningún destino. Las peticiones son las mismas (`--trace`: 11 para 3 enlaces).
+
+## 8. Archivos pequeños: commit por la entrada, costo por archivo fijado
+
+### Qué cuesta cada archivo
+
+Un test contra el servidor (`EachFileCostsAKnownNumberOfRequests`) copia una carpeta de 1 archivo y otra de 3. Lo
+que cuesta cada archivo de más es la mitad de la diferencia: 21 peticiones, todas en serie. El número queda fijado en
+el test: una llamada que agregue idas y vueltas por archivo lo rompe, y quien quite una lo baja.
+
+Ahora son 19:
+
+| Paso | Peticiones | ¿Se puede quitar? |
+|---|---:|---|
+| `resolve` del destino (§6) | 2 | no |
+| `Exists` al crear | 2 | no, el contrato devuelve `AlreadyExists` al crear |
+| subida: `realpath`, abrir, escribir, cerrar | 4 | no |
+| commit del plugin | 5 (antes 7) | — |
+| `rename` del motor (sondea el origen, por enlaces) | 4 | no, D36 |
+| `stat` final para el registro de deshacer | 2 | no, guarda lo que el servidor tiene (segundos enteros) |
+
+### Se descartó: quitar el `.part` del plugin
+
+El motor ya escribe en un temporal propio, con el mismo formato de nombre. El contrato de `IWriteHandle` dice que un
+archivo sin commit queda y lo borra quien llama, y el proveedor local escribe directamente en el nombre pedido. Abrir
+directamente ahorraría 5 peticiones por archivo.
+
+Un test de contrato nuevo lo impidió: **`CreateAtALinkToNothingNeverCreatesItsTarget`**. Crear sobre un nombre
+ocupado por un enlace a nada nunca debe crear lo que el enlace apunta. SSH.NET resuelve con `realpath` toda ruta que
+abre, y el `realpath` de OpenSSH convierte un enlace a nada en su destino inexistente. Abrir directamente crearía ese
+destino, quizá fuera de la carpeta. El `.part`, con un nombre que nunca es un enlace, es parte de la regla "nunca por
+ruta" (D36), no solo de la atomicidad. Se queda.
+
+### Bug previo, corregido
+
+El test estaba en rojo **con el código de entonces**. El commit renombraba con `RenameFileAsync(part, path)`, que
+también resuelve `path`, así que un parcial terminaba en el destino del enlace. El motor no lo pisaba (su temporal
+nunca es un enlace); un llamador directo del contrato sí.
+
+Ahora el commit trabaja sobre la entrada del parcial (`ISftpFile`), como el `rename` del proveedor (§2):
+- una consulta (`GetAsync`, `realpath` + `lstat`);
+- `UpdateStatus`, que envía el `setstat` con la ruta propia de la entrada, sin `realpath`;
+- `MoveTo`, que envía el destino tal cual y después un `realpath`.
+
+Un `rename` simple rechaza cualquier nombre existente, enlace incluido. Son 5 peticiones en vez de 7. El test pasa en
+memoria, local y SFTP.
+
+### Medición
+
+Release, macOS, Docker Desktop, +50 ms, mediana de 3: 100 archivos de 4 KB pasan de 116,8 s a 105,7 s. OpenSSH tarda
+16,8 s, a 6,3×. Cuadra con 19 idas y vueltas de ~56 ms por archivo.
+
+### Lo que queda
+
+Las 19 peticiones por archivo son casi todas necesarias. La brecha restante es la serie: el motor copia un archivo
+tras otro. OpenSSH también va en serie, pero con unas 3 peticiones por archivo.
+
+Solo copiar varios archivos a la vez la cerraría. Eso cambia el orden de las preguntas, el registro y el orden del
+deshacer, el progreso, y la parada ante `Unavailable`. Necesita su propio ADR y es una decisión de producto: no se
+hizo aquí.

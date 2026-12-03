@@ -34,6 +34,30 @@ public abstract class ProviderContract
         Assert.Equal("first", await ReadAsync("a.txt"));
     }
 
+    /// <summary>
+    /// Creating at a name taken by a link to nothing never creates what the link points to: the link stays a link, and
+    /// its target stays missing, whether the refusal comes at create or at commit (docs/adr/0023 §8).
+    /// </summary>
+    [Fact]
+    public async Task CreateAtALinkToNothingNeverCreatesItsTarget()
+    {
+        LinkToFile("dangling", "missing");
+
+        CreateFileResult created = await Provider.CreateFileAsync(At("dangling"), Token);
+        if (created.Value is FileCreated { Handle: var writer })
+        {
+            await using (writer.ConfigureAwait(false))
+            {
+                await writer.WriteAsync("x"u8.ToArray(), Token);
+                var source = new EntrySnapshot(At("dangling"), FileEntryKind.File, FileEntryAttributes.None, 1, DateTime.UtcNow.Ticks, null, null);
+                Assert.IsNotType<Committed>((await writer.CommitAsync(source, Token)).Value);
+            }
+        }
+
+        Assert.Equal(FileEntryKind.SymbolicLink, (await StatAsync("dangling")).Kind);
+        Assert.IsType<NotFound>((await Provider.StatAsync(At("missing"), Token)).Value);
+    }
+
     [Fact]
     public async Task CreateInAMissingFolderIsNotFound() =>
         Assert.IsType<NotFound>((await Provider.CreateFileAsync(At("missing/a.txt"), Token)).Value);

@@ -15,7 +15,8 @@ salir y copiar desde un zip en la ventana real, el plugin se descarga y su conte
 M4: `.tar.gz` y una interfaz para descargar plugins. M5 en curso: SFTP con SSH.NET, agente propio y claves de host
 (ADR 0021); contrato 0.5 para sistemas remotos (ADR 0022); plugin con aceptación en la ventana y contrato 0.6 (ADR 0023).
 M5 cumple su criterio funcional; la subida mantiene escrituras en vuelo y los enlaces se resuelven juntos (ADR 0023
-§5 y §7). En un enlace lento queda pendiente la copia de muchos archivos pequeños (ADR 0023 §4).
+§5 y §7). En un enlace lento, los muchos archivos pequeños siguen a 6× de OpenSSH: cerrar eso pide copiar
+varios archivos a la vez, decisión pendiente (ADR 0023 §8).
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---
@@ -66,6 +67,7 @@ M5 cumple su criterio funcional; la subida mantiene escrituras en vuelo y los en
 | D40 | **Subida SFTP con escrituras en vuelo: `UploadFileAsync` de SSH.NET tras un `Pipe`, como mucho 1 MB sin confirmar, barrera (`stat`) cuando las confirmaciones se detienen; tras una escritura rechazada se retira la conexión** ([ADR 0023](docs/adr/0023-plugin-sftp.md) §5) | Una escritura por ida y vuelta hacía subir 51× más lento que OpenSSH; una escritura rechazada nunca se confirma y SSH.NET no cierra su archivo, que retiene el espacio mientras la conexión viva |
 | D41 | **Antes de copiar, el motor resuelve el destino y pide su entrada solo si algo resuelve; un enlace a nada lo detecta el `rename` sin reemplazo** ([ADR 0023](docs/adr/0023-plugin-sftp.md) §6) | En SFTP la entrada de un nombre inexistente cuesta listar la carpeta: copiar a una carpeta grande costaba un listado por archivo. La comprobación previa es consultiva; decide el `rename` |
 | D42 | **Al listar en SFTP, los enlaces se resuelven juntos, hasta 32 a la vez, sobre la misma conexión** ([ADR 0023](docs/adr/0023-plugin-sftp.md) §7) | Saber si un enlace lleva a una carpeta hace falta para ordenar y dibujar el panel; de a uno, 1 000 enlaces eran 2 000 idas y vueltas |
+| D43 | **El `.part` del plugin SFTP se queda: es parte de "nunca por ruta"; su commit va por la entrada (`UpdateStatus`, `MoveTo`). Costo por archivo fijado en un test (19 peticiones)** ([ADR 0023](docs/adr/0023-plugin-sftp.md) §8) | SSH.NET resuelve toda ruta que abre o renombra: crear o renombrar por ruta sobre un enlace a nada crearía su destino. El commit por ruta ya lo hacía (bug corregido) |
 
 ### Descartado explícitamente
 MediatR / CQRS (no hay escrituras que separar de lecturas) · Event sourcing · Repositorios sobre el filesystem · Fody · `DllImport` con marshalling clásico · `ReflectionBinding` en XAML · `.resx` con satellite assemblies · `ResourceManager`.

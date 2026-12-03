@@ -170,11 +170,38 @@ public sealed class SftpEngineTests(SftpServerFixture server) : IClassFixture<Sf
         TestContext.Current.SendDiagnosticMessage($"one small file copied: {intoFull.Count} requests");
     }
 
-    private static async Task<List<string>> RequestsAsync(SshTestServer traced, Func<Task<OperationReport>> operation)
+    /// <summary>
+    /// What each more file costs in requests, all in series: copying 3 files against 1, halved (docs/adr/0023 §8). The
+    /// count is pinned, so a call that adds round trips per file shows here; lower it when one is removed.
+    /// </summary>
+    [Fact]
+    public async Task EachFileCostsAKnownNumberOfRequests()
+    {
+        using SshTestServer traced = SftpServerFixture.StartTraced();
+        await using var sessions = new SftpSessions(SftpServerFixture.For(traced));
+        var provider = new SftpFileSystem(sessions);
+        var engine = new Engine(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), provider);
+        VfsPath home = new("sftp", SshTestServer.Home) { Authority = SftpServerFixture.AuthorityOf(traced) };
+        Write("one/a.txt", "a");
+        Write("three/a.txt", "a");
+        Write("three/b.txt", "b");
+        Write("three/c.txt", "c");
+        await provider.StatAsync(home, TestContext.Current.CancellationToken);   // connected first
+
+        List<string> one = await RequestsAsync(traced, () => engine.RunAsync(new CopyRequest([Local("one")], home)), done: 1);
+        List<string> three = await RequestsAsync(traced, () => engine.RunAsync(new CopyRequest([Local("three")], home)), done: 3);
+
+        int perFile = (three.Count - one.Count) / 2;
+        TestContext.Current.SendDiagnosticMessage($"one file: {one.Count} requests, three: {three.Count}, each more file: {perFile}");
+        TestContext.Current.SendDiagnosticMessage(string.Join(" | ", one));
+        Assert.Equal(19, perFile);
+    }
+
+    private static async Task<List<string>> RequestsAsync(SshTestServer traced, Func<Task<OperationReport>> operation, int done = 1)
     {
         int before = traced.SftpRequests().Count;
         OperationReport report = await operation();
-        Assert.Equal(1, report.Done);
+        Assert.Equal(done, report.Done);
         return [.. traced.SftpRequests().Skip(before)];
     }
 

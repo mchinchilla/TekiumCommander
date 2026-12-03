@@ -109,8 +109,8 @@ internal sealed class SftpWriteHandle : IWriteHandle
     }
 
     /// <summary>
-    /// SFTP v3 keeps times in whole seconds. The attributes are set by path, which follows a link: safe, the temporary
-    /// file is ours. The rename never replaces: if the name was taken meanwhile, the commit fails and nothing is lost.
+    /// SFTP v3 keeps times in whole seconds. The rename never replaces: if the name was taken meanwhile, a link to
+    /// nothing included, the commit fails and nothing is lost.
     /// </summary>
     public async ValueTask<CommitResult> CommitAsync(EntrySnapshot source, CancellationToken cancellationToken)
     {
@@ -118,15 +118,19 @@ internal sealed class SftpWriteHandle : IWriteHandle
         {
             await FinishAsync().ConfigureAwait(false);
             await _upload.WaitAsync(cancellationToken).ConfigureAwait(false);   // every write answered, and the file closed
-            SftpFileAttributes attributes = await _client.GetAttributesAsync(_part, cancellationToken).ConfigureAwait(false);
-            attributes.LastWriteTimeUtc = new DateTime(source.LastWriteUtcTicks, DateTimeKind.Utc);
+
+            // By the entry, never by path (docs/adr/0023 §8): SSH.NET resolves every path it is given, so a rename to a
+            // name taken by a link to nothing would land on the link's target. The entry's setstat and rename send the
+            // part's own path and the target as given; a plain rename refuses any existing name, a link included.
+            ISftpFile part = await _client.GetAsync(_part, cancellationToken).ConfigureAwait(false);
+            part.LastWriteTimeUtc = new DateTime(source.LastWriteUtcTicks, DateTimeKind.Utc);
             if (source.UnixMode is { } mode)
             {
-                SftpEntry.SetMode(attributes, mode);
+                SftpEntry.SetMode(part.Attributes, mode);
             }
 
-            await Task.Run(() => _client.SetAttributes(_part, attributes), cancellationToken).ConfigureAwait(false);
-            await _client.RenameFileAsync(_part, _path.Path, cancellationToken).ConfigureAwait(false);
+            await Task.Run(part.UpdateStatus, cancellationToken).ConfigureAwait(false);
+            await Task.Run(() => part.MoveTo(_path.Path), cancellationToken).ConfigureAwait(false);
             _committed = true;
             return new Committed();
         }
