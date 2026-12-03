@@ -821,3 +821,68 @@ msgstr ""
 msgctxt "updates.restart.busy"
 msgid "Available when the current operation ends."
 msgstr ""
+
+#. Toolbar button: the previous folder in this panel's history
+msgctxt "toolbar.button.back"
+msgid "Back"
+msgstr ""
+
+#. Toolbar button: the next folder in this panel's history
+msgctxt "toolbar.button.forward"
+msgid "Forward"
+msgstr ""
+
+#. Toolbar button: the folder that holds this one
+msgctxt "toolbar.button.up"
+msgid "Up"
+msgstr ""
+
+#. Toolbar button: reads the folder again
+msgctxt "toolbar.button.refresh"
+msgid "Refresh"
+msgstr ""
+
+#. Toolbar button: undoes the last copy, move, new folder or delete
+msgctxt "toolbar.button.undo"
+msgid "Undo"
+msgstr ""
+
+#. Toolbar tooltip. {0}: what the button does; {1}: its keyboard shortcut, never translated
+msgctxt "toolbar.tip"
+msgid "{0} ({1})"
+msgstr ""
+
+#. Right-click menu of the top strip: hides the toolbar
+msgctxt "toolbar.menu.hide"
+msgid "Hide the toolbar"
+msgstr ""
+
+#. Right-click menu of the top strip: shows the toolbar again
+msgctxt "toolbar.menu.show"
+msgid "Show the toolbar"
+msgstr ""
+
+#. Right-click menu of the top strip: opens Settings at the toolbar options
+msgctxt "toolbar.menu.customize"
+msgid "Customize the toolbar…"
+msgstr ""
+
+#. Settings row label for the toolbar options
+msgctxt "settings.toolbar"
+msgid "Toolbar"
+msgstr ""
+
+#. Settings check box
+msgctxt "settings.toolbar.visible"
+msgid "Show the toolbar"
+msgstr ""
+
+#. Settings check box: a word under or beside each icon
+msgctxt "settings.toolbar.labels"
+msgid "Show labels"
+msgstr ""
+
+#. Settings: above the check boxes that choose the toolbar's buttons
+msgctxt "settings.toolbar.buttons"
+msgid "Buttons:"
+msgstr ""

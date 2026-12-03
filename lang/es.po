@@ -819,3 +819,68 @@ msgstr "Reiniciar ahora"
 msgctxt "updates.restart.busy"
 msgid "Available when the current operation ends."
 msgstr "Disponible al terminar la operación en curso."
+
+#. Toolbar button: the previous folder in this panel's history
+msgctxt "toolbar.button.back"
+msgid "Back"
+msgstr "Atrás"
+
+#. Toolbar button: the next folder in this panel's history
+msgctxt "toolbar.button.forward"
+msgid "Forward"
+msgstr "Adelante"
+
+#. Toolbar button: the folder that holds this one
+msgctxt "toolbar.button.up"
+msgid "Up"
+msgstr "Subir"
+
+#. Toolbar button: reads the folder again
+msgctxt "toolbar.button.refresh"
+msgid "Refresh"
+msgstr "Recargar"
+
+#. Toolbar button: undoes the last copy, move, new folder or delete
+msgctxt "toolbar.button.undo"
+msgid "Undo"
+msgstr "Deshacer"
+
+#. Toolbar tooltip. {0}: what the button does; {1}: its keyboard shortcut, never translated
+msgctxt "toolbar.tip"
+msgid "{0} ({1})"
+msgstr "{0} ({1})"
+
+#. Right-click menu of the top strip: hides the toolbar
+msgctxt "toolbar.menu.hide"
+msgid "Hide the toolbar"
+msgstr "Ocultar la barra de herramientas"
+
+#. Right-click menu of the top strip: shows the toolbar again
+msgctxt "toolbar.menu.show"
+msgid "Show the toolbar"
+msgstr "Mostrar la barra de herramientas"
+
+#. Right-click menu of the top strip: opens Settings at the toolbar options
+msgctxt "toolbar.menu.customize"
+msgid "Customize the toolbar…"
+msgstr "Personalizar la barra…"
+
+#. Settings row label for the toolbar options
+msgctxt "settings.toolbar"
+msgid "Toolbar"
+msgstr "Barra de herramientas"
+
+#. Settings check box
+msgctxt "settings.toolbar.visible"
+msgid "Show the toolbar"
+msgstr "Mostrar la barra de herramientas"
+
+#. Settings check box: a word under or beside each icon
+msgctxt "settings.toolbar.labels"
+msgid "Show labels"
+msgstr "Mostrar etiquetas"
+
+#. Settings: above the check boxes that choose the toolbar's buttons
+msgctxt "settings.toolbar.buttons"
+msgid "Buttons:"
+msgstr "Botones:"

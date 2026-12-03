@@ -15,8 +15,19 @@
        Inter would draw "a->b 3x4" as "a→b 3×4"; OpenMono joins "->" and "!=". Every text in the window inherits it. -->
   <!-- Title: product name, accepted exception to invariant 8 (brand, not translatable text). -->
   <DockPanel>
-    <Border DockPanel.Dock="Top" Classes="strip" Padding="8,4" Margin="6,6,6,0">
-      <StackPanel Orientation="Horizontal" Spacing="12">
+    <Border Name="TopStrip" DockPanel.Dock="Top" Classes="strip" Padding="8,4" Margin="6,6,6,0">
+      <!-- Right-click: show, hide or customize the toolbar (docs/adr/0033). -->
+      <Border.ContextMenu>
+        <ContextMenu>
+          <MenuItem Name="ToolbarToggleItem" />
+          <MenuItem Name="ToolbarCustomizeItem" Header="{Binding Strings.ToolbarMenuCustomize}" />
+        </ContextMenu>
+      </Border.ContextMenu>
+      <!-- The toolbar's buttons at the start, built from code only while it is shown (docs/adr/0033); the view
+           options at the end. Columns, not docking: RTL mirrors them. -->
+      <Grid ColumnDefinitions="Auto,*,Auto">
+      <StackPanel Name="ToolbarPanel" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12">
         <CheckBox Content="{Binding Strings.ToolbarShowHidden}" IsChecked="{Binding ShowHidden}" Focusable="False" />
         <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" MinWidth="140"
                   ToolTip.Tip="{Binding Strings.ToolbarLanguage}" Focusable="False">
@@ -31,6 +42,7 @@
           <PathIcon Data="{StaticResource TcSettingsGlyph}" Width="14" Height="14" Foreground="{StaticResource TcMutedBrush}" />
         </Button>
       </StackPanel>
+      </Grid>
     </Border>
 
     <!-- Function keys: F5-F8 run the operations (docs/adr/0013); F3 and F4 stay disabled until the viewer and editor plugins. -->

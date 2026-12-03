@@ -49,6 +49,11 @@ internal sealed partial class MainWindow : Window
         QuitButton.Click += (_, _) => Close();
         SettingsButton.Click += async (_, _) => await OpenSettingsAsync();
         ApplyLook(viewModel.Settings.Appearance, initial: true);
+        // The toolbar itself after the first frame (OnOpened): here only the menu's wording.
+        ToolbarToggleItem.Header = viewModel.Settings.ToolbarVisible ? viewModel.Strings.ToolbarMenuHide : viewModel.Strings.ToolbarMenuShow;
+        viewModel.Strings.LanguageChanged += (_, _) => BuildToolbar();
+        ToolbarToggleItem.Click += (_, _) => viewModel.Settings.ToolbarVisible = !viewModel.Settings.ToolbarVisible;
+        ToolbarCustomizeItem.Click += async (_, _) => await OpenSettingsAsync();
         viewModel.Settings.PropertyChanged += OnSettingsChanged;
         Opened += OnOpened;
         Closing += OnClosing;
@@ -77,6 +82,8 @@ internal sealed partial class MainWindow : Window
         await _viewModel.Left.LoadAsync(_options.InitialPath);
         LeftPanel.FocusRows();
         await FirstRenderProbe.FirstFrameAsync(this, _options, _viewModel.Left, _viewModel.Strings);
+        // Shown, it cost ~9 ms of the first frame; now it fills a strip that already has its height (docs/adr/0033).
+        BuildToolbar();
         // A names-first look is still completing: reads of one directory serialize in the kernel, so the right panel
         // would only queue behind it and slow it down (docs/adr/0012).
         await _viewModel.Left.Completed;
@@ -142,6 +149,84 @@ internal sealed partial class MainWindow : Window
         {
             ApplyLook(_viewModel.Settings.Appearance, initial: false);
         }
+        else if (e.PropertyName == nameof(SettingsViewModel.Toolbar))
+        {
+            BuildToolbar();
+        }
+    }
+
+    /// <summary>
+    /// The toolbar as Settings has it (docs/adr/0033). Hidden, nothing is built: no control, no glyph, no cost. Shown,
+    /// its buttons in their fixed order, a hairline between navigation, operations and undo. Buttons never take the
+    /// keyboard: after a click it stays on the rows, as with the function keys.
+    /// </summary>
+    private void BuildToolbar()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        ToolbarSettings toolbar = _viewModel.Settings.Toolbar;
+        ToolbarToggleItem.Header = toolbar.Visible ? _viewModel.Strings.ToolbarMenuHide : _viewModel.Strings.ToolbarMenuShow;
+        ToolbarPanel.Children.Clear();
+        ToolbarPanel.IsVisible = toolbar.Visible && toolbar.Buttons != ToolbarButtons.None;
+        if (!ToolbarPanel.IsVisible)
+        {
+            return;
+        }
+
+        bool mac = OperatingSystem.IsMacOS();
+        AddGroup(toolbar, [
+            (ToolbarButtons.Back, "TcBackGlyph", _viewModel.BackCommand, mac ? "⌥←" : "Alt+←"),
+            (ToolbarButtons.Forward, "TcForwardGlyph", _viewModel.ForwardCommand, mac ? "⌥→" : "Alt+→"),
+            (ToolbarButtons.Up, "TcParentGlyph", _viewModel.UpCommand, mac ? "⌫" : "Backspace"),
+            (ToolbarButtons.Refresh, "TcRefreshGlyph", _viewModel.RefreshCommand, mac ? "⌘R" : "Ctrl+R"),
+        ]);
+        AddGroup(toolbar, [
+            (ToolbarButtons.Copy, "TcCopyGlyph", _viewModel.CopyCommand, "F5"),
+            (ToolbarButtons.Move, "TcMoveGlyph", _viewModel.MoveCommand, "F6"),
+            (ToolbarButtons.NewFolder, "TcNewFolderGlyph", _viewModel.NewFolderCommand, "F7"),
+            (ToolbarButtons.Delete, "TcDeleteGlyph", _viewModel.DeleteCommand, "F8"),
+        ]);
+        AddGroup(toolbar, [(ToolbarButtons.Undo, "TcUndoGlyph", _viewModel.UndoCommand, mac ? "⌘Z" : "Ctrl+Z")]);
+    }
+
+    private void AddGroup(ToolbarSettings toolbar, (ToolbarButtons Button, string Glyph, System.Windows.Input.ICommand Command, string Shortcut)[] group)
+    {
+        bool separated = ToolbarPanel.Children.Count == 0;
+        foreach ((ToolbarButtons button, string glyph, System.Windows.Input.ICommand command, string shortcut) in group)
+        {
+            if (!toolbar.Buttons.HasFlag(button))
+            {
+                continue;
+            }
+
+            if (!separated)
+            {
+                ToolbarPanel.Children.Add(new Border { Classes = { "tool-separator" } });
+                separated = true;
+            }
+
+            ToolbarPanel.Children.Add(ToolButton(button, glyph, command, shortcut, toolbar.Labels));
+        }
+    }
+
+    private Button ToolButton(ToolbarButtons button, string glyph, System.Windows.Input.ICommand command, string shortcut, bool labels)
+    {
+        string label = ToolbarButtonOption.LabelOf(button, _viewModel!.Strings);
+        var content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
+        content.Children.Add(new PathIcon { Data = (Avalonia.Media.Geometry)this.FindResource(glyph)! });
+        if (labels)
+        {
+            content.Children.Add(new TextBlock { Text = label, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+        }
+
+        var tool = new Button { Classes = { "tool" }, Content = content, Command = command, Name = "Tool" + button };
+        ToolTip.SetTip(tool, _viewModel.Strings.ToolbarTip(label, shortcut));
+        // A click acts on the active panel; the keyboard goes back to its rows once the command has run.
+        tool.Click += (_, _) => Dispatcher.UIThread.Post(() => ActiveView.FocusRows(), DispatcherPriority.Background);
+        return tool;
     }
 
     /// <summary>
@@ -316,6 +401,12 @@ internal sealed partial class MainWindow : Window
             case Key.Z when !inTextBox && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
                 e.Handled = true;
                 await _viewModel.Undo();
+                ActiveView.FocusRows();
+                break;
+            // Reads the folder again: Ctrl+R, or Cmd+R on macOS (docs/adr/0033).
+            case Key.R when !inTextBox && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
+                e.Handled = true;
+                await _viewModel.Refresh();
                 ActiveView.FocusRows();
                 break;
             // Settings: Ctrl+, or Cmd+, on macOS, as most apps there (docs/adr/0028).

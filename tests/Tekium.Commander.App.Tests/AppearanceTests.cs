@@ -176,6 +176,19 @@ public sealed class AppearanceTests
                 Snapshots.Save(dialog, "dialog-new-folder");
                 Press(dialog, PhysicalKey.Escape);
                 await WindowHarness.Until(() => window.OwnedWindows.Count == 0);
+
+                // The toolbar shown (docs/adr/0033), then Settings over the window.
+                harness.ViewModel.Settings.ToolbarVisible = true;
+                await WindowHarness.Until(() => true);
+                Snapshots.Save(window, "toolbar");
+                window.KeyPressQwerty(PhysicalKey.Comma, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control);
+                Dispatcher.UIThread.RunJobs();
+                await WindowHarness.Until(() => window.OwnedWindows.Count == 1 && window.OwnedWindows[0].IsVisible);
+                Window settings = window.OwnedWindows[0];
+                await WindowHarness.Until(() => true);
+                Snapshots.Save(settings, "settings");
+                Press(settings, PhysicalKey.Escape);
+                await WindowHarness.Until(() => window.OwnedWindows.Count == 0);
                 return 0;
             },
             TestContext.Current.CancellationToken);

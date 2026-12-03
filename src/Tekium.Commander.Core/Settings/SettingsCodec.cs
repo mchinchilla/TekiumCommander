@@ -41,6 +41,7 @@ internal static class SettingsCodec
             ShowHidden = document.ShowHidden.ValueKind == JsonValueKind.True,
             CheckForUpdates = document.Updates?.Check.ValueKind != JsonValueKind.False,
             UpdateFeed = IsUpdateFeed(document.Updates?.Feed) ? document.Updates!.Feed : null,
+            Toolbar = ToolbarOf(document.Toolbar),
         };
     }
 
@@ -62,6 +63,12 @@ internal static class SettingsCodec
             {
                 Check = JsonSerializer.SerializeToElement(settings.CheckForUpdates, SettingsJson.Default.Boolean),
                 Feed = settings.UpdateFeed,
+            },
+            Toolbar = new ToolbarDocument
+            {
+                Visible = JsonSerializer.SerializeToElement(settings.Toolbar.Visible, SettingsJson.Default.Boolean),
+                Labels = JsonSerializer.SerializeToElement(settings.Toolbar.Labels, SettingsJson.Default.Boolean),
+                Buttons = JsonSerializer.SerializeToElement(NamesOf(settings.Toolbar.Buttons), SettingsJson.Default.StringArray),
             },
         };
         return JsonSerializer.Serialize(document, SettingsJson.Default.SettingsDocument);
@@ -109,6 +116,78 @@ internal static class SettingsCodec
 
         return run > 0;
     }
+
+    /// <summary>The buttons by name, in the order they show; the JSON names are configuration keys (invariant 11).</summary>
+    private static readonly (ToolbarButtons Button, string Name)[] ButtonNames =
+    [
+        (ToolbarButtons.Back, "back"),
+        (ToolbarButtons.Forward, "forward"),
+        (ToolbarButtons.Up, "up"),
+        (ToolbarButtons.Refresh, "refresh"),
+        (ToolbarButtons.Copy, "copy"),
+        (ToolbarButtons.Move, "move"),
+        (ToolbarButtons.NewFolder, "newFolder"),
+        (ToolbarButtons.Delete, "delete"),
+        (ToolbarButtons.Undo, "undo"),
+    ];
+
+    private static ToolbarSettings ToolbarOf(ToolbarDocument? document)
+    {
+        ToolbarSettings defaults = ToolbarSettings.Default;
+        if (document is null)
+        {
+            return defaults;
+        }
+
+        return new ToolbarSettings(
+            BooleanOf(document.Visible) ?? defaults.Visible,
+            BooleanOf(document.Labels) ?? defaults.Labels,
+            document.Buttons.ValueKind == JsonValueKind.Array ? ButtonsOf(document.Buttons) : defaults.Buttons);
+    }
+
+    private static ToolbarButtons ButtonsOf(JsonElement names)
+    {
+        ToolbarButtons buttons = ToolbarButtons.None;
+        foreach (JsonElement name in names.EnumerateArray())
+        {
+            if (name.ValueKind != JsonValueKind.String)
+            {
+                continue;
+            }
+
+            string? text = name.GetString();
+            foreach ((ToolbarButtons button, string known) in ButtonNames)
+            {
+                if (Is(text, known))
+                {
+                    buttons |= button;
+                }
+            }
+        }
+
+        return buttons;
+    }
+
+    private static string[] NamesOf(ToolbarButtons buttons)
+    {
+        var names = new List<string>(ButtonNames.Length);
+        foreach ((ToolbarButtons button, string name) in ButtonNames)
+        {
+            if (buttons.HasFlag(button))
+            {
+                names.Add(name);
+            }
+        }
+
+        return [.. names];
+    }
+
+    private static bool? BooleanOf(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => null,
+    };
 
     private static WindowMaterial? MaterialOf(string? name) =>
         Is(name, "solid") ? WindowMaterial.Solid

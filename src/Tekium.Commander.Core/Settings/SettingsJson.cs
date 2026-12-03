@@ -12,4 +12,5 @@ namespace Tekium.Commander.Core.Settings;
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(SettingsDocument))]
 [JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(string[]))]
 internal sealed partial class SettingsJson : JsonSerializerContext;

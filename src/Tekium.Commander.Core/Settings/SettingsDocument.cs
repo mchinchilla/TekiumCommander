@@ -16,4 +16,6 @@ internal sealed class SettingsDocument
     public JsonElement ShowHidden { get; set; }
 
     public UpdatesDocument? Updates { get; set; }
+
+    public ToolbarDocument? Toolbar { get; set; }
 }

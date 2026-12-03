@@ -11,6 +11,9 @@ internal sealed record AppSettings(AppearanceSettings Appearance)
     /// <summary>Whether the panels show hidden entries.</summary>
     public bool ShowHidden { get; init; }
 
+    /// <summary>The toolbar: shown or not, labels, which buttons (docs/adr/0033).</summary>
+    public ToolbarSettings Toolbar { get; init; } = ToolbarSettings.Default;
+
     /// <summary>Whether the app looks for updates by itself, at most once a day (docs/adr/0032).</summary>
     public bool CheckForUpdates { get; init; } = true;
 

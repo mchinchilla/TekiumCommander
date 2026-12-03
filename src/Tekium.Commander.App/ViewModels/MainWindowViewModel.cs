@@ -113,6 +113,22 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public Task Undo() => Operations.UndoAsync(Active, Inactive);
 
+    /// <summary>The active panel's previous folder (toolbar, Alt+Left).</summary>
+    [RelayCommand]
+    public Task Back() => Active.BackAsync();
+
+    /// <summary>The active panel's next folder (toolbar, Alt+Right).</summary>
+    [RelayCommand]
+    public Task Forward() => Active.ForwardAsync();
+
+    /// <summary>The folder holding the active panel's (toolbar, Backspace).</summary>
+    [RelayCommand]
+    public Task Up() => Active.UpAsync();
+
+    /// <summary>The active panel's folder read again (toolbar, Ctrl+R or Cmd+R).</summary>
+    [RelayCommand]
+    public Task Refresh() => Active.ReloadAsync();
+
     public void LoadLanguages()
     {
         if (Languages.Count > 0)

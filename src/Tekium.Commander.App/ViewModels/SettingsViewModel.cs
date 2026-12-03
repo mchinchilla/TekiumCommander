@@ -25,6 +25,20 @@ internal sealed partial class SettingsViewModel : ObservableObject
         _file = file;
         _saved = initial;
         Appearance = initial.Appearance;
+        var options = new List<ToolbarButtonOption>();
+        for (var button = ToolbarButtons.Back; button <= ToolbarButtons.Undo; button = (ToolbarButtons)((int)button << 1))
+        {
+            options.Add(new ToolbarButtonOption(button, initial.Toolbar.Buttons.HasFlag(button), strings, ChooseToolbarButton));
+        }
+
+        ToolbarOptions = options;
+        strings.LanguageChanged += (_, _) =>
+        {
+            foreach (ToolbarButtonOption option in options)
+            {
+                option.Relabel();
+            }
+        };
     }
 
     public Strings Strings { get; }
@@ -89,11 +103,46 @@ internal sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Saves the toolbar's hidden-files toggle.</summary>
     public void ChooseShowHidden(bool show) => Save(_saved with { ShowHidden = show });
 
+    /// <summary>The toolbar as chosen (docs/adr/0033); the main window rebuilds it when this changes.</summary>
+    public ToolbarSettings Toolbar => _saved.Toolbar;
+
+    /// <summary>The Settings check box, and the strip's right-click menu.</summary>
+    public bool ToolbarVisible
+    {
+        get => _saved.Toolbar.Visible;
+        set => ChooseToolbar(_saved.Toolbar with { Visible = value });
+    }
+
+    public bool ToolbarLabels
+    {
+        get => _saved.Toolbar.Labels;
+        set => ChooseToolbar(_saved.Toolbar with { Labels = value });
+    }
+
+    /// <summary>One check box per button, in the toolbar's order.</summary>
+    public IReadOnlyList<ToolbarButtonOption> ToolbarOptions { get; }
+
     /// <summary>Whether the app looks for updates by itself (docs/adr/0032).</summary>
     public bool CheckForUpdates => _saved.CheckForUpdates;
 
     /// <summary>Saves the Settings check box for automatic update checks.</summary>
     public void ChooseCheckForUpdates(bool check) => Save(_saved with { CheckForUpdates = check });
+
+    private void ChooseToolbarButton(ToolbarButtons button, bool on) =>
+        ChooseToolbar(_saved.Toolbar with { Buttons = on ? _saved.Toolbar.Buttons | button : _saved.Toolbar.Buttons & ~button });
+
+    private void ChooseToolbar(ToolbarSettings next)
+    {
+        if (next == _saved.Toolbar)
+        {
+            return;
+        }
+
+        Save(_saved with { Toolbar = next });
+        OnPropertyChanged(nameof(Toolbar));
+        OnPropertyChanged(nameof(ToolbarVisible));
+        OnPropertyChanged(nameof(ToolbarLabels));
+    }
 
     private void Change(AppearanceSettings next)
     {
