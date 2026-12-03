@@ -176,6 +176,54 @@ public sealed class SettingsWindowTests
         Assert.False(panelOverridden);
     }
 
+    [Fact]
+    public async Task TheRefusedNoticeFollowsEveryChange()
+    {
+        (bool blurred, bool solid, bool translucent) = await InWindow(null, harness =>
+        {
+            var settings = harness.ViewModel.Settings;
+            settings.MaterialIndex = (int)WindowMaterial.Blurred;
+            bool afterBlurred = settings.MaterialRefused;
+            settings.MaterialIndex = (int)WindowMaterial.Solid;
+            bool afterSolid = settings.MaterialRefused;
+            settings.MaterialIndex = (int)WindowMaterial.Translucent;
+            return Task.FromResult((afterBlurred, afterSolid, settings.MaterialRefused));
+        });
+
+        Assert.True(blurred);
+        Assert.False(solid);
+        Assert.True(translucent);
+    }
+
+    [Fact]
+    public async Task RowsHaveTheKeyboardAfterAQuestionStartedWithoutIt()
+    {
+        // The F-key buttons start an operation without the keyboard path's refocus; a refresh behind the question
+        // leaves the keyboard alone, so closing the question must give it back to the rows.
+        (bool onRow, int moved) = await InWindow(null, async harness =>
+        {
+            Window window = harness.Window;
+            harness.ViewModel.Left.SelectedIndex = 2;   // a file: on ".." there is nothing to copy
+            Dispatcher.UIThread.RunJobs();
+            Task copy = harness.ViewModel.Copy();
+            await WindowHarness.Until(() => window.OwnedWindows.Count == 1 && window.OwnedWindows[0].IsVisible);
+            Window dialog = window.OwnedWindows[0];
+            Task reload = harness.ViewModel.Left.ReloadAsync();
+            await WindowHarness.Until(() => reload.IsCompleted);
+            Press(dialog, PhysicalKey.Escape);
+            await copy;
+            await WindowHarness.Until(() => window.OwnedWindows.Count == 0);
+            Dispatcher.UIThread.RunJobs();
+            bool focused = window.FocusManager?.GetFocusedElement() is ListBoxItem;
+            int before = harness.ViewModel.Left.SelectedIndex;
+            Press(window, PhysicalKey.ArrowDown);
+            return (focused, harness.ViewModel.Left.SelectedIndex - before);
+        });
+
+        Assert.True(onRow);
+        Assert.Equal(1, moved);
+    }
+
     /// <summary>With TEKIUM_SNAPSHOT_DIR set: the screen both ways, and the main window square and compact.</summary>
     [Fact]
     public async Task SnapshotsOfTheScreenAndOfASquareCompactWindow()
@@ -205,8 +253,11 @@ public sealed class SettingsWindowTests
     private static async Task<T> InWindow<T>(AppSettings? settings, Func<WindowHarness, Task<T>> act)
     {
         var provider = new ScriptedProvider();
-        provider.Answer(new Listed(Listings.With(Listings.Here, Names)));
-        provider.Answer(new Listed(Listings.With(Listings.Here, Names)));
+        for (int i = 0; i < 3; i++)
+        {
+            provider.Answer(new Listed(Listings.With(Listings.Here, Names)));
+        }
+
         return await KeyboardTests.Session().Dispatch(
             async () =>
             {

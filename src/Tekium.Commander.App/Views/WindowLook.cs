@@ -55,9 +55,10 @@ internal static class WindowLook
 
     /// <summary>
     /// Asks the system for the material; the layers turn see-through only once it is granted
-    /// (<see cref="ApplyLayers"/>), so a refused request leaves the window as solid as before.
+    /// (<see cref="ApplyLayers"/>), so a refused request leaves the window as solid as before. Returns whether a
+    /// see-through material was asked for and is not granted now; the system may still grant it later.
     /// </summary>
-    public static void RequestMaterial(Window window, WindowMaterial material)
+    public static bool RequestMaterial(Window window, WindowMaterial material)
     {
         ArgumentNullException.ThrowIfNull(window);
         window.TransparencyLevelHint = material switch
@@ -67,7 +68,7 @@ internal static class WindowLook
             WindowMaterial.Blurred => [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.Blur],
             _ => throw new ArgumentOutOfRangeException(nameof(material), material, null),
         };
-        ApplyLayers(window, material);
+        return ApplyLayers(window, material);
     }
 
     /// <summary>

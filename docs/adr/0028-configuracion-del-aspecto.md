@@ -99,7 +99,10 @@ más bonito". Hasta ahora la app no guardaba ninguna preferencia del usuario.
 
 Cuando un listado terminaba detrás de un diálogo (se completaba un listado que empezó solo con nombres, o cargaba el
 otro panel), le devolvía el foco a la fila. El teclado se iba del diálogo a la ventana de atrás, y Esc ya no lo cerraba.
-Ahora el panel no toma el foco mientras su ventana tenga otra ventana abierta encima.
+Ahora el panel no toma el foco mientras su ventana tenga otra ventana abierta encima. Cuando la ventana principal se
+vuelve a activar, la fila del cursor recupera el teclado si no lo tiene ninguna caja de texto ni la propia fila. Esto
+cubre lo que se abre sin pasar por el teclado: los botones de función, las preguntas de los módulos y la de cerrar con
+una operación en marcha.
 
 ## Rendimiento
 
@@ -122,16 +125,21 @@ tenía vnodes vivos: es el mejor caso. Corridas alternadas, en medianas:
 
 ## Verificación
 
-- **macOS:** se lanzó la app real con cada material y se capturó la pantalla. El sistema concedió `Transparent` y
-  `AcrylicBlur`.
-  - **Desenfocada:** se ve el escritorio desenfocado, y el texto se lee bien.
+- **macOS, solo al arrancar con un archivo guardado:** se lanzó la app real con cada material y se capturó la pantalla.
+  El sistema concedió `Transparent` y `AcrylicBlur`.
+  - **Cambiar de material con la app abierta, el botón y Cmd+, solo se probaron en los tests headless,** no en la app
+    real.
+  - **Desenfocada:** sobre una ventana oscura se ve el escritorio desenfocado y el texto se lee bien. Sobre una
+    ventana blanca, la app se vuelve gris: el texto principal se lee bien, pero las etiquetas apagadas (encabezados,
+    extensiones, la línea de estado) pierden contraste.
   - **Translúcida:** el texto de la ventana de atrás se sigue leyendo, tenue, bajo las filas, con 72 % y también con
     88 % en los paneles. Es lo propio de una transparencia sin desenfoque. Subirla más dejaría la opción sin efecto.
     Queda al 88 %, y para una ventana bonita se recomienda la desenfocada.
 - **Windows y Linux: sin verificar.**
-  - En Windows se espera acrílico o Mica.
+  - En Windows se espera acrílico; Mica no se pide.
   - En Linux depende del compositor; sin compositor, la app queda sólida y lo avisa.
-- **En los tests,** la plataforma headless no concede transparencia, y se comprueba ese camino: ventana sólida y aviso.
+- **En los tests,** la plataforma headless no concede transparencia, y se comprueba ese camino: ventana sólida y un
+  aviso que sigue a cada cambio (aparece al pedir un material y desaparece al volver a sólida).
 
 ## Alternativas descartadas
 

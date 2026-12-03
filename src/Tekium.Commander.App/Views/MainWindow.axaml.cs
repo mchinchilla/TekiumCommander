@@ -52,6 +52,7 @@ internal sealed partial class MainWindow : Window
         viewModel.Settings.PropertyChanged += OnSettingsChanged;
         Opened += OnOpened;
         Closing += OnClosing;
+        Activated += OnActivated;
     }
 
     private SettingsWindow? _settingsWindow;
@@ -105,6 +106,31 @@ internal sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Back from a question or Settings, or from another app: if the keyboard is nowhere in this window (the panels
+    /// leave it alone while something is open over them), the cursor row takes it.
+    /// </summary>
+    private void OnActivated(object? sender, EventArgs e)
+    {
+        foreach (Window owned in OwnedWindows)
+        {
+            if (owned.IsVisible)
+            {
+                return;
+            }
+        }
+
+        // A row that is not the cursor's is a container left over from before a refresh: arrows would go nowhere.
+        // The cursor row keeps it as is, so coming back from another app never scrolls the list.
+        object? focused = FocusManager?.GetFocusedElement();
+        bool kept = focused is Control control && GetTopLevel(control) == this
+            && (control is TextBox || control is ListBoxItem { IsSelected: true });
+        if (!kept)
+        {
+            ActiveView.FocusRows();
+        }
+    }
+
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SettingsViewModel.Appearance) && _viewModel is not null)
@@ -125,9 +151,9 @@ internal sealed partial class MainWindow : Window
             WindowLook.ApplyShape(_settingsWindow, look);
         }
 
-        if (!initial || look.Material != WindowMaterial.Solid)
+        if ((!initial || look.Material != WindowMaterial.Solid) && _viewModel is not null)
         {
-            WindowLook.RequestMaterial(this, look.Material);
+            _viewModel.Settings.MaterialRefused = WindowLook.RequestMaterial(this, look.Material);
         }
     }
 
