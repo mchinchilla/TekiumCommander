@@ -1,6 +1,6 @@
 # 0023 — Plugin SFTP
 
-**Estado:** en curso · 2026-12-02 · M5
+**Estado:** aceptada · 2026-12-02 · M5, cumplido
 
 ## Contexto
 
@@ -12,7 +12,7 @@ ADR 0021 eligió SSH.NET y fijó claves de host y credenciales. ADR 0022 dio al 
 3. claves de host y autenticación (3a), y el cliente de ssh-agent (3b);
 4. diálogos y aceptación.
 
-**M5 no está cumplido hasta el paso 4.**
+**M5 no está cumplido hasta el paso 4.** Cumplido el 2026-12-02 (§4 a §8 y ADR 0024).
 
 ## 1. Empaquetado
 
@@ -441,7 +441,14 @@ M5 cumple su criterio funcional: copiar por la misma cola, comprobado en la vent
 - los listados normales y la bajada están a la par de OpenSSH, o mejor;
 - los muchos archivos pequeños no lo están (subir y las carpetas con enlaces, sí, desde §5 y §7).
 
-Esas brechas quedan abiertas y medidas.
+Esas brechas quedaban abiertas y medidas. Cerradas después, en esta misma fecha:
+- subir 1 GB: §5;
+- muchos archivos pequeños: ADR 0024, que deja 8,1 s contra 16,7 s de OpenSSH a +50 ms.
+
+Quedan tres diferencias, sabidas y aceptadas:
+- **1 000 enlaces:** 4,4 s contra 0,9 s. OpenSSH no averigua a dónde lleva cada enlace, y el panel sí lo necesita (§7).
+- **Subir 1 GB a +50 ms:** 57,7 s contra 28,8 s, por el tope de 1 MB en vuelo, decidido en §5.
+- **Sin latencia:** todo queda a la par de OpenSSH.
 
 ## 5. Subida con escrituras en vuelo
 

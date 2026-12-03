@@ -12,9 +12,9 @@ de Windows (hoy responde "sin papelera" y se ofrece el borrado definitivo). M4 h
 (ADR 0015); contrato 0.4 (ADR 0016); proveedor ZIP (ADR 0017); Enter entra al zip y F5–F8 respetan su solo lectura; la
 app carga los plugins después del primer frame (ADR 0018); TAR sin comprimir (ADR 0019); aceptación: tras entrar,
 salir y copiar desde un zip en la ventana real, el plugin se descarga y su contexto se recolecta (ADR 0020). Fuera de
-M4: `.tar.gz` y una interfaz para descargar plugins. M5 en curso: SFTP con SSH.NET, agente propio y claves de host
-(ADR 0021); contrato 0.5 para sistemas remotos (ADR 0022); plugin con aceptación en la ventana y contrato 0.6 (ADR 0023).
-M5 cumple su criterio funcional; la subida mantiene escrituras en vuelo y los enlaces se resuelven juntos (ADR 0023
+M4: `.tar.gz` y una interfaz para descargar plugins. M5 hecho el 2026-12-02: SFTP con SSH.NET, agente propio y claves de host
+(ADR 0021); contrato 0.5 para sistemas remotos (ADR 0022); plugin con aceptación en la ventana y contrato 0.6 (ADR 0023);
+la subida mantiene escrituras en vuelo y los enlaces se resuelven juntos (ADR 0023
 §5 y §7). Una operación copia hasta 16 archivos a la vez cuando un extremo gana con ello (ADR 0024, contrato 0.7): a
 +50 ms, 100 archivos pequeños suben en 8,1 s, contra 16,7 s de OpenSSH (antes 105,6 s).
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
@@ -333,7 +333,7 @@ en primera visita. Sin decisión tomada: si el presupuesto se refiere a ese prim
 | **M2 — Navegación + i18n** ✅ | Dos paneles, teclado completo (Tab, F-keys, barra de ruta), orden y filtro, historial. Motor de localización, `en` + `es`, cambio en caliente | Usable para navegar sin ratón; alternar idioma sin reiniciar |
 | **M3 — Operaciones** ✅ | Cola de comandos: copiar, mover, borrar, crear carpeta. Conflictos, progreso, cancelación, undo | Copia masiva con conflictos resuelta sin perder ningún archivo |
 | **M4 — VFS plugins** ✅ | Host ALC colectible + plugin de archivos ZIP/TAR | Entrar a un `.zip` como si fuera carpeta; descargar el plugin sin fugas |
-| **M5 — Remoto** | Plugin SFTP | Copiar entre local y remoto con la misma cola |
+| **M5 — Remoto** ✅ | Plugin SFTP | Copiar entre local y remoto con la misma cola |
 | **M6 — Empaque** | `.app` firmado, `.msi`/portable, AppImage y `.deb`. Íconos por SO | Instalable en las tres plataformas |
 | **M7 — Búsqueda indexada** *(condicional)* | Indexador por SO (USN journal / FSEvents / fanotify), reconciliación tras pérdida de eventos, dos backends medidos | Buscar en todo el disco < 100 ms con índice caliente, y el índice sobrevive 24 h de uso sin desincronizarse |
 
