@@ -133,5 +133,4 @@ El binario de arm64 es arm64 (máquina `0xAA64` en el PE), tanto el lanzador com
   medición de `Run()` en Windows.
 - **macOS y Linux con Velopack:**
   - `vpk` arma en macOS un `.pkg` y firma o notariza.
-  - En Linux arma un AppImage.
-  - El ADR 0025 §5 (Linux) se puede replantear con esto.
+  - En Linux arma un AppImage: hecho en el ADR 0031.

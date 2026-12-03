@@ -72,6 +72,8 @@ dotnet run --project src/Tekium.Commander.Host [ruta]   # la app; Host es el eje
 dotnet publish src/Tekium.Commander.Host -c Release     # R2R composite, NO AOT
 packaging/macos/build-app.sh [arm64|x64]                # .app firmado ad hoc + .zip en artifacts/packages (ADR 0025)
 packaging/windows/build.sh [x64|arm64]                  # Setup.exe + portable con Velopack, desde cualquier SO (ADR 0030)
+packaging/linux/build.sh [x64|arm64]                    # AppImage con Velopack, en un contenedor Docker (ADR 0031)
+packaging/linux/verify.sh [x64|arm64]                   # revisa su contenido; lo ejecuta con X virtual si Docker corre esa arquitectura
 packaging/icons/render.sh                               # tras cambiar un SVG de assets/icons: regenera los PNG (solo macOS)
 TEKIUM_EXIT_AFTER_FIRST_RENDER=1 <publish>/TekiumCommander <ruta>   # mide arranque y navegación → frame
 TEKIUM_TRACE_ARCHIVE=<zip> TEKIUM_EXIT_AFTER_FIRST_RENDER=1 <publish>/TekiumCommander <carpeta>   # + carga de plugins y Enter sobre el zip

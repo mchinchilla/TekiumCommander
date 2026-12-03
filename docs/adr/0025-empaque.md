@@ -117,6 +117,9 @@ Lo medido antes de escribir:
 
 ### 5. Linux
 
+> **Reemplazado por el ADR 0031:** con Velopack, solo AppImage, armado en un contenedor. El `.deb` queda fuera por
+> ahora. Lo de abajo queda como el plan original.
+
 - **AppImage y `.deb`** para `arm64` y `x64`, con un `.desktop` y los íconos hicolor de los PNG de §1.
 - Se arman con las herramientas de cada formato en un contenedor, como en M1 y M3.
 - **Verificación:** `arm64` se instala y arranca en un contenedor con X virtual. `x64` se arma pero no se ejecuta
@@ -127,7 +130,7 @@ Lo medido antes de escribir:
 1. Este ADR, los íconos rasterizados y el `.app` de macOS.
 2. Ubicación por usuario de catálogos y plugins (§2), test primero.
 3. Windows: instalador y portable con Velopack (ADR 0030).
-4. Linux.
+4. Linux: AppImage con Velopack (ADR 0031).
 
 ## Verificación del `.app`
 
