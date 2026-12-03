@@ -243,6 +243,9 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
     [InlineData("list", 0)]
     [InlineData("list", 5)]
     [InlineData("list", 30)]
+    [InlineData("links", 0)]
+    [InlineData("links", 30)]
+    [InlineData("links", 150)]
     [InlineData("read", 0)]
     [InlineData("read", 20)]
     [InlineData("write", 0)]
@@ -250,7 +253,9 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
     public async Task ADropAtAnyMomentIsAResultNeverAnException(string phase, int afterMilliseconds)
     {
         using var doomed = SftpServerFixture.StartAnother();
-        doomed.Exec("sh", "-c", "cd /home/tester && mkdir -p many && cd many && seq 20000 | xargs touch && head -c 33554432 /dev/zero > ../big.bin");
+        doomed.Exec("sh", "-c", phase == "links"
+            ? "cd /home/tester && mkdir -p links && cd links && seq 3000 | sed 's|.*|ln -s ../links l&|' | sh"
+            : "cd /home/tester && mkdir -p many && cd many && seq 20000 | xargs touch && head -c 33554432 /dev/zero > ../big.bin");
         await using var sessions = new SftpSessions(SftpServerFixture.For(doomed), TimeSpan.FromSeconds(5));
         var provider = new SftpFileSystem(sessions);
         VfsAuthority authority = SftpServerFixture.AuthorityOf(doomed);
@@ -259,6 +264,7 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
         Task<string> work = phase switch
         {
             "list" => ListAsync(provider, At(authority, SshTestServer.Home + "/many")),
+            "links" => ListAsync(provider, At(authority, SshTestServer.Home + "/links")),
             "read" => ReadAllAsync(provider, At(authority, SshTestServer.Home + "/big.bin")),
             _ => WriteAllAsync(provider, At(authority, SshTestServer.Home + "/up.bin")),
         };
@@ -360,6 +366,64 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
         TestContext.Current.SendDiagnosticMessage($"4 MB at +100 ms took {clock.Elapsed.TotalSeconds:F1} s");
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(4), $"took {clock.Elapsed}");
         Assert.Equal((4 << 20).ToString(System.Globalization.CultureInfo.InvariantCulture), slow.Exec("stat", "-c", "%s", SshTestServer.Home + "/up.bin").Trim());
+    }
+
+    /// <summary>
+    /// Whether each link leads to a folder is asked of the server for many links at once (docs/adr/0023 §7). 200 links
+    /// at +100 ms a round trip, two requests each, one at a time, take at least 40 s.
+    /// </summary>
+    [Fact]
+    public async Task ManyLinksAreResolvedTogether()
+    {
+        using var slow = SftpServerFixture.StartShapeable();
+        slow.Exec("sh", "-c", $"cd {SshTestServer.Home} && mkdir d links && touch f && cd links && for i in $(seq 0 199); do case $((i % 3)) in 0) ln -s ../d l$i;; 1) ln -s ../f l$i;; 2) ln -s ../none l$i;; esac; done");
+        await using var sessions = new SftpSessions(SftpServerFixture.For(slow));
+        var provider = new SftpFileSystem(sessions);
+        VfsPath links = At(SftpServerFixture.AuthorityOf(slow), SshTestServer.Home + "/links");
+        await provider.StatAsync(At(SftpServerFixture.AuthorityOf(slow), SshTestServer.Home), Token);   // connected first
+        slow.AddLatency(100);
+        var clock = Stopwatch.StartNew();
+
+        using DirectoryListing listing = Assert.IsType<Listed>((await provider.ListAsync(links, Token).AsTask().WaitAsync(Within, Token)).Value).Listing;
+
+        TestContext.Current.SendDiagnosticMessage($"200 links at +100 ms listed in {clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(8), $"took {clock.Elapsed}");
+        Assert.Equal(200, listing.Count);
+        for (int i = 0; i < listing.Count; i++)
+        {
+            FileEntry entry = listing[i];
+            int number = int.Parse(listing.GetName(i)[1..], System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(FileEntryKind.SymbolicLink, entry.Kind);
+            Assert.Equal(number % 3 == 0, entry.IsDirectory);
+        }
+    }
+
+    /// <summary>
+    /// A server that stops answering while links are being resolved: the probes waiting together time out together,
+    /// once, and the listing ends as a lost connection within the bound, not one timeout per probe.
+    /// </summary>
+    [Fact]
+    public async Task AServerThatStopsAnsweringEndsAListingOfLinksWithinTheBound()
+    {
+        using var frozen = SftpServerFixture.StartShapeable();
+        frozen.Exec("sh", "-c", $"cd {SshTestServer.Home} && mkdir links && cd links && seq 3000 | sed 's|.*|ln -s ../links l&|' | sh");
+        await using var sessions = new SftpSessions(SftpServerFixture.For(frozen), TimeSpan.FromSeconds(3));
+        var provider = new SftpFileSystem(sessions);
+        VfsAuthority authority = SftpServerFixture.AuthorityOf(frozen);
+        await provider.StatAsync(At(authority, SshTestServer.Home), Token);   // connected first
+        frozen.AddLatency(50);   // 3 000 links take a few seconds: the pause lands among the probes
+
+        Task<ListResult> listing = provider.ListAsync(At(authority, SshTestServer.Home + "/links"), Token).AsTask();
+        await Task.Delay(1500, Token);
+        var clock = Stopwatch.StartNew();
+        frozen.Pause();
+
+        ListResult listed = await listing.WaitAsync(Within, Token);
+
+        frozen.Unpause();
+        TestContext.Current.SendDiagnosticMessage($"listing of links ended {clock.Elapsed.TotalSeconds:F1} s after the pause");
+        Assert.Equal(new Unavailable(At(authority, SshTestServer.Home + "/links"), UnavailableReason.ConnectionLost), listed.Value);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(8), $"took {clock.Elapsed}");
     }
 
     /// <summary>Uneven chunks across many blocks, written ahead of the server's answers, arrive whole and in order.</summary>

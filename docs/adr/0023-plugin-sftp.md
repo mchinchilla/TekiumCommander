@@ -395,7 +395,7 @@ Release, macOS, Docker Desktop, +50 ms por ida y vuelta, mediana de 5 listados o
 | Operación | Motor | `sftp` CLI (neto) | Motor/CLI |
 |---|---:|---:|---:|
 | Listar 10 000 entradas | 5,9 s | 6,0 s | 1,0× |
-| Listar 1 000 enlaces | 110,9 s | 0,9 s | ~120× |
+| Listar 1 000 enlaces | 110,9 s → 4,4 s (§7) | 0,9 s | ~120× → 4,8× |
 | Subir 100 archivos de 4 KB | 143,7 s | 16,8 s | 8,6× |
 | Subir 64 MB | 115,8 s → 5,4 s (§5) | 2,3 s | 51× → 2,4× |
 | Bajar 64 MB | 2,2 s | 3,8 s | 0,6× |
@@ -428,7 +428,8 @@ registro se ve igual, así que esa se mide por tiempo con un margen amplio.
    - Probar que copiar a una carpeta de 1 000 entradas envía las mismas peticiones que a una vacía.
    - Si ninguna llamada pública de SSH.NET hace `lstat` sin `realpath`, preguntar menos veces desde el motor: una
      lectura por carpeta destino en vez de una por archivo. Es una decisión de arquitectura: ADR y TDD en el motor.
-3. **Enlaces al listar:**
+3. ~~Enlaces al listar~~: hecho en §7.
+   **Enlaces al listar:**
    - decidir quién necesita saber si el destino es carpeta en el momento de listar;
    - resolverlo bajo demanda o en paralelo acotado;
    - si es en paralelo, repetir los tests de caída y bloqueo.
@@ -437,7 +438,7 @@ registro se ve igual, así que esa se mide por tiempo con un margen amplio.
 
 M5 cumple su criterio funcional: copiar por la misma cola, comprobado en la ventana. En un enlace lento:
 - los listados normales y la bajada están a la par de OpenSSH, o mejor;
-- las carpetas con muchos enlaces y los muchos archivos pequeños no lo están (subir, sí, desde §5).
+- los muchos archivos pequeños no lo están (subir y las carpetas con enlaces, sí, desde §5 y §7).
 
 Esas brechas quedan abiertas y medidas.
 
@@ -580,3 +581,43 @@ Lo que queda por archivo, unas 21 peticiones en serie, es el pendiente 4 de §4:
 
 En este caso la carpeta destino era nueva y pequeña. La ganancia crece con el tamaño de la carpeta, porque antes cada
 archivo la listaba.
+
+## 7. Enlaces al listar, resueltos juntos
+
+Al listar, el panel necesita saber si cada enlace lleva a una carpeta:
+- para ordenar, con las carpetas primero;
+- para dibujar la fila;
+- para decidir qué hace Enter.
+
+No se puede dejar para después: un enlace a carpeta quedaría ordenado entre los archivos. Cada enlace cuesta dos
+peticiones en serie (el `realpath` de SSH.NET y un `stat`), y se hacían de a una: 1 000 enlaces eran 2 000 idas y
+vueltas, 110,9 s a +50 ms.
+
+### Decisión
+
+El listado recorre las entradas y aparta los enlaces. Después los resuelve con `Parallel.ForAsync`, hasta 32 a la vez
+(`LinkProbes`), sobre la misma conexión. SSH.NET admite peticiones simultáneas en un `SftpClient`: ya lo usaba el
+listado mientras se escribe.
+- El número de peticiones no cambia; cambia cuántas van juntas.
+- Los enlaces se agregan al final del listado. El orden de un listado no está definido: lo ordena la vista.
+- El primer fallo que no es de un enlace concreto termina todas las consultas y el listado con él. Un enlace a nada
+  o a donde no se puede mirar sigue mostrándose como enlace a archivo.
+- 32 es una carga modesta para el servidor, y 1 000 enlaces quedan en unas 30 rondas.
+
+### Tests
+
+- **200 enlaces de tres tipos a +100 ms** (a carpeta, a archivo, a nada): cada uno con su tipo, en 2,2 s. De a uno
+  serían al menos 40 s; el test exige menos de 8 s. Antes del cambio agotaba los 30 s del test.
+- **La teoría de caídas gana una fase `links`** (3 000 enlaces, caída a los 0, 30 y 150 ms): siempre
+  `Unavailable:ConnectionLost`, nunca una excepción.
+- **Servidor congelado mientras se resuelven los enlaces**, con tiempo de operación de 3 s: el listado termina como
+  conexión perdida 6,1 s después de la pausa.
+  - Lo mismo resolviendo de a uno (6,1 s), así que no lo causa el paralelismo. Las consultas que esperan juntas
+    vencen juntas, y no una vez por consulta.
+  - El doble del tiempo de operación probablemente lo pone SSH.NET (dos esperas de 3 s, quizá un reintento de su
+    `realpath`). No lo verifiqué.
+
+### Medición
+
+Release, macOS, Docker Desktop, +50 ms, mediana de 5: listar 1 000 enlaces pasa de 110,9 s a 4,4 s. `sftp` tarda
+0,9 s, pero no resuelve ningún destino. Las peticiones son las mismas (`--trace`: 11 para 3 enlaces).

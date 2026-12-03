@@ -19,6 +19,9 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
 
     public FileSystemCapabilities Capabilities => FileSystemCapabilities.None;
 
+    /// <summary>Links whose target is asked at once: a few round trips for hundreds of links, a modest load on the server.</summary>
+    private const int LinkProbes = 32;
+
     public async ValueTask<ListResult> ListAsync(VfsPath path, CancellationToken cancellationToken)
     {
         (SftpClient? client, UnavailableReason? refused) = await ClientAsync(path, cancellationToken).ConfigureAwait(false);
@@ -31,6 +34,7 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
         {
             // SSH.NET builds an object per entry (invariant 4 cannot hold here: docs/adr/0023). Ours stays packed.
             using var builder = new DirectoryListingBuilder();
+            List<ISftpFile>? links = null;
             await foreach (ISftpFile entry in client.ListDirectoryAsync(path.Path, cancellationToken).ConfigureAwait(false))
             {
                 string name = entry.Name;
@@ -39,13 +43,23 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
                     continue;
                 }
 
-                bool toDirectory = entry.IsSymbolicLink && await LeadsToDirectoryAsync(client, entry.FullName, cancellationToken).ConfigureAwait(false);
-                builder.Add(
-                    name.AsSpan(),
-                    SftpEntry.Kind(entry, entry.IsSymbolicLink),
-                    SftpEntry.Traits(name, toDirectory),
-                    entry.Length,
-                    entry.LastWriteTimeUtc.Ticks);
+                if (entry.IsSymbolicLink)
+                {
+                    (links ??= []).Add(entry);   // where it leads is asked below, for all links at once
+                    continue;
+                }
+
+                builder.Add(name.AsSpan(), SftpEntry.Kind(entry, isLink: false), SftpEntry.Traits(name, false), entry.Length, entry.LastWriteTimeUtc.Ticks);
+            }
+
+            if (links is not null)
+            {
+                bool[] toDirectory = await LeadToDirectoriesAsync(client, links, cancellationToken).ConfigureAwait(false);
+                for (int i = 0; i < links.Count; i++)
+                {
+                    ISftpFile link = links[i];
+                    builder.Add(link.Name.AsSpan(), FileEntryKind.SymbolicLink, SftpEntry.Traits(link.Name, toDirectory[i]), link.Length, link.LastWriteTimeUtc.Ticks);
+                }
             }
 
             return new Listed(builder.Build(path));
@@ -358,6 +372,21 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
             ConnectRefused refused => (null, refused.Reason),
             Cancelled => (null, null),
         };
+    }
+
+    /// <summary>
+    /// Whether each link leads to a folder: two requests each (SSH.NET's realpath, then a stat), sent for up to
+    /// <see cref="LinkProbes"/> links at once on the one connection (docs/adr/0023 §7). One at a time, 1 000 links
+    /// were 2 000 round trips. The first failure that is not about one link (a lost connection, a cancellation) ends
+    /// them all and the listing with it.
+    /// </summary>
+    private static async Task<bool[]> LeadToDirectoriesAsync(SftpClient client, List<ISftpFile> links, CancellationToken cancellationToken)
+    {
+        bool[] toDirectory = new bool[links.Count];
+        var options = new ParallelOptions { MaxDegreeOfParallelism = LinkProbes, CancellationToken = cancellationToken };
+        await Parallel.ForAsync(0, links.Count, options, async (i, token) =>
+            toDirectory[i] = await LeadsToDirectoryAsync(client, links[i].FullName, token).ConfigureAwait(false)).ConfigureAwait(false);
+        return toDirectory;
     }
 
     private static async Task<bool> LeadsToDirectoryAsync(SftpClient client, string link, CancellationToken cancellationToken)
