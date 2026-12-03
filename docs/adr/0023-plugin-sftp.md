@@ -517,7 +517,8 @@ Bajar 1 GB, que no cambia: 21,8 s a +50 ms (OpenSSH 31,0 s) y 5,4 s a +0 ms (Ope
 Sin latencia, la subida queda a la par de OpenSSH: el puente no cuesta ancho de banda local. A +50 ms, la mitad de
 velocidad es exactamente el límite de vuelo: 1 MB por ida y vuelta da 20 MB/s, unos 51 s por GB; los 2 MB de
 OpenSSH dan la mitad. Subir el límite a 2 MB igualaría a OpenSSH a cambio de llevar a ~70 KB/s el umbral del enlace
-lento descrito arriba. Queda en 1 MB hasta que se decida.
+lento descrito arriba. **Decidido: queda en 1 MB** (2026-12-02). Se prefiere que un enlace lento no se tome por
+detenido antes que igualar a OpenSSH en archivos grandes sobre enlaces con mucha latencia.
 
 Las peticiones por archivo no cambian (`--trace`: las mismas 36 por un archivo pequeño), así que los archivos pequeños
 siguen igual: su costo es el número de idas y vueltas, no el ancho de banda (§4, pendientes 2 y 4).
