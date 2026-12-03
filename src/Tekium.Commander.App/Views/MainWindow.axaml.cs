@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -7,6 +9,7 @@ using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.Startup;
 using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.Core.Modules;
+using Tekium.Commander.Core.Settings;
 
 namespace Tekium.Commander.App.Views;
 
@@ -44,9 +47,14 @@ internal sealed partial class MainWindow : Window
         LeftPanel.Activated += (_, _) => viewModel.Activate(viewModel.Left);
         RightPanel.Activated += (_, _) => viewModel.Activate(viewModel.Right);
         QuitButton.Click += (_, _) => Close();
+        SettingsButton.Click += async (_, _) => await OpenSettingsAsync();
+        ApplyLook(viewModel.Settings.Appearance, initial: true);
+        viewModel.Settings.PropertyChanged += OnSettingsChanged;
         Opened += OnOpened;
         Closing += OnClosing;
     }
+
+    private SettingsWindow? _settingsWindow;
 
     private FilePanel ActiveView => ReferenceEquals(_viewModel?.Active, _viewModel?.Right) ? RightPanel : LeftPanel;
 
@@ -84,6 +92,60 @@ internal sealed partial class MainWindow : Window
         await FirstRenderProbe.MeasureArchiveAsync(this, _options, _viewModel.Right);
         FirstRenderProbe.ExitIfAsked(_options);
         Dispatcher.UIThread.Post(_viewModel.LoadLanguages, DispatcherPriority.Background);
+    }
+
+    /// <summary>The system granted or withdrew the material: the layers follow what it grants, not what was asked.</summary>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ActualTransparencyLevelProperty && _viewModel is not null)
+        {
+            WindowMaterial material = _viewModel.Settings.Appearance.Material;
+            _viewModel.Settings.MaterialRefused = WindowLook.ApplyLayers(this, material);
+        }
+    }
+
+    private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsViewModel.Appearance) && _viewModel is not null)
+        {
+            ApplyLook(_viewModel.Settings.Appearance, initial: false);
+        }
+    }
+
+    /// <summary>
+    /// Shape on this window and on Settings if open; dialogs copy it when shown. The material only on this window, and
+    /// at startup only when it is not the default: a solid window asks the system for nothing (docs/adr/0028).
+    /// </summary>
+    private void ApplyLook(AppearanceSettings look, bool initial)
+    {
+        WindowLook.ApplyShape(this, look);
+        if (_settingsWindow is not null)
+        {
+            WindowLook.ApplyShape(_settingsWindow, look);
+        }
+
+        if (!initial || look.Material != WindowMaterial.Solid)
+        {
+            WindowLook.RequestMaterial(this, look.Material);
+        }
+    }
+
+    /// <summary>Settings over the window; the cursor row has the keyboard again once it closes.</summary>
+    private async Task OpenSettingsAsync()
+    {
+        if (_viewModel is null || _settingsWindow is not null)
+        {
+            return;
+        }
+
+        _viewModel.Active.EndTypeAhead();
+        var window = new SettingsWindow(_viewModel.Settings) { FlowDirection = FlowDirection };
+        WindowLook.ApplyShape(window, _viewModel.Settings.Appearance);
+        _settingsWindow = window;
+        await window.ShowDialog(this);
+        _settingsWindow = null;
+        ActiveView.FocusRows();
     }
 
     /// <summary>
@@ -224,6 +286,11 @@ internal sealed partial class MainWindow : Window
                 e.Handled = true;
                 await _viewModel.Undo();
                 ActiveView.FocusRows();
+                break;
+            // Settings: Ctrl+, or Cmd+, on macOS, as most apps there (docs/adr/0028).
+            case Key.OemComma when e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
+                e.Handled = true;
+                await OpenSettingsAsync();
                 break;
             case Key.F10 when e.KeyModifiers == KeyModifiers.None:
                 e.Handled = true;

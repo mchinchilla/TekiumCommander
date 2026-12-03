@@ -11,6 +11,7 @@ using Tekium.Commander.App.Tests.Localization;
 using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.App.Views;
 using Tekium.Commander.Core.Modules;
+using Tekium.Commander.Core.Settings;
 using Tekium.Commander.Operations;
 using Tekium.Commander.Plugins;
 
@@ -28,6 +29,17 @@ internal sealed class WindowHarness : IDisposable
     /// <param name="plugins">A folder of plugins the window loads once open, as the app does; none by default.</param>
     /// <param name="modules">More modules, loaded after the provider's (a plugin's module, referenced directly).</param>
     public WindowHarness(IFileSystemProvider provider, VfsPath start, LanguageCatalogs? languages = null, string? plugins = null, params ITekiumModule[] modules)
+        : this(provider, start, null, languages, plugins, modules)
+    {
+    }
+
+    /// <param name="provider">The file system the panels start on.</param>
+    /// <param name="start">Where they start.</param>
+    /// <param name="settings">What Settings starts with, never saved; the defaults when null.</param>
+    /// <param name="languages">Catalogs; the repository's by default.</param>
+    /// <param name="plugins">A folder of plugins the window loads once open, as the app does; none by default.</param>
+    /// <param name="modules">More modules, loaded after the provider's (a plugin's module, referenced directly).</param>
+    public WindowHarness(IFileSystemProvider provider, VfsPath start, AppSettings? settings, LanguageCatalogs? languages = null, string? plugins = null, params ITekiumModule[] modules)
     {
         var catalog = new ModuleCatalog();
         Catalog = catalog;
@@ -42,7 +54,8 @@ internal sealed class WindowHarness : IDisposable
         _right = new PanelViewModel(catalog, format);
         Queue = new OperationQueue(catalog, TimeProvider.System);
         Operations = new OperationsViewModel(Queue, catalog, format.Strings);
-        ViewModel = new MainWindowViewModel(_left, _right, Operations, format, languages ?? RepositoryCatalogs.Open());
+        ViewModel = new MainWindowViewModel(_left, _right, Operations, format, languages ?? RepositoryCatalogs.Open(),
+            new SettingsViewModel(format.Strings, null, settings ?? AppSettings.Default));
         AppPlugins? startup = plugins is null ? null : new AppPlugins(new PluginHost(catalog), plugins);
         Plugins = startup;
         Window = new MainWindow(ViewModel, new StartupOptions(start, Stopwatch.GetTimestamp(), StartupTrace.Off), startup)

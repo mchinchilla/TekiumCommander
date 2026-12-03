@@ -27,6 +27,9 @@
   <CornerRadius x:Key="TcRowRadius">6</CornerRadius>
   <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
   <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
+  <!-- Row density (docs/adr/0028): Settings overrides these two per window; normal is 22 px. -->
+  <x:Double x:Key="TcRowHeight">22</x:Double>
+  <Thickness x:Key="TcRowPadding">8,2</Thickness>
   <SolidColorBrush x:Key="TcInkBrush" Color="{StaticResource TcInk}" />
   <SolidColorBrush x:Key="TcSurfaceBrush" Color="{StaticResource TcSurface}" />
   <SolidColorBrush x:Key="TcAccentBrush" Color="{StaticResource TcAccent}" />
@@ -39,6 +42,7 @@
   <StreamGeometry x:Key="TcSortUpGlyph">M2,9 L6,3 L10,9 Z</StreamGeometry>
   <StreamGeometry x:Key="TcSortDownGlyph">M2,3 L10,3 L6,9 Z</StreamGeometry>
   <StreamGeometry x:Key="TcSearchGlyph">M10,2 A8,8 0 1 1 9.99,2 Z M10,5 A5,5 0 1 0 10.01,5 Z M15,16 L17,14 L23,20 L21,22 Z</StreamGeometry>
+  <StreamGeometry x:Key="TcSettingsGlyph">M3,5 L21,5 L21,7 L3,7 Z M3,11 L21,11 L21,13 L3,13 Z M3,17 L21,17 L21,19 L3,19 Z M6,3 L10,3 L10,9 L6,9 Z M14,9 L18,9 L18,15 L14,15 Z M8,15 L12,15 L12,21 L8,21 Z</StreamGeometry>
   <StreamGeometry x:Key="TcParentGlyph">M12,3 L20,12 L15,12 L15,21 L9,21 L9,12 L4,12 Z</StreamGeometry>
   <SolidColorBrush x:Key="TcTargetBrush" Color="{StaticResource TcTarget}" />
   <!-- Marked rows: the target hue, lighter, so it reads on the cursor's cyan tint too. -->

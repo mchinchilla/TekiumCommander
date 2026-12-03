@@ -32,7 +32,7 @@ internal static class FirstRenderProbe
         {
             if (options.Trace.Print)
             {
-                Print($"startup: main->first-render {Since(options.StartedAt):F1} ms; rows {panel.Rows.Count}; realized {panel.Rows.MaterializedCount}; language {strings.Language.Name}");
+                Print($"startup: main->first-render {Since(options.StartedAt):F1} ms; rows {panel.Rows.Count}; realized {panel.Rows.MaterializedCount}; language {strings.Language.Name}; window {topLevel.ActualTransparencyLevel}");
             }
 
             rendered.SetResult();

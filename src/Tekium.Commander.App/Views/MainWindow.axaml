@@ -26,6 +26,10 @@
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
+        <!-- Settings (docs/adr/0028); also Ctrl+, (Cmd+, on macOS). -->
+        <Button Name="SettingsButton" Focusable="False" ToolTip.Tip="{Binding Strings.ToolbarSettings}" Background="Transparent">
+          <PathIcon Data="{StaticResource TcSettingsGlyph}" Width="14" Height="14" Foreground="{StaticResource TcMutedBrush}" />
+        </Button>
       </StackPanel>
     </Border>
 

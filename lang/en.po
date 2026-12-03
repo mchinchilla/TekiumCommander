@@ -209,6 +209,91 @@ msgctxt "toolbar.language"
 msgid "Language"
 msgstr ""
 
+#. Tooltip of the settings button
+msgctxt "toolbar.settings"
+msgid "Settings"
+msgstr ""
+
+#. Settings window title
+msgctxt "settings.title"
+msgid "Settings"
+msgstr ""
+
+#. Settings: what the window is made of
+msgctxt "settings.material"
+msgid "Window"
+msgstr ""
+
+#. Settings: opaque window, the cheapest
+msgctxt "settings.material.solid"
+msgid "Solid"
+msgstr ""
+
+#. Settings: the desktop shows through, unblurred
+msgctxt "settings.material.translucent"
+msgid "Translucent"
+msgstr ""
+
+#. Settings: the desktop shows through, blurred by the system (acrylic)
+msgctxt "settings.material.blurred"
+msgid "Blurred"
+msgstr ""
+
+#. Settings: why see-through windows are not the default
+msgctxt "settings.material.cost"
+msgid "A see-through window makes the system redraw what lies behind it; on modest graphics it can be felt."
+msgstr ""
+
+#. Settings: the system did not grant transparency
+msgctxt "settings.material.refused"
+msgid "This system did not allow it: the window stays solid."
+msgstr ""
+
+#. Settings: corner style of panels, rows and controls
+msgctxt "settings.corners"
+msgid "Corners"
+msgstr ""
+
+#. Settings: corner style
+msgctxt "settings.corners.rounded"
+msgid "Rounded"
+msgstr ""
+
+#. Settings: corner style
+msgctxt "settings.corners.square"
+msgid "Square"
+msgstr ""
+
+#. Settings: height of the panel rows
+msgctxt "settings.density"
+msgid "Rows"
+msgstr ""
+
+#. Settings: row height
+msgctxt "settings.density.compact"
+msgid "Compact"
+msgstr ""
+
+#. Settings: row height
+msgctxt "settings.density.normal"
+msgid "Normal"
+msgstr ""
+
+#. Settings: row height
+msgctxt "settings.density.comfortable"
+msgid "Comfortable"
+msgstr ""
+
+#. Settings: the file could not be written
+msgctxt "settings.not_saved"
+msgid "The settings could not be saved; they last until the app closes."
+msgstr ""
+
+#. Settings: closes the window
+msgctxt "settings.close"
+msgid "Close"
+msgstr ""
+
 #. Dialog button
 msgctxt "dialog.ok"
 msgid "OK"

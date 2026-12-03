@@ -74,6 +74,7 @@ internal sealed class WindowPrompts(Window owner, RowFormat format) : IOperation
             }
 
             var dialog = new DialogWindow(viewModel, cancellationToken) { FlowDirection = owner.FlowDirection };
+            WindowLook.CopyShape(owner, dialog);
             return await dialog.ShowDialog<DialogAnswer>(owner);
         }
         finally

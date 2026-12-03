@@ -50,7 +50,7 @@ Lo medido antes de escribir:
   - un AppImage es una imagen de solo lectura;
   - un `.deb` instala archivos de root.
 - **Nada se escribe junto al ejecutable.** Ya se cumple: los módulos guardan bajo la carpeta de datos del usuario
-  (`DataDirectory` en `Composition`).
+  (`DataDirectory` en `Composition`). La configuración también: `<datos>/settings.json` (ADR 0028).
 - **Lo que agrega el usuario va a una segunda ubicación por usuario.** Hoy un idioma se agrega soltando un `.po` junto
   al ejecutable, y los plugins se cargan desde `plugins/` ahí mismo. Dentro de un bundle firmado eso rompe el sello. Se
   leerán también de:

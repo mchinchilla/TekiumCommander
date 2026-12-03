@@ -74,6 +74,7 @@ carpeta de datos; Windows portable y Linux, pendientes.
 | D45 | **Empaque: scripts por sistema en `packaging/` sobre la salida de `publish`; la carpeta de instalación es de solo lectura y lo que agrega el usuario va a su carpeta de datos; `.app` ad hoc por arquitectura (`com.tekium.commander`, macOS 14), Windows `.zip` portable, AppImage y `.deb`** ([ADR 0025](docs/adr/0025-empaque.md)) | Las herramientas de cada sistema quedan fuera del build; un bundle firmado no admite archivos sueltos; la firma real llega sin cambiar el empaque |
 | D46 | **Búsqueda al teclear: escribir sobre las filas lleva el cursor al primer nombre que empieza por lo escrito (pausa de 1 s, misma letra = siguiente), con la cultura del orden; filtro por el primer byte de la clave ICU y reparto entre núcleos** ([ADR 0026](docs/adr/0026-busqueda-al-teclear.md)) | Lo que hacen Total Commander, Finder y el Explorador. Una tecla sin coincidencia en 100 000 filas: 7,2 ms, contra 80 ms comparando todo en un núcleo |
 | D47 | **Aspecto moderno por defecto sin costo (capas, esquinas, cursor píldora, sin sombras ni transiciones); OpenMono incluida para rutas y tamaños; ninguna ligadura en nombres ni rutas** ([ADR 0027](docs/adr/0027-aspecto-y-fuente-monoespaciada.md)) | La fuente no cuesta nada medible; la regla de ligaduras ~13 ms una vez al arrancar y nada por fila. Inter mostraba `a->b 3x4` como `a→b 3×4` |
+| D48 | **Configuración del aspecto: material (sólida, translúcida, desenfocada), esquinas y densidad de filas, guardada en `<datos>/settings.json`** ([ADR 0028](docs/adr/0028-configuracion-del-aspecto.md)) | Por defecto, el aspecto del ADR 0027 sin costo; las capas se vuelven traslúcidas solo si el sistema lo concede; JSON por generador con valores tolerantes |
 
 ### Descartado explícitamente
 MediatR / CQRS (no hay escrituras que separar de lecturas) · Event sourcing · Repositorios sobre el filesystem · Fody · `DllImport` con marshalling clásico · `ReflectionBinding` en XAML · `.resx` con satellite assemblies · `ResourceManager`.
@@ -454,4 +455,5 @@ Tipografía: Space Grotesk (marca, 300 + 700), Inter (interfaz y nombres), OpenM
 app, Regular + SemiBold; ADR 0027). Sin ligaduras ni sustituciones contextuales: un nombre se dibuja como está escrito.
 
 Aspecto (ADR 0027): capas planas, radio 10 en paneles y 6 en filas y controles, líneas finas, cursor como píldora
-traslúcida (cian en el panel activo, gris en el otro). Sin sombras, desenfoque ni transiciones; fila de 22 px.
+traslúcida (cian en el panel activo, gris en el otro). Sin sombras, desenfoque ni transiciones; fila de 22 px. La configuración (ADR 0028) permite
+esquinas rectas, filas de 20 o 26 px y una ventana translúcida o desenfocada; nada de eso está activado por defecto.

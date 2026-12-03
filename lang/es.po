@@ -207,6 +207,91 @@ msgctxt "toolbar.language"
 msgid "Language"
 msgstr "Idioma"
 
+#. Tooltip of the settings button
+msgctxt "toolbar.settings"
+msgid "Settings"
+msgstr "Configuración"
+
+#. Settings window title
+msgctxt "settings.title"
+msgid "Settings"
+msgstr "Configuración"
+
+#. Settings: what the window is made of
+msgctxt "settings.material"
+msgid "Window"
+msgstr "Ventana"
+
+#. Settings: opaque window, the cheapest
+msgctxt "settings.material.solid"
+msgid "Solid"
+msgstr "Sólida"
+
+#. Settings: the desktop shows through, unblurred
+msgctxt "settings.material.translucent"
+msgid "Translucent"
+msgstr "Translúcida"
+
+#. Settings: the desktop shows through, blurred by the system (acrylic)
+msgctxt "settings.material.blurred"
+msgid "Blurred"
+msgstr "Desenfocada"
+
+#. Settings: why see-through windows are not the default
+msgctxt "settings.material.cost"
+msgid "A see-through window makes the system redraw what lies behind it; on modest graphics it can be felt."
+msgstr "Una ventana transparente obliga al sistema a redibujar lo que hay detrás; con gráficos modestos se puede notar."
+
+#. Settings: the system did not grant transparency
+msgctxt "settings.material.refused"
+msgid "This system did not allow it: the window stays solid."
+msgstr "Este sistema no lo permitió: la ventana sigue sólida."
+
+#. Settings: corner style of panels, rows and controls
+msgctxt "settings.corners"
+msgid "Corners"
+msgstr "Esquinas"
+
+#. Settings: corner style
+msgctxt "settings.corners.rounded"
+msgid "Rounded"
+msgstr "Redondeadas"
+
+#. Settings: corner style
+msgctxt "settings.corners.square"
+msgid "Square"
+msgstr "Rectas"
+
+#. Settings: height of the panel rows
+msgctxt "settings.density"
+msgid "Rows"
+msgstr "Filas"
+
+#. Settings: row height
+msgctxt "settings.density.compact"
+msgid "Compact"
+msgstr "Compactas"
+
+#. Settings: row height
+msgctxt "settings.density.normal"
+msgid "Normal"
+msgstr "Normales"
+
+#. Settings: row height
+msgctxt "settings.density.comfortable"
+msgid "Comfortable"
+msgstr "Holgadas"
+
+#. Settings: the file could not be written
+msgctxt "settings.not_saved"
+msgid "The settings could not be saved; they last until the app closes."
+msgstr "No se pudo guardar la configuración; se mantiene hasta cerrar la aplicación."
+
+#. Settings: closes the window
+msgctxt "settings.close"
+msgid "Close"
+msgstr "Cerrar"
+
 #. Dialog button
 msgctxt "dialog.ok"
 msgid "OK"

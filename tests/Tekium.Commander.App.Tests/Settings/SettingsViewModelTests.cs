@@ -1,0 +1,74 @@
+using System.Globalization;
+using Tekium.Commander.App.Localization;
+using Tekium.Commander.App.Settings;
+using Tekium.Commander.App.ViewModels;
+using Tekium.Commander.Core.Settings;
+using Xunit;
+
+namespace Tekium.Commander.App.Tests.Settings;
+
+/// <summary>Every change is saved at once (docs/adr/0028); in a temporary folder, never the user's.</summary>
+public sealed class SettingsViewModelTests : IDisposable
+{
+    private readonly string _directory = Directory.CreateTempSubdirectory("tekium-settings-vm-").FullName;
+
+    private string FilePath => Path.Join(_directory, "settings.json");
+
+    [Fact]
+    public void NoFileStartsWithTheDefaultsAndWritesNothing()
+    {
+        SettingsViewModel settings = Load();
+
+        Assert.Equal(AppearanceSettings.Default, settings.Appearance);
+        Assert.False(File.Exists(FilePath));
+    }
+
+    [Fact]
+    public void AChangeIsSavedAtOnceAndReadNextTime()
+    {
+        SettingsViewModel settings = Load();
+
+        settings.CornersIndex = (int)CornerStyle.Square;
+        settings.DensityIndex = (int)RowDensity.Compact;
+
+        Assert.False(settings.NotSaved);
+        Assert.Equal(new AppearanceSettings(WindowMaterial.Solid, CornerStyle.Square, RowDensity.Compact), Load().Appearance);
+    }
+
+    [Fact]
+    public void AnIndexOutOfRangeIsIgnored()
+    {
+        // A combo box clears its selection to -1 while its items change.
+        SettingsViewModel settings = Load();
+
+        settings.MaterialIndex = -1;
+        settings.DensityIndex = 7;
+
+        Assert.Equal(AppearanceSettings.Default, settings.Appearance);
+        Assert.False(File.Exists(FilePath));
+    }
+
+    [Fact]
+    public void AMalformedFileGivesTheDefaults()
+    {
+        File.WriteAllText(FilePath, "{ \"appearance\": ");
+
+        Assert.Equal(AppearanceSettings.Default, Load().Appearance);
+    }
+
+    [Fact]
+    public void AFailedSaveIsShownAndTheChoiceHolds()
+    {
+        Directory.CreateDirectory(FilePath);   // a folder where the file should go
+        SettingsViewModel settings = Load();
+
+        settings.DensityIndex = (int)RowDensity.Comfortable;
+
+        Assert.True(settings.NotSaved);
+        Assert.Equal(RowDensity.Comfortable, settings.Appearance.Density);
+    }
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    private SettingsViewModel Load() => SettingsViewModel.Load(new Strings(CultureInfo.InvariantCulture), new SettingsFile(FilePath));
+}

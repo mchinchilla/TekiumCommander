@@ -4,6 +4,7 @@ using Tekium.Commander.Abstractions.Modules;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
 using Tekium.Commander.App.Plugins;
+using Tekium.Commander.App.Settings;
 using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.Core.Modules;
 using Tekium.Commander.FileSystem;
@@ -27,6 +28,7 @@ namespace Tekium.Commander.Host;
 [Singleton(typeof(OperationQueue))]
 [Singleton(typeof(OperationsViewModel))]
 [Transient(typeof(PanelViewModel))]
+[Singleton(typeof(SettingsViewModel), Factory = nameof(CreateSettings))]
 [Singleton(typeof(MainWindowViewModel))]
 internal sealed partial class Composition
 {
@@ -47,6 +49,10 @@ internal sealed partial class Composition
 
         return strings;
     }
+
+    /// <summary>settings.json in the data folder, read before the first frame so the window never shows another look (docs/adr/0028).</summary>
+    private static SettingsViewModel CreateSettings(Strings strings) =>
+        SettingsViewModel.Load(strings, new SettingsFile(Path.Combine(DataDirectory(), "settings.json")));
 
     private static RowFormat CreateRowFormat(Strings strings) => new(strings, CultureInfo.CurrentCulture);
 

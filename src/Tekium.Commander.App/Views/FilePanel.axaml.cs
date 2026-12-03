@@ -74,11 +74,30 @@ internal sealed partial class FilePanel : UserControl
     private void OnRowsShown(object? sender, EventArgs e)
     {
         // Typing in the path or filter box re-sorts on every key: the caret must stay where the user is typing.
-        if (_panel?.IsActive == true && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox)
+        // A listing that completes behind Settings or a question leaves the keyboard there.
+        if (_panel?.IsActive == true && !HasOpenWindowOver() && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox)
         {
             // After layout, so the container for the cursor row exists.
             Dispatcher.UIThread.Post(FocusRows, DispatcherPriority.Loaded);
         }
+    }
+
+    private bool HasOpenWindowOver()
+    {
+        if (TopLevel.GetTopLevel(this) is not Window window)
+        {
+            return false;
+        }
+
+        foreach (Window owned in window.OwnedWindows)
+        {
+            if (owned.IsVisible)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Every keystroke of a search restarts the wait; once it runs out the indicator goes (docs/adr/0026).</summary>

@@ -13,8 +13,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 {
     private readonly LanguageCatalogs _catalogs;
 
-    public MainWindowViewModel(PanelViewModel left, PanelViewModel right, OperationsViewModel operations, RowFormat format, LanguageCatalogs catalogs)
+    public MainWindowViewModel(PanelViewModel left, PanelViewModel right, OperationsViewModel operations, RowFormat format, LanguageCatalogs catalogs, SettingsViewModel settings)
     {
+        Settings = settings;
         Strings strings = format.Strings;
         Format = format;
         Left = left;
@@ -26,6 +27,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         left.IsActive = true;
         FlowDirection = DirectionOf(strings.Language);
     }
+
+    /// <summary>What Settings chose (docs/adr/0028); the windows apply it.</summary>
+    public SettingsViewModel Settings { get; }
 
     public PanelViewModel Left { get; }
 
