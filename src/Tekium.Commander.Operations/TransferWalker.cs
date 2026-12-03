@@ -280,7 +280,7 @@ internal sealed class TransferWalker(OperationContext context, bool move)
         }
 
         // Ask before copying the data. The rename into place below re-checks atomically.
-        (EntrySnapshot? existing, Step statFailed) = await StatTargetOrNoneAsync(to, target, entry.Path).ConfigureAwait(false);
+        (EntrySnapshot? existing, Step statFailed) = await TargetBeforeCopyAsync(to, target, entry.Path).ConfigureAwait(false);
         if (statFailed != Step.Done)
         {
             return statFailed;
@@ -532,6 +532,18 @@ internal sealed class TransferWalker(OperationContext context, bool move)
 
         StatResult stat = await from.StatAsync(entry.Path, context.Token).ConfigureAwait(false);
         return stat.Value is Found found ? found.Entry : entry;
+    }
+
+    /// <summary>
+    /// The check before copying, only advisory: the rename into place, which never replaces, is what decides. A name
+    /// that leads nowhere is the usual case, answered by resolving it, which every provider does cheaply; a remote
+    /// one would pay a listing of the folder for the full entry of a missing name (docs/adr/0023 §6). A link to
+    /// nothing also leads nowhere: it is met at the rename instead, after the data is copied.
+    /// </summary>
+    private async ValueTask<(EntrySnapshot? Existing, Step Step)> TargetBeforeCopyAsync(IWritableFileSystemProvider to, VfsPath target, VfsPath source)
+    {
+        ResolveResult resolved = await to.ResolveAsync(target, context.Token).ConfigureAwait(false);
+        return resolved.Value is NotFound ? (null, Step.Done) : await StatTargetOrNoneAsync(to, target, source).ConfigureAwait(false);
     }
 
     /// <summary>What is at the target, or null if nothing is. <c>Step</c> is not Done when the stat itself failed.</summary>

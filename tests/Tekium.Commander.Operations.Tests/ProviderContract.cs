@@ -50,6 +50,33 @@ public abstract class ProviderContract
         Assert.Equal(("a", "b"), (await ReadAsync("a.txt"), await ReadAsync("b.txt")));
     }
 
+    /// <summary>
+    /// A link to nothing takes its name: a rename that never replaces refuses it, and says so. The engine relies on it
+    /// when its cheap check before copying (resolve) cannot see the link (docs/adr/0023 §6).
+    /// </summary>
+    [Fact]
+    public async Task RenameWithoutReplaceRefusesALinkToNothing()
+    {
+        await WriteAsync("a.txt", "a");
+        LinkToFile("dangling", "missing");
+
+        RenameResult renamed = await Provider.RenameAsync(At("a.txt"), At("dangling"), RenameMode.NoReplace, Token);
+
+        Assert.IsType<AlreadyExists>(renamed.Value);
+        Assert.Equal("a", await ReadAsync("a.txt"));
+        Assert.Equal(FileEntryKind.SymbolicLink, (await StatAsync("dangling")).Kind);
+    }
+
+    /// <summary>Resolving a name that leads nowhere, missing or a link to nothing, is not found: never an error.</summary>
+    [Fact]
+    public async Task ResolvingANameThatLeadsNowhereIsNotFound()
+    {
+        LinkToFile("dangling", "missing");
+
+        Assert.IsType<NotFound>((await Provider.ResolveAsync(At("missing"), Token)).Value);
+        Assert.IsType<NotFound>((await Provider.ResolveAsync(At("dangling"), Token)).Value);
+    }
+
     [Fact]
     public async Task RenameWithReplaceReplacesAFile()
     {

@@ -144,6 +144,40 @@ public sealed class SftpEngineTests(SftpServerFixture server) : IClassFixture<Sf
         Assert.Contains("passwd", server.Server.Exec("ls", "/etc"), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Copying a file into a folder of 1 000 entries sends exactly the requests copying it into an empty folder does:
+    /// nothing at the target is learned without listing the folder (docs/adr/0023 §6). Counted on the server, which is
+    /// deterministic where time is not.
+    /// </summary>
+    [Fact]
+    public async Task CopyingIntoAFullFolderSendsNoMoreRequestsThanIntoAnEmptyOne()
+    {
+        using SshTestServer traced = SftpServerFixture.StartTraced();
+        traced.Exec("sh", "-c", $"cd {SshTestServer.Home} && mkdir empty full && cd full && seq 1000 | sed 's/^/f/' | xargs touch");
+        await using var sessions = new SftpSessions(SftpServerFixture.For(traced));
+        var provider = new SftpFileSystem(sessions);
+        var engine = new Engine(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), provider);
+        VfsPath At(string path) => new("sftp", SshTestServer.Home + path) { Authority = SftpServerFixture.AuthorityOf(traced) };
+        Write("a.txt", "a");
+        await provider.StatAsync(At(""), TestContext.Current.CancellationToken);   // connected first
+
+        List<string> intoEmpty = await RequestsAsync(traced, () => engine.RunAsync(new CopyRequest([Local("a.txt")], At("/empty"))));
+        List<string> intoFull = await RequestsAsync(traced, () => engine.RunAsync(new CopyRequest([Local("a.txt")], At("/full"))));
+
+        Assert.DoesNotContain(intoFull, r => r.Contains("opendir", StringComparison.Ordinal));
+        Assert.Equal(intoEmpty.Count, intoFull.Count);
+        Assert.Equal("a", traced.Exec("cat", SshTestServer.Home + "/full/a.txt"));
+        TestContext.Current.SendDiagnosticMessage($"one small file copied: {intoFull.Count} requests");
+    }
+
+    private static async Task<List<string>> RequestsAsync(SshTestServer traced, Func<Task<OperationReport>> operation)
+    {
+        int before = traced.SftpRequests().Count;
+        OperationReport report = await operation();
+        Assert.Equal(1, report.Done);
+        return [.. traced.SftpRequests().Skip(before)];
+    }
+
     private void Write(string relative, string content)
     {
         string path = _local.Combine(relative);

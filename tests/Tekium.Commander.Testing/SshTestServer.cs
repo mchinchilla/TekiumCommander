@@ -46,6 +46,10 @@ internal sealed class SshTestServer : IDisposable
     /// <param name="sshdOptions">Extra sshd options, such as <c>-o MaxAuthTries=2</c>.</param>
     public static SshTestServer? TryStart(out string? problem, params string[] sshdOptions) => TryStart(out problem, [], sshdOptions);
 
+    /// <summary>A server that logs every SFTP request, for <see cref="SftpRequests"/>: for tests that count them.</summary>
+    /// <param name="problem">Why it could not start.</param>
+    public static SshTestServer? TryStartTraced(out string? problem) => TryStart(out problem, ["-e", "TEKIUM_SFTP_TRACE=1"], []);
+
     /// <summary>
     /// A server whose network can be slowed down (<see cref="AddLatency"/>): the container gets NET_ADMIN, for netem.
     /// Only for measurements.

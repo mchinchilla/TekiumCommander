@@ -423,7 +423,8 @@ Donde el arreglo cambia cuántas peticiones se envían (2 a 4), se mide por su n
 necesita `netem`. La subida (§5) cambia cuántas están en vuelo, no cuántas son: el servidor atiende de a una y su
 registro se ve igual, así que esa se mide por tiempo con un margen amplio.
 1. ~~Subida con escrituras en vuelo~~: hecho en §5.
-2. **Nombre inexistente sin listar la carpeta.** Es lo único que crece con la carpeta.
+2. ~~Nombre inexistente sin listar la carpeta~~: hecho en §6. Lo que sigue queda como registro.
+   **Nombre inexistente sin listar la carpeta.** Es lo único que crece con la carpeta.
    - Probar que copiar a una carpeta de 1 000 entradas envía las mismas peticiones que a una vacía.
    - Si ninguna llamada pública de SSH.NET hace `lstat` sin `realpath`, preguntar menos veces desde el motor: una
      lectura por carpeta destino en vez de una por archivo. Es una decisión de arquitectura: ADR y TDD en el motor.
@@ -518,3 +519,64 @@ lento descrito arriba. Queda en 1 MB hasta que se decida.
 
 Las peticiones por archivo no cambian (`--trace`: las mismas 36 por un archivo pequeño), así que los archivos pequeños
 siguen igual: su costo es el número de idas y vueltas, no el ancho de banda (§4, pendientes 2 y 4).
+
+## 6. Comprobar el destino sin listar su carpeta
+
+Antes de copiar un archivo, el motor pregunta qué hay en el destino, para preguntar al usuario antes de mover datos.
+En SFTP, un `stat` de un nombre inexistente lista la carpeta entera (§2): SSH.NET antepone `realpath` a toda llamada y
+no ofrece ninguna pública que haga `lstat` o `readlink` sin él. Así, "no existe" y "enlace a nada" solo se distinguen
+listando. Copiar a una carpeta de 1 000 entradas costaba un listado de 1 000 entradas por archivo.
+
+### Decisión: resolver primero, `stat` solo si hay algo
+
+La comprobación previa es solo consultiva: decide el `rename` final, que nunca reemplaza. Así que ahora:
+- `TargetBeforeCopyAsync` pregunta primero `ResolveAsync`, que en SFTP cuesta un `realpath` y un `lstat`;
+- `NotFound` significa que no hay nada a lo que llegar: se copia sin más;
+- cualquier otra respuesta pide la entrada completa como antes, incluido un `Resolved` de un proveedor que no
+  comprueba.
+
+Un **enlace a nada** tampoco lleva a ninguna parte, así que ya no se ve antes de copiar. Lo encuentra el `rename`, que
+responde `AlreadyExists`. Después, el `stat` posterior, que sí es completo, lo ve como enlace, y el motor lo salta
+como otro tipo (`KindMismatch`), igual que antes. **Cambio de comportamiento, para todo proveedor:** eso ocurre
+después de copiar los datos. El temporal se borra.
+
+Siguen con el `stat` completo, porque deciden y no son consultas:
+- lo que se consulta después de un `AlreadyExists` en `PlaceFileAsync` y `MoveByRenameAsync`. Con una consulta barata,
+  un enlace a nada haría reintentar el `rename` hasta `MaxAlternatives` y fallar;
+- `FreeNameAsync`, que solo corre en conflictos. Ahí un candidato que fuera enlace a nada se elegiría una y otra vez.
+
+### Contrato
+
+No cambia la API, así que sigue en 0.6. Se precisa la documentación de `ResolveAsync`: un nombre que no lleva a
+ninguna parte es `NotFound`, y debe ser barato de saber. Los cuatro proveedores con escritura (local en Unix y Windows,
+SFTP y memoria) ya cumplían; zip y tar son de solo lectura y nunca son destino. Un plugin que responda otra cosa solo
+pierde el ahorro.
+
+Dos tests nuevos del contrato de proveedor, en verde en memoria, local y SFTP:
+- **`RenameWithoutReplaceRefusesALinkToNothing`:** es el paso en que ahora se apoya todo. Contra OpenSSH responde
+  `AlreadyExists`, no `Failed`.
+- **`ResolvingANameThatLeadsNowhereIsNotFound`.**
+
+### Tests
+
+- **Motor, test primero, con el sistema de archivos en memoria:**
+  - sin nada en el destino, ningún `stat` del destino antes de crear;
+  - un enlace a nada en el destino se sigue saltando como otro tipo, sin temporal y sin tocar el enlace.
+- **Servidor, contando peticiones:** copiar un archivo a una carpeta de 1 000 entradas envía exactamente las mismas
+  peticiones que a una vacía, y ningún `opendir`. Son 31 peticiones por archivo, frente a 36: el `stat` de 7 pasa a un
+  `resolve` de 2. Lo cuenta el registro del servidor (`SshTestServer.TryStartTraced`, sin `NET_ADMIN`).
+- Con el `stat` de antes, fallan los dos: el del motor y el del servidor (mutación).
+
+### Medición
+
+Release, macOS, Docker Desktop, +50 ms, mediana de 3: subir 100 archivos de 4 KB a una carpeta nueva pasa de 143,7 s
+a 116,8 s. Son 5 idas y vueltas menos por archivo (5 × ~56 ms × 100 ≈ 28 s). OpenSSH tarda 16,8 s: sigue a 7×.
+
+Lo que queda por archivo, unas 21 peticiones en serie, es el pendiente 4 de §4:
+- el `realpath` que SSH.NET antepone a cada llamada;
+- el `.part` del plugin encima del temporal del motor, con su doble `rename`;
+- `Exists`, `GetAttributes` y `SetAttributes`;
+- el `stat` final para el registro de deshacer.
+
+En este caso la carpeta destino era nueva y pequeña. La ganancia crece con el tamaño de la carpeta, porque antes cada
+archivo la listaba.

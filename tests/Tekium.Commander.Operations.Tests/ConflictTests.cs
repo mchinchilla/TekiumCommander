@@ -73,6 +73,46 @@ public sealed class ConflictTests
         Assert.Equal(60, report.Done + report.Skipped.Count);
     }
 
+    /// <summary>
+    /// Nothing at the target, the usual case: the check before copying asks only whether the name leads anywhere
+    /// (resolve), never for the full entry, which a remote provider pays dearly (docs/adr/0023 §6).
+    /// </summary>
+    [Fact]
+    public async Task NothingAtTheTargetIsCheckedWithoutAStat()
+    {
+        _fs.AddFile("/src/a.txt", "new");
+
+        OperationReport report = await _engine.CopyAsync(_fs, "/dst", "/src/a.txt");
+
+        Assert.Equal(1, report.Done);
+        int created = _fs.Calls.FindIndex(c => c.StartsWith("create ", StringComparison.Ordinal));
+        List<string> before = _fs.Calls[..created];
+        Assert.Contains("resolve /dst/a.txt", before);
+        Assert.DoesNotContain("stat /dst/a.txt", before);
+        Assert.Empty(_engine.Observer.Asked);
+    }
+
+    /// <summary>
+    /// A link to nothing at the target: resolving does not see it, so it is met when the copy is renamed into place,
+    /// which never replaces. Then it is what any link there is to an incoming file, another kind, skipped as before;
+    /// only now after the data is copied, and the temporary copy does not stay behind.
+    /// </summary>
+    [Fact]
+    public async Task ALinkToNothingAtTheTargetIsStillSkippedAsAnotherKind()
+    {
+        _fs.AddFile("/src/a.txt", "new");
+        _fs.AddLink("/dst/a.txt", toDirectory: false, "/dst/missing");
+
+        OperationReport report = await _engine.CopyAsync(_fs, "/dst", "/src/a.txt");
+
+        Assert.Equal(SkipReason.KindMismatch, Assert.Single(report.Skipped).Reason);
+        Assert.Empty(report.Failed);
+        Assert.Equal(0, report.Done);
+        Assert.Contains("stat /dst/a.txt", _fs.Calls);
+        Assert.DoesNotContain(_fs.Tree(), p => p.Contains(".tekium-", StringComparison.Ordinal));
+        Assert.Equal(["/dst/", "/dst/a.txt"], _fs.Tree().Where(p => p.StartsWith("/dst", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public async Task SkipKeepsTheExistingFile()
     {

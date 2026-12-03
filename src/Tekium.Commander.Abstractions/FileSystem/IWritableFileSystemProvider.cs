@@ -36,8 +36,13 @@ public interface IWritableFileSystemProvider : IFileSystemProvider
     /// Follows every link along <paramref name="path"/> to where the entry really is. The engine needs it for the
     /// target folder: copying a folder into a link that points inside it must be refused, and only the real path shows
     /// that. A provider without links returns the path unchanged.
+    /// <para>
+    /// A name that leads nowhere, missing or a link to nothing, is <see cref="Listing.NotFound"/>, and must be cheap to learn:
+    /// before copying a file the engine resolves the target first and asks for its full entry only when something is
+    /// there (docs/adr/0023 §6). Any other answer only costs that entry.
+    /// </para>
     /// </summary>
-    /// <param name="path">Existing entry.</param>
+    /// <param name="path">The entry, or a name that may lead nowhere.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The outcome.</returns>
     ValueTask<ResolveResult> ResolveAsync(VfsPath path, CancellationToken cancellationToken);
