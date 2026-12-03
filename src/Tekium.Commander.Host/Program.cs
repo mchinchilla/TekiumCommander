@@ -18,7 +18,7 @@ internal static class Program
         long startedAt = Stopwatch.GetTimestamp();
         // Velopack's install, update and uninstall hooks (docs/adr/0030): it runs the hook and ends the process here, so
         // its arguments are never taken for a folder. Only then: on a normal start Run() cost 20 ms (198 ms the first
-        // time), and with no update feed yet it would have nothing to do. Revisit when updates arrive.
+        // time). Updates install on restart or exit, not at start, and get their own locator (docs/adr/0032).
         if (IsInstallerHook(args))
         {
             VelopackApp.Build().Run();

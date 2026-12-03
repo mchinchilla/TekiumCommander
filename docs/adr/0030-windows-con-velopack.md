@@ -75,8 +75,8 @@ Solo lo referencia `Host`, que no está bajo la invariante 1, y aun así no usa 
   hacer.
   - Con la llamada condicionada, la mediana queda en 328 ms contra 338 ms del commit anterior, dentro del ruido.
   - `vpk` sigue reconociendo la llamada en `Main` ("Verified VelopackApp.Run()").
-- **Cuando lleguen las actualizaciones, esto se revisa.** Aplicar al arrancar una actualización ya descargada necesita
-  `Run()` en cada inicio, y ese costo habrá que medirlo en Windows.
+- **Revisado en el ADR 0032:** las actualizaciones se instalan al reiniciar o al cerrar, no al arrancar, y el
+  `UpdateManager` recibe un locator propio. `Run()` sigue solo con los argumentos del instalador.
 
 ### Licencias
 
@@ -129,8 +129,7 @@ El binario de arm64 es arm64 (máquina `0xAA64` en el PE), tanto el lanzador com
 
 ## Siguientes pasos (no hechos)
 
-- **Actualizaciones:** un feed (por ejemplo, los releases de GitHub con `vpk upload`), `UpdateManager` en la app y la
-  medición de `Run()` en Windows.
+- **Actualizaciones:** hechas en el ADR 0032.
 - **macOS y Linux con Velopack:**
   - `vpk` arma en macOS un `.pkg` y firma o notariza.
   - En Linux arma un AppImage: hecho en el ADR 0031.

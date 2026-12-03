@@ -93,6 +93,11 @@ internal sealed partial class MainWindow : Window
         await FirstRenderProbe.MeasureArchiveAsync(this, _options, _viewModel.Right);
         FirstRenderProbe.ExitIfAsked(_options);
         Dispatcher.UIThread.Post(_viewModel.LoadLanguages, DispatcherPriority.Background);
+        // Last of all, and only if due: the network is never on the way to the first frame (docs/adr/0032).
+        if (_viewModel.Updates is { } updates)
+        {
+            await updates.StartAutomaticAsync(CancellationToken.None);
+        }
     }
 
     /// <summary>The system granted or withdrew the material: the layers follow what it grants, not what was asked.</summary>
@@ -166,7 +171,7 @@ internal sealed partial class MainWindow : Window
         }
 
         _viewModel.Active.EndTypeAhead();
-        var window = new SettingsWindow(_viewModel.Settings) { FlowDirection = FlowDirection };
+        var window = new SettingsWindow(_viewModel.Settings, _viewModel.Updates) { FlowDirection = FlowDirection };
         WindowLook.ApplyShape(window, _viewModel.Settings.Appearance);
         _settingsWindow = window;
         await window.ShowDialog(this);

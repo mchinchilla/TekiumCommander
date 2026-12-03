@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia.Media;
+using Tekium.Commander.Abstractions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tekium.Commander.App.Localization;
@@ -15,9 +16,18 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private readonly LanguageCatalogs _catalogs;
     private bool _showingSaved;
 
-    public MainWindowViewModel(PanelViewModel left, PanelViewModel right, OperationsViewModel operations, RowFormat format, LanguageCatalogs catalogs, SettingsViewModel settings)
+    public MainWindowViewModel(PanelViewModel left, PanelViewModel right, OperationsViewModel operations, RowFormat format, LanguageCatalogs catalogs, SettingsViewModel settings, UpdatesViewModel? updates = null)
     {
         Settings = settings;
+        Updates = updates;
+        if (updates is not null)
+        {
+            // After an update the app opens where the left panel was, when that is on the local disk.
+            updates.RestartArguments = () => string.Equals(left.Path.Scheme, VfsPath.LocalScheme, StringComparison.OrdinalIgnoreCase) && left.Path.Container is null
+                ? [left.Path.Path]
+                : [];
+        }
+
         Strings strings = format.Strings;
         Format = format;
         Left = left;
@@ -30,6 +40,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         FlowDirection = DirectionOf(strings.Language);
         ShowHidden = settings.ShowHidden;   // before the left panel starts listing in Main; saving the same value writes nothing
     }
+
+    /// <summary>The app updating itself (docs/adr/0032); none in tests that do not need it.</summary>
+    public UpdatesViewModel? Updates { get; }
 
     /// <summary>The OS UI language: what the first entry of the selector follows (docs/adr/0029).</summary>
     public CultureInfo SystemLanguage { get; init; } = CultureInfo.CurrentUICulture;

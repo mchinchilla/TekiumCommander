@@ -32,6 +32,13 @@
     <TieredPGO>true</TieredPGO>
   </PropertyGroup>
 
+  <!-- Where updates come from when the user set none (docs/adr/0032): an https address given at publish with
+       -p:TekiumUpdateFeed=..., read at runtime from the runtimeconfig with AppContext.GetData, no reflection. None by
+       default: a build without it never looks for updates. -->
+  <ItemGroup Condition="'$(TekiumUpdateFeed)' != ''">
+    <RuntimeHostConfigurationOption Include="Tekium.UpdateFeed" Value="$(TekiumUpdateFeed)" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Jab" PrivateAssets="all" />

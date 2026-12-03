@@ -39,6 +39,8 @@ internal static class SettingsCodec
         {
             Language = IsLanguageTag(document.Language) ? document.Language : null,
             ShowHidden = document.ShowHidden.ValueKind == JsonValueKind.True,
+            CheckForUpdates = document.Updates?.Check.ValueKind != JsonValueKind.False,
+            UpdateFeed = IsUpdateFeed(document.Updates?.Feed) ? document.Updates!.Feed : null,
         };
     }
 
@@ -56,9 +58,21 @@ internal static class SettingsCodec
             },
             Language = settings.Language,
             ShowHidden = JsonSerializer.SerializeToElement(settings.ShowHidden, SettingsJson.Default.Boolean),
+            Updates = new UpdatesDocument
+            {
+                Check = JsonSerializer.SerializeToElement(settings.CheckForUpdates, SettingsJson.Default.Boolean),
+                Feed = settings.UpdateFeed,
+            },
         };
         return JsonSerializer.Serialize(document, SettingsJson.Default.SettingsDocument);
     }
+
+    /// <summary>
+    /// An absolute https URL with a host. Nothing in an update is signed yet: over plain http, or from a folder anyone
+    /// can write, whoever is in between could hand over a package (docs/adr/0032).
+    /// </summary>
+    public static bool IsUpdateFeed(string? feed) =>
+        Uri.TryCreate(feed, UriKind.Absolute, out Uri? uri) && uri.Scheme == Uri.UriSchemeHttps && uri.Host.Length > 0;
 
     /// <summary>
     /// A BCP 47 shaped name: letter-led subtags of 1-8 ASCII letters or digits joined by '-', 35 characters at most.

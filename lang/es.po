@@ -749,3 +749,73 @@ msgstr "{0} pregunta:"
 msgctxt "dialog.secret.rejected"
 msgid "That was not accepted. Try again."
 msgstr "No fue aceptada. Inténtalo de nuevo."
+
+#. Settings row label for the update options
+msgctxt "settings.updates"
+msgid "Updates"
+msgstr "Actualizaciones"
+
+#. Settings check box
+msgctxt "settings.updates.automatic"
+msgid "Look for updates once a day"
+msgstr "Buscar actualizaciones una vez al día"
+
+#. Settings button: look for updates now
+msgctxt "settings.updates.check_now"
+msgid "Check now"
+msgstr "Buscar ahora"
+
+#. This copy was not installed with the installer or AppImage, so it cannot update itself
+msgctxt "updates.status.not_installed"
+msgid "This copy was not installed with the package, so it cannot update itself."
+msgstr "Esta copia no se instaló con el paquete, así que no puede actualizarse sola."
+
+#. No update address was built in or set in settings.json
+msgctxt "updates.status.no_feed"
+msgid "No address to look for updates at has been set."
+msgstr "No se ha definido una dirección donde buscar actualizaciones."
+
+#. While the update feed is being read
+msgctxt "updates.status.checking"
+msgid "Looking for updates…"
+msgstr "Buscando actualizaciones…"
+
+#. {0}: the version running, such as 0.5.0
+msgctxt "updates.status.up_to_date"
+msgid "Version {0} is the latest."
+msgstr "La versión {0} es la más reciente."
+
+#. {0}: the new version; {1}: percent downloaded, a number from 0 to 100
+msgctxt "updates.status.downloading"
+msgid "Downloading version {0}: {1}%"
+msgstr "Descargando la versión {0}: {1}%"
+
+#. {0}: the new version. It is installed by itself when the app is closed
+msgctxt "updates.status.ready"
+msgid "Version {0} is ready. It is installed when TekiumCommander closes."
+msgstr "La versión {0} está lista. Se instala al cerrar TekiumCommander."
+
+#. {0}: the system's own description of the problem, in English, never translated
+msgctxt "updates.status.failed"
+msgid "Could not look for updates: {0}"
+msgstr "No se pudieron buscar actualizaciones: {0}"
+
+#. {0}: the system's own description of the problem, in English, never translated
+msgctxt "updates.status.not_applied"
+msgid "Could not install the update: {0}"
+msgstr "No se pudo instalar la actualización: {0}"
+
+#. Strip at the bottom of the main window. {0}: the new version
+msgctxt "updates.ready"
+msgid "Version {0} is ready to install."
+msgstr "La versión {0} está lista para instalarse."
+
+#. Button in that strip: closes the app, installs and opens it again
+msgctxt "updates.restart"
+msgid "Restart now"
+msgstr "Reiniciar ahora"
+
+#. Tooltip of that button while a copy, move or delete runs
+msgctxt "updates.restart.busy"
+msgid "Available when the current operation ends."
+msgstr "Disponible al terminar la operación en curso."

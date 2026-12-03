@@ -58,6 +58,16 @@
       </Button>
     </UniformGrid>
 
+    <!-- A downloaded update (docs/adr/0032): only once it is ready; closing the app installs it too. -->
+    <Border Name="UpdateStrip" DockPanel.Dock="Bottom" Classes="strip" Padding="10,6" Margin="6,6,6,0"
+            IsVisible="{Binding Updates.IsReady, FallbackValue=False}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Text="{Binding Updates.ReadyText, FallbackValue=''}" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Content="{Binding Strings.UpdatesRestart}" Command="{Binding Updates.RestartCommand, FallbackValue={x:Null}}"
+                ToolTip.Tip="{Binding Updates.RestartTip, FallbackValue={x:Null}}" Focusable="False" />
+      </Grid>
+    </Border>
+
     <!-- The running operation (docs/adr/0014): above the function keys, only while busy. -->
     <Border Name="ProgressStrip" DockPanel.Dock="Bottom" Classes="strip" Padding="10,6"
             Margin="6,6,6,0" IsVisible="{Binding Operations.IsBusy}">

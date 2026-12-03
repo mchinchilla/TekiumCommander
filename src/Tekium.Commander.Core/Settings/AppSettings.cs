@@ -10,4 +10,10 @@ internal sealed record AppSettings(AppearanceSettings Appearance)
 
     /// <summary>Whether the panels show hidden entries.</summary>
     public bool ShowHidden { get; init; }
+
+    /// <summary>Whether the app looks for updates by itself, at most once a day (docs/adr/0032).</summary>
+    public bool CheckForUpdates { get; init; } = true;
+
+    /// <summary>Where updates come from instead of the built-in address: an https URL, or null (docs/adr/0032).</summary>
+    public string? UpdateFeed { get; init; }
 }

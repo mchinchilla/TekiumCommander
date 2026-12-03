@@ -5,6 +5,7 @@ using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
 using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.Settings;
+using Tekium.Commander.App.Updates;
 using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.Core.Localization;
 using Tekium.Commander.Core.Modules;
@@ -33,6 +34,8 @@ namespace Tekium.Commander.Host;
 [Singleton(typeof(SettingsFile), Factory = nameof(CreateSettingsFile))]
 [Singleton(typeof(AppSettings), Factory = nameof(ReadSettings))]
 [Singleton(typeof(SettingsViewModel), Factory = nameof(CreateSettings))]
+[Singleton(typeof(IAppUpdater), Factory = nameof(CreateUpdater))]
+[Singleton(typeof(UpdatesViewModel), Factory = nameof(CreateUpdates))]
 [Singleton(typeof(MainWindowViewModel))]
 internal sealed partial class Composition
 {
@@ -63,6 +66,20 @@ internal sealed partial class Composition
     private static AppSettings ReadSettings(SettingsFile file) => file.ReadOrDefaults();
 
     private static SettingsViewModel CreateSettings(Strings strings, SettingsFile file, AppSettings settings) => new(strings, file, settings);
+
+    /// <summary>
+    /// Where updates come from (docs/adr/0032), first that is set: TEKIUM_UPDATE_FEED (for testing an update end to end:
+    /// any URL or folder), the user's https address in settings.json, the https address built in at publish. None: no
+    /// update is ever looked for.
+    /// </summary>
+    private static VelopackUpdater CreateUpdater(AppSettings settings) =>
+        new VelopackUpdater(
+            Environment.GetEnvironmentVariable("TEKIUM_UPDATE_FEED") is { Length: > 0 } test ? test
+            : settings.UpdateFeed
+            ?? (AppContext.GetData("Tekium.UpdateFeed") is string built && SettingsCodec.IsUpdateFeed(built) ? built : null));
+
+    private static UpdatesViewModel CreateUpdates(Strings strings, IAppUpdater updater, SettingsViewModel settings, OperationsViewModel operations, TimeProvider time) =>
+        new(strings, updater, settings, operations, new UpdateCheckLog(Path.Combine(DataDirectory(), "last-update-check")), time);
 
     private static RowFormat CreateRowFormat(Strings strings) => new(strings, CultureInfo.CurrentCulture);
 

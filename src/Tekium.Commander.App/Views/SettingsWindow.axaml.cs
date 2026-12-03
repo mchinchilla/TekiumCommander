@@ -12,10 +12,13 @@ internal sealed partial class SettingsWindow : Window
     public SettingsWindow() => InitializeComponent();
 
     /// <param name="viewModel">The choices; shared with the main window, which applies them.</param>
-    public SettingsWindow(SettingsViewModel viewModel)
+    /// <param name="updates">The update options and their status; none hides them.</param>
+    public SettingsWindow(SettingsViewModel viewModel, UpdatesViewModel? updates = null)
         : this()
     {
         DataContext = viewModel;
+        UpdatesPanel.DataContext = updates;
+        UpdatesLabel.IsVisible = UpdatesPanel.IsVisible = updates is not null;
         CloseButton.Click += (_, _) => Close();
         Opened += (_, _) => MaterialBox.Focus(NavigationMethod.Tab);
         Activated += OnActivated;

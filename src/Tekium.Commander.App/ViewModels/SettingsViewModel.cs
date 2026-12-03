@@ -89,6 +89,12 @@ internal sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Saves the toolbar's hidden-files toggle.</summary>
     public void ChooseShowHidden(bool show) => Save(_saved with { ShowHidden = show });
 
+    /// <summary>Whether the app looks for updates by itself (docs/adr/0032).</summary>
+    public bool CheckForUpdates => _saved.CheckForUpdates;
+
+    /// <summary>Saves the Settings check box for automatic update checks.</summary>
+    public void ChooseCheckForUpdates(bool check) => Save(_saved with { CheckForUpdates = check });
+
     private void Change(AppearanceSettings next)
     {
         if (next == Appearance)

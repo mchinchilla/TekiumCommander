@@ -99,6 +99,6 @@ El `.desktop` que genera Velopack: `Name=TekiumCommander`, `Exec=TekiumCommander
 
 ## Siguientes pasos (no hechos)
 
-- Actualizaciones (las mismas del ADR 0030): feed, `UpdateManager`, medir `Run()` en cada arranque.
+- Actualizaciones: hechas en el ADR 0032.
 - Ejecutar `x64` en una máquina `x64`.
 - Decidir el `.deb`.

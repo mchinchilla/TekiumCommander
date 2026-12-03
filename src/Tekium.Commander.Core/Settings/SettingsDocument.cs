@@ -14,4 +14,6 @@ internal sealed class SettingsDocument
 
     /// <summary>An element, not a bool: a value of another type costs only this field, not the file.</summary>
     public JsonElement ShowHidden { get; set; }
+
+    public UpdatesDocument? Updates { get; set; }
 }

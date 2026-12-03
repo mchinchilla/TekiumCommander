@@ -17,6 +17,8 @@ internal sealed partial class App(MainWindowViewModel mainWindow, StartupOptions
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.MainWindow = new MainWindow(mainWindow, options, plugins);
+            // A downloaded update is installed once the app has ended (docs/adr/0032).
+            desktop.Exit += (_, _) => mainWindow.Updates?.ApplyOnExit();
         }
 
         base.OnFrameworkInitializationCompleted();

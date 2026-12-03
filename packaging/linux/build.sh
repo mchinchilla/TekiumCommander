@@ -13,18 +13,31 @@ esac
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 host="$repo/src/Tekium.Commander.Host/Tekium.Commander.Host.csproj"
-version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$host" | head -1)"
+# TEKIUM_VERSION packs another version without touching the csproj (an update to test against, docs/adr/0032).
+version="${TEKIUM_VERSION:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$host" | head -1)}"
+# TEKIUM_FEED_URL builds in where updates come from (https only, docs/adr/0032); without it the app never looks.
+feed=()
+if [[ -n "${TEKIUM_FEED_URL:-}" ]]; then
+  [[ "$TEKIUM_FEED_URL" == https://* ]] || { echo "build.sh: TEKIUM_FEED_URL must be https" >&2; exit 2; }
+  feed=("-p:TekiumUpdateFeed=$TEKIUM_FEED_URL")
+fi
 work="$repo/artifacts/linux/$arch"
 publish="$work/publish"
 releases="$work/releases"
 packages="$repo/artifacts/packages"
 
-rm -rf "$work"
+# The releases stay: vpk reads the previous ones to make deltas and the feed that lists them all.
+# Packing a version the folder already has (a rebuild while developing) starts the folder over: vpk refuses it.
+if compgen -G "$releases/*-$version-linux-$arch-full.nupkg" >/dev/null; then
+  echo "build.sh: $version is already in $releases: starting that folder over (older releases go)"
+  rm -rf "$releases"
+fi
+rm -rf "$publish"
 mkdir -p "$packages"
 cd "$repo"
 dotnet tool restore >/dev/null
 
-dotnet publish "$host" -c Release -r "linux-$arch" -o "$publish" -v quiet -nologo
+dotnet publish "$host" -c Release -r "linux-$arch" -o "$publish" -p:Version="$version" ${feed[@]+"${feed[@]}"} -v quiet -nologo
 
 # What the app looks for next to itself (docs/adr/0025), and the licenses that travel with it (docs/adr/0027, 0030).
 for required in TekiumCommander lang/es.po plugins/archives plugins/sftp licenses/OpenMono-OFL.txt licenses/Velopack-MIT.txt; do
