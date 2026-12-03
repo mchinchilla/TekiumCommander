@@ -22,8 +22,8 @@ internal sealed class Engine
 
     public Task<OperationReport> RunAsync(OperationRequest request) => CancellableAsync(request, TestContext.Current.CancellationToken);
 
-    /// <summary>Files handled at once by a copy or move (docs/adr/0024).</summary>
-    public int Width { get; set; } = 1;
+    /// <summary>Files handled at once by a copy or move (docs/adr/0024); null takes it from the providers.</summary>
+    public int? Width { get; set; }
 
     public Task<OperationReport> CancellableAsync(OperationRequest request, CancellationToken cancellationToken) =>
         OperationRunner.RunAsync(request, Catalog, Observer, Time, cancellationToken, Width);

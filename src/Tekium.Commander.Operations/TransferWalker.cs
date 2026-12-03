@@ -13,19 +13,22 @@ namespace Tekium.Commander.Operations;
 /// place, so nothing is ever left truncated under its real name; a move deletes its source only once the copy is in
 /// place; one entry's failure is reported and the walk goes on.
 /// <para>
-/// Up to <paramref name="width"/> files at once (docs/adr/0024): one walk handles folders in order, and each file runs
+/// Up to <see cref="TransferWidth"/> files at once (docs/adr/0024): one walk handles folders in order, and each file runs
 /// its whole cycle as a task holding one slot. A folder waits for its files before it ends, so a move deletes its
 /// source only after them and the journal keeps a folder before its contents. Width 1 is this same path, with each file
 /// awaited where it starts: nothing overlaps it, not even the walk. Above 1 the walk's own calls (a folder's mkdir, its
 /// listing) go alongside the files in flight.
 /// </para>
 /// </summary>
-internal sealed class TransferWalker(OperationContext context, bool move, int width) : IDisposable
+internal sealed class TransferWalker(OperationContext context, bool move, int? forcedWidth) : IDisposable
 {
     private const int MaxAlternatives = 10_000;
 
+    /// <summary>Files at once: forced by a test, or <see cref="TransferWidth.Of"/> the providers once known.</summary>
+    private int _width = 1;
+
     /// <summary>One per file in flight. The walk never holds one, and a file holds one and waits for no other.</summary>
-    private readonly SemaphoreSlim _slots = new(width, width);
+    private SemaphoreSlim _slots = new(1, 1);
 
     /// <summary>Identities of the target folder and its ancestors: a source folder among them would go into itself.</summary>
     private HashSet<EntryIdentity> _targetLineage = [];
@@ -54,6 +57,19 @@ internal sealed class TransferWalker(OperationContext context, bool move, int wi
         {
             context.Finish(OperationEnd.Cancelled);
             return;
+        }
+
+        IFileSystemProvider[] from = new IFileSystemProvider[roots.Count];
+        for (int i = 0; i < roots.Count; i++)
+        {
+            from[i] = roots[i].Provider;
+        }
+
+        _width = forcedWidth ?? TransferWidth.Of(writable, from);
+        if (_width != 1)
+        {
+            _slots.Dispose();
+            _slots = new SemaphoreSlim(_width, _width);
         }
 
         _targetLineage = await LineageAsync(writable, targetDirectory).ConfigureAwait(false);
@@ -107,7 +123,7 @@ internal sealed class TransferWalker(OperationContext context, bool move, int wi
         }
 
         Task<Step> file = FileTaskAsync(from, entry, to, folder, name);
-        if (width == 1)
+        if (_width == 1)
         {
             // Nothing overlaps it, not even the walk's next folder: one call at a time is all a width of 1 promises.
             return await file.ConfigureAwait(false);

@@ -28,6 +28,9 @@ internal sealed class LocalFileSystemProvider(
 
     public FileSystemCapabilities Capabilities => FileSystemCapabilities.None;
 
+    /// <summary>Stateless system calls on any thread. Gains nothing: a local copy stays one file at a time.</summary>
+    public int MaxConcurrentTransfers => 16;
+
     public ValueTask<ListResult> ListAsync(VfsPath path, CancellationToken cancellationToken) => ReadAsync(reader, path, cancellationToken);
 
     public ValueTask<ListResult> ListNamesAsync(VfsPath path, CancellationToken cancellationToken) =>

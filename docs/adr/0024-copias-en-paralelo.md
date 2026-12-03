@@ -1,6 +1,6 @@
 # 0024 — Varios archivos a la vez dentro de una operación
 
-**Estado:** en curso (paso 1 hecho) · 2026-12-02 · M5
+**Estado:** en curso (pasos 1 y 2 hechos) · 2026-12-02 · M5
 
 ## Contexto
 
@@ -198,3 +198,20 @@ medición.
 - Pruebas en `ParallelTests`, con puertas en `MemoryFileSystem` (`CreateGate`, `PeakCreates`) y nunca esperas de
   tiempo. Cada una se verificó con una mutación que la pone en rojo, salvo la comprobación del token en el bucle de
   raíces: es redundante con la de después de tomar la plaza.
+
+## Paso 2: hecho
+
+- Contrato **0.7**: `MaxConcurrentTransfers` (por defecto 1) y `GainsFromConcurrentTransfers` (por defecto `false`) en
+  `IFileSystemProvider`, con implementación por defecto.
+- `TransferWidth.Of` aplica la regla de §1 con tope 8 y calcula el ancho cuando las raíces ya están resueltas. Un test
+  puede forzar el ancho; si no lo hace, el motor lo toma de los proveedores.
+- **Declaraciones:**
+  - local tolera 16 y no gana, así que local → local sigue en 1;
+  - los archivos comprimidos y los plugins existentes quedan con el valor por defecto;
+  - **SFTP tolera 8 pero todavía no declara que gana.** Si lo declarara ahora, local ↔ SFTP iría a 8 antes de los
+    arreglos del paso 3: una escritura rechazada cerraría la conexión con otras subidas en vuelo, y el límite seguiría
+    siendo por subida. El paso 3 lo activa junto con esos arreglos.
+- Pruebas en `TransferWidthTests`:
+  - la regla: ningún extremo gana, uno gana, uno tolera 1, el tope, y un proveedor que no declara nada;
+  - local → local va a 1;
+  - el motor, sin ancho forzado, llega a 8 con proveedores que lo permiten.

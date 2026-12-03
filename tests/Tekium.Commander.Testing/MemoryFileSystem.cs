@@ -32,6 +32,11 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
 
     public FileSystemCapabilities Capabilities => FileSystemCapabilities.None;
 
+    /// <summary>What a test declares; every call takes the one lock, so any number is safe.</summary>
+    public int MaxConcurrentTransfers { get; init; } = 1;
+
+    public bool GainsFromConcurrentTransfers { get; init; }
+
     /// <summary>Bytes the volume holds; a write past it is <see cref="NoSpace"/>.</summary>
     public long Capacity { get; set; }
 

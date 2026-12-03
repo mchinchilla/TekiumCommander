@@ -13,7 +13,7 @@ internal static class OperationRunner
     /// <param name="observer">Hears progress and answers conflicts.</param>
     /// <param name="time">Paces progress reports.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <param name="transferWidth">Files a copy or move handles at once.</param>
+    /// <param name="transferWidth">Files a copy or move handles at once; by default, what its providers allow.</param>
     /// <returns>What the operation did.</returns>
     public static async Task<OperationReport> RunAsync(
         OperationRequest request,
@@ -21,9 +21,8 @@ internal static class OperationRunner
         IOperationObserver observer,
         TimeProvider time,
         CancellationToken cancellationToken,
-        int transferWidth = 1)
+        int? transferWidth = null)
     {
-        // How many files at once (docs/adr/0024): 1 until providers declare what they tolerate and gain (step 2).
         using var context = new OperationContext(catalog, observer, time, cancellationToken);
         using var transfer = new TransferWalker(context, move: request is MoveRequest, transferWidth);
         await (request switch

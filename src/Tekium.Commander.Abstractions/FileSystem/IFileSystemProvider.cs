@@ -15,6 +15,19 @@ public interface IFileSystemProvider
     /// <summary>Optional operations this provider supports.</summary>
     FileSystemCapabilities Capabilities { get; }
 
+    /// <summary>
+    /// How many files a copy or move may transfer through this provider at once (docs/adr/0024). More than 1 is a
+    /// promise: every call is safe while others run, from any thread. The engine adds its own walk (a folder's mkdir,
+    /// its listing) alongside. The default, 1, is one call at a time (contract 0.7, additive).
+    /// </summary>
+    int MaxConcurrentTransfers => 1;
+
+    /// <summary>
+    /// Whether each call pays latency, as over a network, so overlapping them shortens the whole. Files go several at
+    /// once only when an end gains from it, within what both tolerate (contract 0.7, additive).
+    /// </summary>
+    bool GainsFromConcurrentTransfers => false;
+
     /// <summary>Lists the direct children of a directory.</summary>
     /// <param name="path">Directory to list.</param>
     /// <param name="cancellationToken">Cancels the listing; the result is then <see cref="Cancelled"/>.</param>

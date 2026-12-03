@@ -19,6 +19,13 @@ internal sealed class SftpFileSystem(SftpSessions sessions) : IWritableFileSyste
 
     public FileSystemCapabilities Capabilities => FileSystemCapabilities.None;
 
+    /// <summary>
+    /// Requests from several calls go out together on the one connection, as a listing's links already do (docs/adr/0023
+    /// §7). It does not yet claim to gain from it: a refused upload still closes the connection under the others, and
+    /// the in-flight bound is per upload; both change first (docs/adr/0024, step 3).
+    /// </summary>
+    public int MaxConcurrentTransfers => 8;
+
     /// <summary>Links whose target is asked at once: a few round trips for hundreds of links, a modest load on the server.</summary>
     private const int LinkProbes = 32;
 
