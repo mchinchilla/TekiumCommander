@@ -191,10 +191,8 @@ internal sealed class SftpWriteHandle : IWriteHandle
 
         // SSH.NET's upload ends at a refused write without closing the file, and offers no way to close it: on a full
         // disk, the deleted file would keep its space until the connection ends. Retired, it closes once the files in
-        // flight beside this one end (docs/adr/0024 §5); this lease is released first, or it would wait for itself.
-        Task retired = _sessions.RetireAsync(_client);
-        _lease.Dispose();
-        await retired.ConfigureAwait(false);
+        // flight beside this one end (docs/adr/0024 §5); alone, this waits for the close.
+        await _lease.RetireAsync().ConfigureAwait(false);
     }
 
     /// <summary>The end of the file: SSH.NET sends what remains, waits for every answer and closes the file.</summary>

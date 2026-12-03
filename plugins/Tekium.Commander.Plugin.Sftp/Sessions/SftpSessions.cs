@@ -120,6 +120,11 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
 
         if (dropped is not null)
         {
+            lock (_lock)
+            {
+                _usage.Remove(dropped);   // leases still out on it end as a lost connection
+            }
+
             Close(dropped);
         }
         try
@@ -148,28 +153,29 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
     }
 
     /// <summary>
-    /// Retires a healthy connection that holds something only closing it releases: a file SSH.NET left open on the
-    /// server after a refused write (docs/adr/0023 §5). It is handed out no more, at once, and closes when the last lease
-    /// on it ends (docs/adr/0024 §5): files in flight on it finish. Completes once it is closed, so the next call finds
-    /// the server's resources free. A caller holding a lease releases it after calling this, before awaiting.
+    /// Retires a healthy connection that holds something only closing it releases (a file SSH.NET left open on the
+    /// server after a refused write, docs/adr/0023 §5) and releases the caller's lease, in one step. It is handed out no
+    /// more, at once, and closes when the last lease on it ends (docs/adr/0024 §5): files in flight on it finish.
     /// </summary>
-    public Task RetireAsync(SftpClient client)
+    /// <returns>
+    /// The close, when this release started it: alone on the connection, the next call finds the server's resources
+    /// free. With other leases out, completed: their holders may be waiting for the caller (a copy's reader on the same
+    /// server closes after its writer), so the space is free once they end.
+    /// </returns>
+    internal Task RetireAndRelease(SftpClient client, SessionUsage usage)
     {
         lock (_lock)
         {
             Forget(client);
-            if (!_usage.TryGetValue(client, out SessionUsage? usage))
-            {
-                return Task.CompletedTask;   // closed already, or never leased
-            }
-
             usage.Retiring = true;
+            usage.Count--;
             if (usage.Count == 0 && !usage.Closing)
             {
                 StartClosing(client, usage);
+                return usage.Closed.Task;
             }
 
-            return usage.Closed.Task;
+            return Task.CompletedTask;
         }
     }
 

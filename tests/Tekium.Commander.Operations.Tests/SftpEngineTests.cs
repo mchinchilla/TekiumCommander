@@ -150,8 +150,9 @@ public sealed class SftpEngineTests(SftpServerFixture server) : IClassFixture<Sf
     /// deterministic where time is not.
     /// </summary>
     /// <summary>
-    /// Several files at once into a disk that fills (docs/adr/0024 §5): the file that does not fit fails as a failure,
-    /// not a lost connection, so the operation is not interrupted and the files beside it land.
+    /// Several files at once into a disk that fills (docs/adr/0024 §5): what does not fit fails as a failure, not a lost
+    /// connection, so the operation is not interrupted. A small file written after the big one filled the disk fails
+    /// too, rightly; one written before lands. Which ones that is depends on timing: the session test pins it.
     /// </summary>
     [Fact]
     public async Task AFullDiskFailsOnlyTheFileThatDoesNotFit()
@@ -171,11 +172,94 @@ public sealed class SftpEngineTests(SftpServerFixture server) : IClassFixture<Sf
         OperationReport copy = await Run.RunAsync(new CopyRequest([Local("big.bin"), .. smalls.Select(Local)], target));
 
         Assert.Equal(OperationEnd.Completed, copy.End);
-        ItemFailed failed = Assert.Single(copy.Failed);
-        Assert.Equal(Local("big.bin"), failed.Path);
-        Assert.IsType<Tekium.Commander.Abstractions.Listing.Failed>(failed.Error.Value);
-        Assert.Equal(smalls, server.Server.Exec("ls", "-A", folder).Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains(copy.Failed, f => f.Path == Local("big.bin"));
+        Assert.All(copy.Failed, f => Assert.IsType<Tekium.Commander.Abstractions.Listing.Failed>(f.Error.Value));
+        string[] landed = server.Server.Exec("ls", "-A", folder).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(smalls.Length + 1, landed.Length + copy.Failed.Count);
+        Assert.DoesNotContain("big.bin", landed);
+        Assert.DoesNotContain(landed, n => n.StartsWith(".tekium-", StringComparison.Ordinal));
         server.Server.Exec("rm", "-rf", folder);   // the small disk is shared by the tests on this server
+    }
+
+    /// <summary>
+    /// A copy within one server into a disk that fills: the file being read holds the same connection the refused
+    /// write retires. Retiring must not wait for that reader, which closes only after the writer does.
+    /// </summary>
+    [Fact]
+    public async Task AFullDiskOnACopyWithinTheServerEndsPromptly()
+    {
+        server.Server.Exec("sh", "-c", $"head -c 4194304 /dev/zero > {_remote}/big.bin");
+        string folder = SshTestServer.SmallFileSystem + "/" + Guid.NewGuid().ToString("N");
+        server.Server.Exec("mkdir", folder);
+        VfsPath target = new("sftp", folder) { Authority = server.Authority };
+        try
+        {
+            OperationReport copy = await Run.RunAsync(new CopyRequest([Remote("big.bin")], target)).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+            Assert.Equal(OperationEnd.Completed, copy.End);
+            Assert.IsType<Tekium.Commander.Abstractions.Listing.Failed>(Assert.Single(copy.Failed).Error.Value);
+            Assert.Equal("", server.Server.Exec("ls", "-A", folder));
+        }
+        finally
+        {
+            server.Server.Exec("rm", "-rf", folder);
+        }
+    }
+
+    /// <summary>Downloads go several at once too: every file arrives whole.</summary>
+    [Fact]
+    public async Task ManyFilesDownloadAtOnceWhole()
+    {
+        server.Server.Exec("sh", "-c", $"mkdir {_remote}/many && cd {_remote}/many && for i in $(seq 40); do head -c $((i * 3000)) /dev/urandom > f$i; done");
+        Directory.CreateDirectory(_local.Combine("back"));
+
+        OperationReport download = await Run.RunAsync(new CopyRequest([Remote("many")], Local("back")));
+
+        Assert.Equal(OperationEnd.Completed, download.End);
+        Assert.Empty(download.Failed);
+        string sums = server.Server.Exec("sh", "-c", $"cd {_remote}/many && for i in $(seq 40); do md5sum f$i; done");
+        foreach (string line in sums.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] parts = line.Split("  ");
+            byte[] local = await File.ReadAllBytesAsync(_local.Combine("back/many/" + parts[1]), TestContext.Current.CancellationToken);
+#pragma warning disable CA5351 // A checksum to compare content, not security.
+            Assert.Equal(parts[0], Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(local)));
+#pragma warning restore CA5351
+        }
+    }
+
+    /// <summary>
+    /// A server that goes away with several files in flight: one lost connection in the report, the operation
+    /// interrupted, within the bound, and nothing truncated under a real name.
+    /// </summary>
+    [Fact]
+    public async Task ALostServerWithManyFilesInFlightIsReportedOnce()
+    {
+        using var doomed = SftpServerFixture.StartAnother();
+        await using var sessions = new SftpSessions(SftpServerFixture.For(doomed), TimeSpan.FromSeconds(5));
+        var engine = new Engine(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), new SftpFileSystem(sessions));
+        for (int i = 0; i < 30; i++)
+        {
+            await File.WriteAllBytesAsync(_local.Combine("f" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)), new byte[2 << 20], TestContext.Current.CancellationToken);
+        }
+
+        VfsPath target = new("sftp", SshTestServer.Home) { Authority = SftpServerFixture.AuthorityOf(doomed) };
+        engine.Observer.OnProgress = p =>
+        {
+            if (p.BytesDone > 0)
+            {
+                engine.Observer.OnProgress = null;
+                doomed.Kill();
+            }
+        };
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        OperationReport copy = await engine.RunAsync(new CopyRequest([Local("")], target)).WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+
+        TestContext.Current.SendDiagnosticMessage($"lost server with files in flight: ended after {clock.Elapsed.TotalSeconds:F1} s");
+        Assert.Equal(OperationEnd.Interrupted, copy.End);
+        Assert.IsType<Tekium.Commander.Abstractions.Files.Unavailable>(Assert.Single(copy.Failed).Error.Value);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"took {clock.Elapsed}");
     }
 
     [Fact]

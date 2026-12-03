@@ -13,11 +13,26 @@ namespace Tekium.Commander.Plugin.Sftp.Files;
 internal readonly record struct SftpFailure(SftpFault Fault, int Code)
 {
     /// <summary>
-    /// Also SSH.NET's "the session is not open", thrown when a request is sent as the connection drops: expected only
-    /// when the client is indeed no longer connected, a bug otherwise.
+    /// Also SSH.NET's "the session is not open", thrown when a request is sent as the connection drops, and the
+    /// <see cref="NullReferenceException"/> its upload throws when the connection is disposed under it (a lost
+    /// connection dropped while other files upload on it, docs/adr/0024): expected only when the client is indeed gone,
+    /// a bug otherwise.
     /// </summary>
     public static bool IsExpected(Exception exception, SftpClient client) =>
-        IsExpected(exception) || (exception is InvalidOperationException && !client.IsConnected);
+        IsExpected(exception) || (exception is InvalidOperationException or NullReferenceException && IsGone(client));
+
+    /// <summary>Not connected, or disposed: asking a disposed client throws, and a filter must not.</summary>
+    private static bool IsGone(SftpClient client)
+    {
+        try
+        {
+            return !client.IsConnected;
+        }
+        catch (ObjectDisposedException)
+        {
+            return true;
+        }
+    }
 
     private static bool IsExpected(Exception exception) =>
         exception is SftpException
@@ -36,7 +51,7 @@ internal readonly record struct SftpFailure(SftpFault Fault, int Code)
         SftpException other => new(SftpFault.Failure, (int)other.StatusCode),
         OperationCanceledException => new(SftpFault.Cancelled, 0),
         SshConnectionException or SshOperationTimeoutException or SocketException or ObjectDisposedException => new(SftpFault.Lost, 0),
-        InvalidOperationException => new(SftpFault.Lost, 0),   // only once IsExpected said the connection is gone
+        InvalidOperationException or NullReferenceException => new(SftpFault.Lost, 0),   // only once IsExpected said the connection is gone
         _ => throw new InvalidOperationException("Not an expected SFTP failure.", exception),
     };
 }

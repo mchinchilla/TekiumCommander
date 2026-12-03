@@ -101,8 +101,10 @@ contadores, el informe, el registro de deshacer y el aviso de progreso.
   - Hoy la cierra al momento. Con 8 en vuelo, los otros 7 terminarían como conexión perdida e interrumpirían la
     operación: un disco lleno se informaría como caída.
   - Propuesta: `SftpSessions` cuenta los usos en curso de cada conexión. Retirar deja de entregarla a llamadas nuevas
-    al instante, y la cierra **cuando queda inactiva**. El handle espera ese cierre, así la copia siguiente encuentra
-    el espacio libre.
+    al instante, y la cierra **cuando queda inactiva**.
+  - Si el handle rechazado era el último préstamo, espera ese cierre, así la copia siguiente encuentra el espacio
+    libre. Si quedan otros préstamos, no espera: sus dueños pueden estar esperándolo a él (en una copia dentro del
+    mismo servidor, el lector se cierra después del escritor). El espacio queda libre cuando terminan.
   - Los archivos hermanos, probablemente sobre el mismo disco lleno, terminan con su propio `Failed`.
 
 ### 6. El presupuesto de escrituras en vuelo pasa a ser por conexión
@@ -220,8 +222,10 @@ medición.
 
 - **Préstamos.** Cada llamada SFTP toma un `SessionLease` de `SftpSessions.LeaseAsync` y lo suelta al terminar; un
   handle de lectura o escritura conserva el suyo hasta cerrarse.
-  - `RetireAsync` deja de entregar la conexión al instante y la cierra cuando se suelta el último préstamo. El handle
-    rechazado suelta el suyo después de pedir el retiro y espera el cierre.
+  - `SessionLease.RetireAsync` retira la conexión y suelta el préstamo en un solo paso. La conexión deja de entregarse
+    al instante y se cierra cuando se suelta el último préstamo. Solo espera el cierre si fue el último préstamo.
+  - La primera versión esperaba siempre, y una copia dentro del mismo servidor hacia un disco lleno se colgaba: el
+    lector del mismo archivo comparte la conexión y se cierra recién después del escritor. Lo cubre un test.
   - Una conexión perdida se sigue cerrando al momento.
   - Al apagar, se cierran también las conexiones que esperaban retirarse.
 - **Presupuesto por conexión.** `UploadBudget`, de 1 MB, lo comparten todas las subidas de la conexión.
@@ -246,5 +250,11 @@ medición.
   Mutaciones: cerrar al retirar sin esperar los préstamos rompe los dos tests de disco lleno, y un presupuesto por
   subida rompe el de presupuesto y el de servidor congelado. Los tests de disco lleno borran su carpeta al terminar,
   porque el disco de 1 MB es compartido por la clase.
+- **SSH.NET lanza `NullReferenceException`** desde su subida cuando la conexión se libera mientras otras subidas
+  siguen en ella (una conexión perdida se cierra al momento). `SftpFailure` lo trata como conexión perdida solo si el
+  cliente ya no está conectado, igual que su `InvalidOperationException`. Lo encontró el test de servidor perdido con
+  varios archivos en vuelo.
+- **Más pruebas:** bajar 40 archivos a la vez con su contenido, y servidor perdido con archivos en vuelo en el motor
+  (una sola caída, `Interrupted`).
 - **Sin test propio:** que una subida devuelva su parte al cerrarse tras un rechazo. Una subida hermana que ya escribió
   todo no necesita presupuesto, y la conexión retirada no recibe subidas nuevas.

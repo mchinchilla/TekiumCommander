@@ -24,6 +24,7 @@ internal sealed class UploadSource(PipeReader reader, UploadBudget budget, Func<
 
     private readonly TaskCompletionSource _opened = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long _sent;
+    private int _disposed;
     private long _acked;
 
     /// <summary>Completes when SSH.NET first reads: it reads only once the remote file is open.</summary>
@@ -47,7 +48,10 @@ internal sealed class UploadSource(PipeReader reader, UploadBudget budget, Func<
     public void Report(UploadFileProgressReport value)
     {
         long acked = (long)value.TotalBytesUploaded;
-        budget.Return(acked - Interlocked.Exchange(ref _acked, acked));
+        if (Volatile.Read(ref _disposed) == 0)
+        {
+            budget.Return(acked - Interlocked.Exchange(ref _acked, acked));   // late reports: given back on dispose
+        }
     }
 
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
@@ -132,7 +136,7 @@ internal sealed class UploadSource(PipeReader reader, UploadBudget budget, Func<
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        if (disposing && Interlocked.Exchange(ref _disposed, 1) == 0)
         {
             // Ended either way: what it still had out is not this upload's any more. A refused write is never
             // acknowledged, so without this its share would be lost to the connection for good.

@@ -472,8 +472,8 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
 
     /// <summary>
     /// A full disk retires the connection to free the refused file's space, but not under the files beside it
-    /// (docs/adr/0024 §5): uploads written before the disk filled still commit on it, and the refused file's space is
-    /// free once they end.
+    /// (docs/adr/0024 §5): uploads written before the disk filled still commit on it, the refused file does not wait
+    /// for them, and its space is free once they end.
     /// </summary>
     [Fact]
     public async Task AFullDiskLetsTheUploadsBesideItFinish()
@@ -519,21 +519,26 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
             }
 
             Assert.Equal("Failed", bigOutcome);
-            Task disposing = bigWriter.DisposeAsync().AsTask();   // retires the connection: waits for the files beside
+            await bigWriter.DisposeAsync().AsTask().WaitAsync(Within, Token);   // retires the connection, not waiting for the files beside
 
             foreach ((VfsPath path, IWriteHandle writer) in beside)
             {
                 Assert.Equal("Committed", Describe((await writer.CommitAsync(Snapshot(path, 64 * 1024), Token)).Value));
             }
 
-            Assert.False(disposing.IsCompleted, "The refused file's connection closed before the files beside it ended.");
             foreach ((VfsPath _, IWriteHandle writer) in beside)
             {
                 await writer.DisposeAsync();
             }
 
             beside.Clear();
-            await disposing.WaitAsync(Within, Token);
+            var freeing = Stopwatch.StartNew();
+            while (int.Parse(server.Server.Exec("sh", "-c", $"df -k {folder} | tail -1 | awk '{{print $4}}'").Trim(), CultureInfo.InvariantCulture) < 600)
+            {
+                Assert.True(freeing.Elapsed < Within, "The refused file's space was never freed.");
+                await Task.Delay(50, Token);
+            }
+
             Assert.Equal(["small0", "small1", "small2"], server.Server.Exec("ls", "-A", folder).Split('\n', StringSplitOptions.RemoveEmptyEntries));
             Assert.Equal("Committed", await WriteAsync(provider, At(server.Authority, folder + "/after.bin"), Chunks(512 * 1024, 64 * 1024)));
         }

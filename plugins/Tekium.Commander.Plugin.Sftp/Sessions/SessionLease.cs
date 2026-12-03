@@ -27,6 +27,13 @@ internal sealed class SessionLease : IDisposable
     /// <summary>Another lease on the same connection, for a handle that outlives the call that opened it.</summary>
     public SessionLease Hold() => _sessions.Hold(Client, _usage);
 
+    /// <summary>
+    /// Releases this lease and retires the connection (<see cref="SftpSessions.RetireAndRelease"/>): the close, when this
+    /// was the last lease; completed otherwise.
+    /// </summary>
+    public Task RetireAsync() =>
+        Interlocked.Exchange(ref _released, 1) == 0 ? _sessions.RetireAndRelease(Client, _usage) : Task.CompletedTask;
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _released, 1) == 0)
