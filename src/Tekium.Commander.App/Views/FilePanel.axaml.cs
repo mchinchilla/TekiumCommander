@@ -1,8 +1,10 @@
+using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Tekium.Commander.App.ViewModels;
+using Tekium.Commander.Core.Listing;
 
 namespace Tekium.Commander.App.Views;
 
@@ -12,11 +14,13 @@ namespace Tekium.Commander.App.Views;
 /// </summary>
 internal sealed partial class FilePanel : UserControl
 {
+    private readonly DispatcherTimer _typingPause = new() { Interval = TypeAhead.DefaultPause };
     private PanelViewModel? _panel;
 
     public FilePanel()
     {
         InitializeComponent();
+        _typingPause.Tick += OnTypingPause;
         LocationBox.KeyDown += OnLocationKeyDown;
         RowsList.DoubleTapped += OnRowDoubleTapped;
         AddHandler(GotFocusEvent, OnAnyGotFocus, RoutingStrategies.Bubble);
@@ -51,12 +55,15 @@ internal sealed partial class FilePanel : UserControl
         if (_panel is not null)
         {
             _panel.RowsShown -= OnRowsShown;
+            _panel.PropertyChanged -= OnPanelPropertyChanged;
         }
 
+        _typingPause.Stop();
         _panel = DataContext as PanelViewModel;
         if (_panel is not null)
         {
             _panel.RowsShown += OnRowsShown;
+            _panel.PropertyChanged += OnPanelPropertyChanged;
         }
 
         base.OnDataContextChanged(e);
@@ -69,6 +76,29 @@ internal sealed partial class FilePanel : UserControl
         {
             // After layout, so the container for the cursor row exists.
             Dispatcher.UIThread.Post(FocusRows, DispatcherPriority.Loaded);
+        }
+    }
+
+    /// <summary>Every keystroke of a search restarts the wait; once it runs out the indicator goes (docs/adr/0026).</summary>
+    private void OnPanelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PanelViewModel.TypedText))
+        {
+            _typingPause.Stop();
+            if (_panel?.TypedText.Length > 0)
+            {
+                _typingPause.Start();
+            }
+        }
+    }
+
+    private void OnTypingPause(object? sender, EventArgs e)
+    {
+        _typingPause.Stop();
+        _panel?.ExpireTypeAhead();
+        if (_panel?.TypedText.Length > 0)
+        {
+            _typingPause.Start();   // a key came in just as it ran out: wait again from it
         }
     }
 

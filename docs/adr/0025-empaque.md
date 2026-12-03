@@ -92,7 +92,9 @@ Lo medido antes de escribir:
     y sin este permiso `dlopen(libhostfxr.dylib)` falla ("different Team IDs"). Probado: sin él no arranca.
 
   Con Developer ID todos los archivos son del mismo equipo, y este segundo permiso debería sobrar. **No está
-  verificado**: se confirma cuando llegue la firma real.
+  verificado**: se confirma cuando llegue la firma real. Además, desde el paso 2 se cargan plugins de la carpeta del
+  usuario, y uno que traiga una biblioteca nativa vendrá firmado por otro equipo. Para cargarla el permiso seguirá
+  haciendo falta.
 - **Paquete:** `ditto -c -k --keepParent` a un `.zip`. `zip` a secas pierde las firmas de los archivos que no son
   código, que viven en atributos extendidos. Un `.dmg` queda para cuando haya firma real.
 - **En otra Mac,** Gatekeeper no abre un `.app` ad hoc descargado. La primera vez:

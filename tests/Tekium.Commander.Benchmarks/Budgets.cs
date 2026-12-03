@@ -19,6 +19,12 @@ internal static class Budgets
     /// </summary>
     public const double Copy1GbVersusCp = 0.85;
 
+    /// <summary>
+    /// One keystroke of typing ahead over 100 000 rows with no match (docs/adr/0026): it runs on the UI thread, so it
+    /// must fit in one frame at 60 Hz. Derived, not tuned: do not raise it.
+    /// </summary>
+    public static readonly TimeSpan TypeAheadMiss100k = TimeSpan.FromMilliseconds(16);
+
     /// <summary>Managed allocations for one cold listing of 100 000 entries (fresh process, empty pools).</summary>
     public const long List100kAllocatedBytes = 8L * 1024 * 1024;
 }

@@ -40,6 +40,7 @@ internal sealed partial class MainWindow : Window
         _prompts = new WindowPrompts(this, viewModel.Format);
         viewModel.Operations.Prompts = _prompts;
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
+        AddHandler(TextInputEvent, OnTextInputTunnel, RoutingStrategies.Tunnel);
         LeftPanel.Activated += (_, _) => viewModel.Activate(viewModel.Left);
         RightPanel.Activated += (_, _) => viewModel.Activate(viewModel.Right);
         QuitButton.Click += (_, _) => Close();
@@ -112,6 +113,24 @@ internal sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Printable text typed anywhere but a text box goes to the active panel's search (docs/adr/0026). Text, not keys:
+    /// it arrives composed (dead keys, Option combinations, input methods) and in the keyboard's own layout.
+    /// </summary>
+    private void OnTextInputTunnel(object? sender, TextInputEventArgs e)
+    {
+        if (_viewModel is null || e.Source is TextBox || string.IsNullOrEmpty(e.Text))
+        {
+            return;
+        }
+
+        if (_viewModel.Active.TypeAhead(e.Text))
+        {
+            e.Handled = true;
+            ActiveView.FocusRows();
+        }
+    }
+
     private async void OnKeyDownTunnel(object? sender, KeyEventArgs e)
     {
         if (_viewModel is null)
@@ -125,6 +144,7 @@ internal sealed partial class MainWindow : Window
         {
             case Key.Tab when e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift:
                 e.Handled = true;
+                active.EndTypeAhead();
                 _viewModel.SwitchPanel();
                 ActiveView.FocusRows();
                 break;
@@ -132,9 +152,20 @@ internal sealed partial class MainWindow : Window
                 e.Handled = true;
                 await active.OpenSelectedAsync();
                 break;
+            // While typing ahead Backspace edits the typed text; otherwise it goes up (docs/adr/0026).
             case Key.Back when !inTextBox && e.KeyModifiers == KeyModifiers.None:
                 e.Handled = true;
+                if (active.TypeAheadBackspace())
+                {
+                    ActiveView.FocusRows();
+                    break;
+                }
+
                 await active.UpAsync();
+                break;
+            case Key.Escape when !inTextBox && e.KeyModifiers == KeyModifiers.None && active.TypedText.Length > 0:
+                e.Handled = true;
+                active.EndTypeAhead();
                 break;
             // In a text box Alt+arrows move by word (macOS); history only from the rows.
             case Key.Left when !inTextBox && e.KeyModifiers == KeyModifiers.Alt:
@@ -157,7 +188,8 @@ internal sealed partial class MainWindow : Window
                 active.ToggleMarkAndMove(-1);
                 ActiveView.FocusRows();
                 break;
-            case Key.Space when !inTextBox && e.KeyModifiers == KeyModifiers.None:
+            // While typing ahead a space is part of the name: left unhandled, it arrives as text (docs/adr/0026).
+            case Key.Space when !inTextBox && e.KeyModifiers == KeyModifiers.None && !active.IsTypingAhead:
                 e.Handled = true;
                 active.ToggleMarkAndMove(0);
                 break;

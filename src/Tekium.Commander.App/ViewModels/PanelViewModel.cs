@@ -55,6 +55,12 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// <summary>Names marked for the next operation, only ever names the view shows (docs/adr/0014).</summary>
     private readonly HashSet<string> _marked = new(StringComparer.Ordinal);
 
+    /// <summary>Text typed over the rows to jump to a name (docs/adr/0026).</summary>
+    private readonly Core.Listing.TypeAhead _typing = new(Core.Listing.TypeAhead.DefaultPause);
+
+    /// <summary>Set while typing ahead moves the cursor: any other move ends the search.</summary>
+    private bool _jumping;
+
     public PanelViewModel(ModuleCatalog catalog, RowFormat format)
     {
         _catalog = catalog;
@@ -68,6 +74,22 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     public event EventHandler? RowsShown;
 
     public Strings Strings => _format.Strings;
+
+    /// <summary>The clock the pause between typed keys is measured with; tests move it by hand.</summary>
+    public TimeProvider Time { get; init; } = TimeProvider.System;
+
+    /// <summary>What has been typed ahead, shown under the rows while the search lasts; empty otherwise.</summary>
+    [ObservableProperty]
+    public partial string TypedText { get; private set; } = string.Empty;
+
+    /// <summary>No name starts with <see cref="TypedText"/>: the cursor stayed where it was.</summary>
+    [ObservableProperty]
+    public partial bool TypedMissing { get; private set; }
+
+    /// <summary>Whether keys typed now still add to the search: there is text and no pause since the last key.</summary>
+    public bool IsTypingAhead => _typing.IsActive(Now);
+
+    private TimeSpan Now => Time.GetElapsedTime(0);
 
     public VfsPath Path => _path;
 
@@ -189,6 +211,61 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         }
 
         SelectedIndex = Math.Clamp(SelectedIndex + step, 0, Rows.Count - 1);
+    }
+
+    /// <summary>
+    /// Adds <paramref name="text"/> to the search and moves the cursor to the first name starting with it, or to the
+    /// next one when the same character is typed again (docs/adr/0026). The parent row is never a match.
+    /// </summary>
+    /// <returns>False when the text is not for the search (a control character); nothing changes.</returns>
+    public bool TypeAhead(string text)
+    {
+        if (!_typing.Type(text, Now))
+        {
+            return false;
+        }
+
+        JumpToTyped();
+        return true;
+    }
+
+    /// <summary>Removes the last typed character while the search lasts, and looks again.</summary>
+    /// <returns>False when no search is under way: Backspace is then for going up.</returns>
+    public bool TypeAheadBackspace()
+    {
+        if (!_typing.Backspace(Now))
+        {
+            EndTypeAhead();
+            return false;
+        }
+
+        if (_typing.Query.Prefix.Length == 0)
+        {
+            EndTypeAhead();
+        }
+        else
+        {
+            JumpToTyped();
+        }
+
+        return true;
+    }
+
+    /// <summary>Ends the search and hides the indicator: Esc, or any other move of the cursor.</summary>
+    public void EndTypeAhead()
+    {
+        _typing.Clear();
+        TypedText = string.Empty;
+        TypedMissing = false;
+    }
+
+    /// <summary>Hides the indicator once the pause has passed; the view calls it when its timer runs out.</summary>
+    public void ExpireTypeAhead()
+    {
+        if (!_typing.IsActive(Now))
+        {
+            EndTypeAhead();
+        }
     }
 
     public void ClearMarks()
@@ -374,6 +451,38 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(MarkedSummary));
         OnPropertyChanged(nameof(HasMarks));
+    }
+
+    partial void OnSelectedIndexChanged(int value)
+    {
+        if (!_jumping)
+        {
+            EndTypeAhead();
+        }
+    }
+
+    /// <summary>Looks the typed text up in the view shown now: never a row index kept from an older one.</summary>
+    private void JumpToTyped()
+    {
+        TypeAheadQuery query = _typing.Query;
+        TypedText = query.Prefix;
+        int offset = Rows.HasParentRow ? 1 : 0;
+        if (_view is not { } view || Rows.Count - offset != view.Count)
+        {
+            TypedMissing = true;
+            return;
+        }
+
+        int current = SelectedIndex - offset;
+        int start = query.Cycle ? current + 1 : 0;
+        int found = view.FindByPrefix(query.Prefix, start);
+        TypedMissing = found < 0;
+        if (found >= 0)
+        {
+            _jumping = true;
+            SelectedIndex = found + offset;
+            _jumping = false;
+        }
     }
 
     partial void OnShowHiddenChanged(bool value) => _settled = RefreshViewAsync();

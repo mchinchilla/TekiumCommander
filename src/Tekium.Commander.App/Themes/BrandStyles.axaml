@@ -28,6 +28,10 @@
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <!-- Dialog choices: one width, so a row of them reads as a set. -->
+  <!-- Typing ahead found no name starting with the typed text (docs/adr/0026). -->
+  <Style Selector="TextBlock.missing">
+    <Setter Property="Foreground" Value="{StaticResource TcWarningBrush}" />
+  </Style>
   <Style Selector="Button.choice">
     <Setter Property="MinWidth" Value="96" />
     <Setter Property="Margin" Value="4" />

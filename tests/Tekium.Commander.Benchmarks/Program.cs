@@ -68,6 +68,17 @@ foreach (BenchmarkReport report in summary.Reports)
 
     string name = report.BenchmarkCase.Descriptor.WorkloadMethod.Name;
     var mean = TimeSpan.FromTicks((long)(report.ResultStatistics.Mean / 100));
+    if (name == nameof(ListingBenchmarks.TypeAheadMiss100k))
+    {
+        Console.WriteLine($"budget: {name} mean {mean.TotalMilliseconds:F2} ms (budget {Budgets.TypeAheadMiss100k.TotalMilliseconds:F0} ms)");
+        if (mean > Budgets.TypeAheadMiss100k)
+        {
+            failures.Add($"{name} mean {mean.TotalMilliseconds:F2} ms > {Budgets.TypeAheadMiss100k.TotalMilliseconds} ms");
+        }
+
+        continue;
+    }
+
     if (name != nameof(ListingBenchmarks.NamesAndSort100k))
     {
         // The full listing arrives after the first frame (docs/adr/0012) and its time depends on whether the files

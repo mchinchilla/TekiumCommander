@@ -18,13 +18,37 @@ public class ListingBenchmarks
     private IFileSystemProvider _provider = null!;
     private static readonly CompareInfo Spanish = CultureInfo.GetCultureInfo("es-ES").CompareInfo;
     private VfsPath _path;
+    private DirectoryListing? _listing;
+    private SortedView? _view;
 
     [GlobalSetup]
     public void Setup()
     {
         _provider = new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs(), DirectoryReaders.NamesForCurrentOs());
         _path = VfsPath.Local(BenchmarkDirectory.Ensure());
+        ListResult result = _provider.ListAsync(_path, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        _listing = ((Listed)result.Value!).Listing;
+        _view = SortedView.Create(_listing, SortSpec.ByName, ViewFilter.Default, Spanish);
     }
+
+    [GlobalCleanup]
+    public void Cleanup()
+    {
+        _view?.Dispose();
+        _listing?.Dispose();
+    }
+
+    /// <summary>
+    /// The worst keystroke of typing ahead (docs/adr/0026), on the UI thread: a prefix no name starts with, sharing its
+    /// first letter with the most names (f: factura, foto, final, a fifth of the rows), so every row is looked at and a
+    /// fifth of them compared in full.
+    /// </summary>
+    [Benchmark]
+    public int TypeAheadMiss100k() => _view!.FindByPrefix("fz", 0);
+
+    /// <summary>A prefix whose first letter no name has: the sort-key lead byte rules every row out.</summary>
+    [Benchmark]
+    public int TypeAheadMissLetter100k() => _view!.FindByPrefix("zzq", 0);
 
     /// <summary>What navigating costs before the first frame: list, then filter and sort by name (natural, es-ES).</summary>
     [Benchmark]

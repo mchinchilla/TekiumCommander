@@ -22,7 +22,17 @@ internal sealed class SortKeys : IDisposable
     }
 
     /// <summary>Builds keys for the listing indices in <paramref name="indices"/>[0..<paramref name="count"/>).</summary>
-    public static SortKeys Create(DecodedNames names, int[] indices, int count, int listingCount, CompareInfo compare, CompareOptions options)
+    /// <param name="names">The decoded names, by listing index.</param>
+    /// <param name="indices">Listing indices of the names to key.</param>
+    /// <param name="count">How many of <paramref name="indices"/> to key.</param>
+    /// <param name="listingCount">Entries in the listing.</param>
+    /// <param name="compare">The culture's comparison.</param>
+    /// <param name="options">The comparison options the keys encode.</param>
+    /// <param name="leads">
+    /// Receives each key's first byte at its listing index, 0 for an empty key: the first primary weight's lead byte,
+    /// which typing ahead uses to skip names that cannot match (docs/adr/0026).
+    /// </param>
+    public static SortKeys Create(DecodedNames names, int[] indices, int count, int listingCount, CompareInfo compare, CompareOptions options, byte[] leads)
     {
         var refs = ArrayPool<KeyRef>.Shared.Rent(Math.Max(1, listingCount));
         int chunks = count < ParallelThreshold ? 1 : Math.Min(Environment.ProcessorCount, count / (ParallelThreshold / 2));
@@ -49,6 +59,7 @@ internal sealed class SortKeys : IDisposable
 
                 int written = compare.GetSortKey(name, buffer.AsSpan(used), options);
                 refs[index] = new KeyRef(chunk, used, written);
+                leads[index] = written > 0 ? buffer[used] : (byte)0;
                 used += written;
             }
 

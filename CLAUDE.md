@@ -63,6 +63,7 @@ dotnet test                                             # suite completa
 dotnet test tests/Tekium.Commander.Core.Tests           # núcleo puro, rápido
 dotnet run -c Release --project tests/Tekium.Commander.Benchmarks             # todos, con presupuestos
 dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only List100k   # uno solo, aislado
+dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only TypeAheadMiss100k   # una tecla de búsqueda al teclear, sin coincidencia (ADR 0026)
 dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only Copy1GB    # copia de 1 GB contra cp (deja 1 GB en el temporal)
 dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only SftpWan --rtt 50 --phase links   # SFTP en enlace lento contra sftp; necesita Docker, informativo (ADR 0023 §4)
 dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only SftpWan --rtt 50 --phase small --width 8   # fuerza cuántos archivos a la vez (ADR 0024)
