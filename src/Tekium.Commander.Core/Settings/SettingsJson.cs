@@ -8,6 +8,8 @@ namespace Tekium.Commander.Core.Settings;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     ReadCommentHandling = JsonCommentHandling.Skip,
     AllowTrailingCommas = true,
-    WriteIndented = true)]
+    WriteIndented = true,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(SettingsDocument))]
+[JsonSerializable(typeof(bool))]
 internal sealed partial class SettingsJson : JsonSerializerContext;

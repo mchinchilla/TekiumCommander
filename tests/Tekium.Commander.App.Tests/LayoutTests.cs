@@ -79,7 +79,7 @@ public sealed class LayoutTests : IDisposable
     public void Dispose() => Directory.Delete(_languages, recursive: true);
 
     private static LanguageOption Option(MainWindowViewModel viewModel, string name) =>
-        viewModel.Languages.First(option => option.Culture.Name == name);
+        viewModel.Languages.First(option => option.Culture?.Name == name);
 
     /// <summary>Window x of the first header text that reads <paramref name="text"/> (left panel).</summary>
     private static double X(Window window, string text)

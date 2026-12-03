@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Tekium.Commander.Core.Settings;
 
 /// <summary>settings.json as written: values are strings, so one the app does not know costs only that value.</summary>
@@ -6,4 +8,10 @@ internal sealed class SettingsDocument
     public int Version { get; set; }
 
     public AppearanceDocument? Appearance { get; set; }
+
+    /// <summary>Absent when the language follows the system.</summary>
+    public string? Language { get; set; }
+
+    /// <summary>An element, not a bool: a value of another type costs only this field, not the file.</summary>
+    public JsonElement ShowHidden { get; set; }
 }

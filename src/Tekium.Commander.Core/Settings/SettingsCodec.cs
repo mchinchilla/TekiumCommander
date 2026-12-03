@@ -35,7 +35,11 @@ internal static class SettingsCodec
         return new AppSettings(new AppearanceSettings(
             MaterialOf(appearance.Material) ?? defaults.Material,
             CornersOf(appearance.Corners) ?? defaults.Corners,
-            DensityOf(appearance.Density) ?? defaults.Density));
+            DensityOf(appearance.Density) ?? defaults.Density))
+        {
+            Language = IsLanguageTag(document.Language) ? document.Language : null,
+            ShowHidden = document.ShowHidden.ValueKind == JsonValueKind.True,
+        };
     }
 
     public static string Write(AppSettings settings)
@@ -50,8 +54,46 @@ internal static class SettingsCodec
                 Corners = NameOf(settings.Appearance.Corners),
                 Density = NameOf(settings.Appearance.Density),
             },
+            Language = settings.Language,
+            ShowHidden = JsonSerializer.SerializeToElement(settings.ShowHidden, SettingsJson.Default.Boolean),
         };
         return JsonSerializer.Serialize(document, SettingsJson.Default.SettingsDocument);
+    }
+
+    /// <summary>
+    /// A BCP 47 shaped name: letter-led subtags of 1-8 ASCII letters or digits joined by '-', 35 characters at most.
+    /// Anything else (a path, an underscore, a typo) follows the system: the name becomes a catalog file name.
+    /// </summary>
+    public static bool IsLanguageTag(string? name)
+    {
+        if (name is not { Length: > 0 and <= 35 } || !char.IsAsciiLetter(name[0]))
+        {
+            return false;
+        }
+
+        int run = 0;
+        foreach (char c in name)
+        {
+            if (c == '-')
+            {
+                if (run == 0)
+                {
+                    return false;
+                }
+
+                run = 0;
+            }
+            else if (char.IsAsciiLetterOrDigit(c) && run < 8)
+            {
+                run++;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return run > 0;
     }
 
     private static WindowMaterial? MaterialOf(string? name) =>

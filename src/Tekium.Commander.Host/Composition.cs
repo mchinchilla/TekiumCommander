@@ -6,7 +6,9 @@ using Tekium.Commander.App.Panels;
 using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.Settings;
 using Tekium.Commander.App.ViewModels;
+using Tekium.Commander.Core.Localization;
 using Tekium.Commander.Core.Modules;
+using Tekium.Commander.Core.Settings;
 using Tekium.Commander.FileSystem;
 using Tekium.Commander.Operations;
 using Tekium.Commander.Plugins;
@@ -28,6 +30,8 @@ namespace Tekium.Commander.Host;
 [Singleton(typeof(OperationQueue))]
 [Singleton(typeof(OperationsViewModel))]
 [Transient(typeof(PanelViewModel))]
+[Singleton(typeof(SettingsFile), Factory = nameof(CreateSettingsFile))]
+[Singleton(typeof(AppSettings), Factory = nameof(ReadSettings))]
 [Singleton(typeof(SettingsViewModel), Factory = nameof(CreateSettings))]
 [Singleton(typeof(MainWindowViewModel))]
 internal sealed partial class Composition
@@ -37,12 +41,15 @@ internal sealed partial class Composition
     /// <summary>The user's catalogs ahead of the bundled ones (docs/adr/0025 §2).</summary>
     private static LanguageCatalogs CreateCatalogs() => LanguageCatalogs.ForUser(DataDirectory());
 
-    /// <summary>UI language from the OS; numbers and dates from the OS regional format (docs/adr/0009).</summary>
-    private static Strings CreateStrings(LanguageCatalogs catalogs)
+    /// <summary>
+    /// UI language as picked in the toolbar, or the OS's when none was (docs/adr/0029); numbers and dates always from
+    /// the OS regional format (docs/adr/0009).
+    /// </summary>
+    private static Strings CreateStrings(LanguageCatalogs catalogs, AppSettings settings)
     {
         var strings = new Strings(CultureInfo.CurrentCulture);
-        CultureInfo language = CultureInfo.CurrentUICulture;
-        if (catalogs.Load(language) is { } catalog)
+        (CultureInfo language, PoCatalog? catalog) = catalogs.ForStartup(settings.Language, CultureInfo.CurrentUICulture);
+        if (catalog is not null)
         {
             strings.Use(language, catalog);
         }
@@ -50,9 +57,12 @@ internal sealed partial class Composition
         return strings;
     }
 
-    /// <summary>settings.json in the data folder, read before the first frame so the window never shows another look (docs/adr/0028).</summary>
-    private static SettingsViewModel CreateSettings(Strings strings) =>
-        SettingsViewModel.Load(strings, new SettingsFile(Path.Combine(DataDirectory(), "settings.json")));
+    private static SettingsFile CreateSettingsFile() => new(Path.Combine(DataDirectory(), "settings.json"));
+
+    /// <summary>Read before the first frame and before the first listing: look, language, hidden files (docs/adr/0028, 0029).</summary>
+    private static AppSettings ReadSettings(SettingsFile file) => file.ReadOrDefaults();
+
+    private static SettingsViewModel CreateSettings(Strings strings, SettingsFile file, AppSettings settings) => new(strings, file, settings);
 
     private static RowFormat CreateRowFormat(Strings strings) => new(strings, CultureInfo.CurrentCulture);
 

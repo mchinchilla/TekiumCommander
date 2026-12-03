@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
+using Tekium.Commander.Core.Localization;
 
 namespace Tekium.Commander.App.ViewModels;
 
@@ -12,6 +13,7 @@ namespace Tekium.Commander.App.ViewModels;
 internal sealed partial class MainWindowViewModel : ObservableObject
 {
     private readonly LanguageCatalogs _catalogs;
+    private bool _showingSaved;
 
     public MainWindowViewModel(PanelViewModel left, PanelViewModel right, OperationsViewModel operations, RowFormat format, LanguageCatalogs catalogs, SettingsViewModel settings)
     {
@@ -26,7 +28,11 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         Active = left;
         left.IsActive = true;
         FlowDirection = DirectionOf(strings.Language);
+        ShowHidden = settings.ShowHidden;   // before the left panel starts listing in Main; saving the same value writes nothing
     }
+
+    /// <summary>The OS UI language: what the first entry of the selector follows (docs/adr/0029).</summary>
+    public CultureInfo SystemLanguage { get; init; } = CultureInfo.CurrentUICulture;
 
     /// <summary>What Settings chose (docs/adr/0028); the windows apply it.</summary>
     public SettingsViewModel Settings { get; }
@@ -101,36 +107,53 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        LanguageOption? current = null;
+        // Following the system unless a language was picked: then the longest name that covers what is shown.
+        LanguageOption system = LanguageOption.System(Strings);
+        Languages.Add(system);
+        LanguageOption? current = Settings.Language is null ? system : null;
         foreach (CultureInfo culture in _catalogs.Available())
         {
             var option = new LanguageOption(culture);
             Languages.Add(option);
-            if (IsSameOrParent(culture, Strings.Language) && (current is null || culture.Name.Length > current.Culture.Name.Length))
+            if (Settings.Language is not null && IsSameOrParent(culture, Strings.Language)
+                && (current?.Culture is null || culture.Name.Length > current.Culture.Name.Length))
             {
                 current = option;
             }
         }
 
-        // Selecting what is already shown: the change handler sees the same language and does nothing.
+        // Selecting what is already shown and saved: the change handler is told to stay quiet.
+        _showingSaved = true;
         SelectedLanguage = current;
+        _showingSaved = false;
     }
 
+    /// <summary>A pick is saved, even of the language already shown: it stops following the system (docs/adr/0029).</summary>
     partial void OnSelectedLanguageChanged(LanguageOption? value)
     {
-        if (value is null || IsSameOrParent(value.Culture, Strings.Language))
+        if (value is null || _showingSaved)
         {
             return;
         }
 
-        Strings.Use(value.Culture, _catalogs.Load(value.Culture));
-        FlowDirection = DirectionOf(value.Culture);
+        Settings.ChooseLanguage(value.Culture?.Name);
+        (CultureInfo language, PoCatalog? catalog) = value.Culture is { } picked
+            ? (picked, _catalogs.Load(picked))
+            : _catalogs.Resolve(SystemLanguage);
+        if (IsSameOrParent(language, Strings.Language))
+        {
+            return;
+        }
+
+        Strings.Use(language, catalog);
+        FlowDirection = DirectionOf(language);
     }
 
     partial void OnShowHiddenChanged(bool value)
     {
         Left.ShowHidden = value;
         Right.ShowHidden = value;
+        Settings.ChooseShowHidden(value);
     }
 
     private static FlowDirection DirectionOf(CultureInfo culture) =>

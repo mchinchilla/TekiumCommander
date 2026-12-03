@@ -52,6 +52,21 @@ internal sealed class SettingsFile(string path)
         return read;
     }
 
+    /// <summary>The user's settings; anything but a good file means the defaults, and only a bad one is logged.</summary>
+    public AppSettings ReadOrDefaults()
+    {
+#pragma warning disable CA1508 // Its flow analysis predates unions: every arm is reachable.
+        return Read() switch
+        {
+            AppSettings found => found,
+            SettingsMissing => AppSettings.Default,
+            SettingsUnreadable unreadable => Logged("unreadable", unreadable.Reason),
+            SettingsMalformed malformed => Logged("malformed", malformed.Reason),
+            null => throw new InvalidOperationException("Reading settings returned no result."),
+        };
+#pragma warning restore CA1508
+    }
+
     public SettingsWrite Write(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -74,6 +89,12 @@ internal sealed class SettingsFile(string path)
             TryDelete(temporary);
             return new SettingsNotSaved(exception.Message);
         }
+    }
+
+    private AppSettings Logged(string what, string reason)
+    {
+        Trace.TraceWarning("settings: {0} is {1}, defaults used: {2}", path, what, reason);
+        return AppSettings.Default;
     }
 
     private SettingsMalformed Malformed(SettingsMalformed malformed)

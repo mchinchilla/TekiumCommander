@@ -31,6 +31,62 @@ public sealed class LanguageCatalogsTests : IDisposable
     }
 
     [Fact]
+    public void AChosenLanguageWithACatalogWinsOverTheSystem()
+    {
+        Write(_directory, "es", "Nombre");
+        Write(_directory, "fr", "Nom");
+
+        (CultureInfo language, PoCatalog? catalog) = new LanguageCatalogs(_user, _directory).ForStartup("fr", Culture("es-MX"));
+
+        Assert.Equal("fr", language.Name);
+        Assert.Equal("Nom", Name(catalog));
+    }
+
+    [Fact]
+    public void ChosenEnglishNeedsNoCatalog()
+    {
+        Write(_directory, "es", "Nombre");
+
+        (CultureInfo language, PoCatalog? catalog) = new LanguageCatalogs(_user, _directory).ForStartup("en", Culture("es-MX"));
+
+        Assert.Equal("en", language.Name);
+        Assert.Null(catalog);
+    }
+
+    [Fact]
+    public void AChosenLanguageWhoseCatalogIsGoneFollowsTheSystem()
+    {
+        Write(_directory, "es", "Nombre");
+
+        (CultureInfo language, PoCatalog? catalog) = new LanguageCatalogs(_user, _directory).ForStartup("fr", Culture("es-MX"));
+
+        Assert.Equal("es-MX", language.Name);
+        Assert.Equal("Nombre", Name(catalog));
+    }
+
+    [Fact]
+    public void NoChoiceFollowsTheSystem()
+    {
+        Write(_directory, "es", "Nombre");
+
+        (CultureInfo language, PoCatalog? catalog) = new LanguageCatalogs(_user, _directory).ForStartup(null, Culture("es-MX"));
+
+        Assert.Equal("es-MX", language.Name);
+        Assert.Equal("Nombre", Name(catalog));
+    }
+
+    [Fact]
+    public void ASystemLanguageWithoutACatalogIsShownAsEnglish()
+    {
+        (CultureInfo language, PoCatalog? catalog) = new LanguageCatalogs(_user, _directory).Resolve(Culture("fi-FI"));
+
+        Assert.Equal("en", language.Name);
+        Assert.Null(catalog);
+    }
+
+    private static CultureInfo Culture(string name) => CultureInfo.GetCultureInfo(name);
+
+    [Fact]
     public void WithoutAUserCatalogTheBundledOneIsUsed()
     {
         Write(_directory, "es", "Nombre");

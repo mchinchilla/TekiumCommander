@@ -20,8 +20,8 @@ más bonito". Hasta ahora la app no guardaba ninguna preferencia del usuario.
 
 - **Los valores por defecto son exactamente el aspecto del ADR 0027.** Sin archivo de configuración, la ventana no
   sobrescribe ningún recurso (un test lo comprueba), y `AppearanceTests` no cambió.
-- **El idioma y los archivos ocultos siguen en la barra y no se guardan.** Guardar el idioma cambia cómo se elige al
-  arrancar (ADR 0009). Queda como paso siguiente, con su propia decisión.
+- **El idioma y los archivos ocultos siguen en la barra.** Guardarlos cambia cómo se elige el idioma al arrancar (ADR
+  0009), así que fue un paso aparte: ADR 0029.
 
 ### Dónde se guarda
 

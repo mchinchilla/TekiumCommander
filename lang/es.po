@@ -207,6 +207,11 @@ msgctxt "toolbar.language"
 msgid "Language"
 msgstr "Idioma"
 
+#. Language selector: first entry, the UI follows the system language
+msgctxt "toolbar.language.system"
+msgid "Same as system"
+msgstr "Como el sistema"
+
 #. Tooltip of the settings button
 msgctxt "toolbar.settings"
 msgid "Settings"

@@ -68,7 +68,48 @@ public sealed class SettingsViewModelTests : IDisposable
         Assert.Equal(RowDensity.Comfortable, settings.Appearance.Density);
     }
 
+    [Fact]
+    public void TheLanguageAndHiddenFilesAreSavedWithTheLook()
+    {
+        SettingsViewModel settings = Load();
+        settings.CornersIndex = (int)CornerStyle.Square;
+
+        settings.ChooseLanguage("es");
+        settings.ChooseShowHidden(true);
+
+        SettingsViewModel next = Load();
+        Assert.Equal("es", next.Language);
+        Assert.True(next.ShowHidden);
+        Assert.Equal(CornerStyle.Square, next.Appearance.Corners);
+    }
+
+    [Fact]
+    public void GoingBackToTheSystemLanguageForgetsThePick()
+    {
+        SettingsViewModel settings = Load();
+        settings.ChooseLanguage("es");
+
+        settings.ChooseLanguage(null);
+
+        Assert.Null(Load().Language);
+    }
+
+    [Fact]
+    public void ChoosingWhatIsAlreadySavedWritesNothing()
+    {
+        SettingsViewModel settings = Load();
+
+        settings.ChooseLanguage(null);
+        settings.ChooseShowHidden(false);
+
+        Assert.False(File.Exists(FilePath));
+    }
+
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
-    private SettingsViewModel Load() => SettingsViewModel.Load(new Strings(CultureInfo.InvariantCulture), new SettingsFile(FilePath));
+    private SettingsViewModel Load()
+    {
+        var file = new SettingsFile(FilePath);
+        return new SettingsViewModel(new Strings(CultureInfo.InvariantCulture), file, file.ReadOrDefaults());
+    }
 }

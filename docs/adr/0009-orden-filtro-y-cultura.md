@@ -35,7 +35,8 @@ Mediciones sobre 100 000 nombres, es-ES, Apple Silicon de 12 núcleos:
 6. **El patrón filtra archivos, nunca carpetas**, para que se pueda seguir navegando con un filtro puesto. Es un glob si
    tiene `*` o `?`, y si no, una subcadena. No distingue mayúsculas, con plegado invariante.
 7. **Cultura.** El orden, los números, las fechas y los tamaños siguen el **formato regional del SO**
-   (`CurrentCulture`). El idioma de la interfaz es una elección aparte (`CurrentUICulture` o el selector). Así lo hacen
+   (`CurrentCulture`). El idioma de la interfaz es una elección aparte (`CurrentUICulture` o el selector; desde el ADR 0029, lo
+   elegido en el selector se recuerda). Así lo hacen
    Finder y el Explorador. Cambiar de idioma no reordena ni reformatea los paneles, solo cambia los textos.
 8. **Tamaños** con la convención del SO: base 1024 en Windows, 1000 en macOS y Linux. Bajo la unidad se muestran bytes
    con plural CLDR.

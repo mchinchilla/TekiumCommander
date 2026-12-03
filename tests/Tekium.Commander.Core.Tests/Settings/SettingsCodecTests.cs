@@ -96,5 +96,61 @@ public sealed class SettingsCodecTests
         Assert.IsType<SettingsMalformed>(result.Value);
     }
 
+    [Fact]
+    public void ByDefaultTheLanguageFollowsTheSystemAndHiddenFilesAreHidden()
+    {
+        Assert.Null(AppSettings.Default.Language);
+        Assert.False(AppSettings.Default.ShowHidden);
+    }
+
+    [Theory]
+    [InlineData("es")]
+    [InlineData("pt-BR")]
+    [InlineData("zh-Hant-TW")]
+    public void AChosenLanguageAndHiddenFilesReadBack(string language)
+    {
+        var settings = AppSettings.Default with { Language = language, ShowHidden = true };
+
+        string json = SettingsCodec.Write(settings);
+
+        Assert.Contains($"\"language\": \"{language}\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"showHidden\": true", json, StringComparison.Ordinal);
+        Assert.Equal(settings, Read(json));
+    }
+
+    [Fact]
+    public void FollowingTheSystemWritesNoLanguage() =>
+        Assert.DoesNotContain("language", SettingsCodec.Write(AppSettings.Default), StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("../../etc/passwd")]
+    [InlineData("es_ES")]
+    [InlineData("-es")]
+    [InlineData("es-")]
+    [InlineData("es--MX")]
+    [InlineData("1es")]
+    [InlineData("an-absurdly-long-language-tag-that-goes-on")]
+    public void ALanguageThatIsNotATagFollowsTheSystemAndKeepsTheRest(string language)
+    {
+        AppSettings read = Read($$"""{ "language": "{{language}}", "showHidden": true }""");
+
+        Assert.Null(read.Language);
+        Assert.True(read.ShowHidden);
+    }
+
+    [Theory]
+    [InlineData("\"yes\"")]
+    [InlineData("1")]
+    [InlineData("null")]
+    public void HiddenFilesThatAreNotABooleanStayHiddenAndKeepTheRest(string value)
+    {
+        AppSettings read = Read($$"""{ "language": "es", "showHidden": {{value}} }""");
+
+        Assert.False(read.ShowHidden);
+        Assert.Equal("es", read.Language);
+    }
+
     private static AppSettings Read(string json) => Assert.IsType<AppSettings>(SettingsCodec.Parse(json).Value);
 }

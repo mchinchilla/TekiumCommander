@@ -27,6 +27,44 @@ internal sealed class LanguageCatalogs
     public static LanguageCatalogs ForUser(string dataDirectory) =>
         new(Path.Join(dataDirectory, "lang"), Path.Join(AppContext.BaseDirectory, "lang"));
 
+    /// <summary>
+    /// What to show for <paramref name="requested"/>: itself with its catalog (found along its chain, es-MX then es),
+    /// itself when it is English, or English when no catalog exists for it.
+    /// </summary>
+    public (CultureInfo Language, PoCatalog? Catalog) Resolve(CultureInfo requested)
+    {
+        ArgumentNullException.ThrowIfNull(requested);
+        PoCatalog? catalog = Load(requested);
+        return catalog is not null || IsEnglish(requested) ? (requested, catalog) : (English, null);
+    }
+
+    /// <summary>
+    /// The language at startup (docs/adr/0029): the one the user picked, if it is English or still has a catalog;
+    /// otherwise the system's, as before there was a choice.
+    /// </summary>
+    /// <param name="chosen">The saved choice, a culture name already checked as a language tag; null follows the system.</param>
+    /// <param name="system">The OS UI language.</param>
+    public (CultureInfo Language, PoCatalog? Catalog) ForStartup(string? chosen, CultureInfo system)
+    {
+        if (chosen is not null)
+        {
+            var culture = CultureInfo.GetCultureInfo(chosen);
+            PoCatalog? catalog = Load(culture);
+            if (catalog is not null || IsEnglish(culture))
+            {
+                return (culture, catalog);
+            }
+
+            Trace.TraceWarning("strings: chosen language '{0}' has no catalog, the system's is used", chosen);
+        }
+
+        return Resolve(system);
+    }
+
+    private static readonly CultureInfo English = CultureInfo.GetCultureInfo("en");
+
+    private static bool IsEnglish(CultureInfo culture) => culture.TwoLetterISOLanguageName == "en";
+
     /// <summary>Languages that can be selected: English plus every readable catalog, in file-name order.</summary>
     public IReadOnlyList<CultureInfo> Available()
     {

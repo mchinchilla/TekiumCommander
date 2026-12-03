@@ -13,6 +13,7 @@ namespace Tekium.Commander.App.ViewModels;
 internal sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly SettingsFile? _file;
+    private AppSettings _saved;
 
     /// <param name="strings">The texts of the screen.</param>
     /// <param name="file">Where choices are saved; none keeps them for the session only (tests).</param>
@@ -22,6 +23,7 @@ internal sealed partial class SettingsViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(initial);
         Strings = strings;
         _file = file;
+        _saved = initial;
         Appearance = initial.Appearance;
     }
 
@@ -38,6 +40,12 @@ internal sealed partial class SettingsViewModel : ObservableObject
     /// <summary>A see-through window was asked for and the system did not grant it: the window stays solid.</summary>
     [ObservableProperty]
     public partial bool MaterialRefused { get; set; }
+
+    /// <summary>The UI language picked, as a culture name; null follows the system (docs/adr/0029).</summary>
+    public string? Language => _saved.Language;
+
+    /// <summary>Whether the panels show hidden entries.</summary>
+    public bool ShowHidden => _saved.ShowHidden;
 
     public int MaterialIndex
     {
@@ -75,29 +83,11 @@ internal sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
-    /// <summary>Reads the user's settings; anything but a good file means the defaults, and only a bad one is logged.</summary>
-    public static SettingsViewModel Load(Strings strings, SettingsFile file)
-    {
-        ArgumentNullException.ThrowIfNull(file);
-        SettingsRead read = file.Read();
-#pragma warning disable CA1508 // Its flow analysis predates unions: every arm is reachable.
-        AppSettings settings = read switch
-        {
-            AppSettings found => found,
-            SettingsMissing => AppSettings.Default,
-            SettingsUnreadable unreadable => Logged(AppSettings.Default, "unreadable", unreadable.Reason),
-            SettingsMalformed malformed => Logged(AppSettings.Default, "malformed", malformed.Reason),
-            null => throw new InvalidOperationException("The settings file returned no result."),
-        };
-#pragma warning restore CA1508
-        return new SettingsViewModel(strings, file, settings);
+    /// <summary>Saves the language picked in the toolbar; null goes back to following the system.</summary>
+    public void ChooseLanguage(string? language) => Save(_saved with { Language = language });
 
-        AppSettings Logged(AppSettings fallback, string what, string reason)
-        {
-            Trace.TraceWarning("settings: {0} is {1}, defaults used: {2}", file.Path, what, reason);
-            return fallback;
-        }
-    }
+    /// <summary>Saves the toolbar's hidden-files toggle.</summary>
+    public void ChooseShowHidden(bool show) => Save(_saved with { ShowHidden = show });
 
     private void Change(AppearanceSettings next)
     {
@@ -110,12 +100,24 @@ internal sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(MaterialIndex));
         OnPropertyChanged(nameof(CornersIndex));
         OnPropertyChanged(nameof(DensityIndex));
+        Save(_saved with { Appearance = next });
+    }
+
+    /// <summary>Writes the whole file when something changed; the same value again writes nothing.</summary>
+    private void Save(AppSettings next)
+    {
+        if (next == _saved)
+        {
+            return;
+        }
+
+        _saved = next;
         if (_file is null)
         {
             return;
         }
 
-        SettingsWrite written = _file.Write(new AppSettings(next));
+        SettingsWrite written = _file.Write(next);
 #pragma warning disable CA1508 // Its flow analysis predates unions: every arm is reachable.
         NotSaved = written switch
         {
