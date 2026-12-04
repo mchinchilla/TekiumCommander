@@ -40,6 +40,9 @@ internal sealed class OperationContext(ModuleCatalog catalog, IOperationObserver
 
     public OperationReport Report { get; } = new();
 
+    /// <summary>Now, as UTC ticks: what a new archive is stamped with.</summary>
+    public long UtcNowTicks => time.GetUtcNow().UtcTicks;
+
     public UndoJournal Journal => Report.Journal;
 
     public bool TryProvider(VfsPath path, [NotNullWhen(true)] out IFileSystemProvider? provider) =>

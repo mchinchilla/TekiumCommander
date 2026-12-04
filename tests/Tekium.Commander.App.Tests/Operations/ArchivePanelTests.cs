@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.App.Localization;
+using Tekium.Commander.App.Operations;
 using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.FileSystem;
 using Tekium.Commander.Plugin.Archives;
@@ -156,6 +157,108 @@ public sealed class ArchivePanelTests : IDisposable
     });
 
     [Fact]
+    public Task AltF5PacksIntoTheOtherPanelSuggestingAZipNamedAfterTheFile() => UiThread.Run(async () =>
+    {
+        using WindowHarness harness = await OpenAsync();
+        var prompts = new ScriptedPrompts();
+        harness.Operations.Prompts = prompts;
+        string output = Path.Combine(_folder, "out");
+        await harness.ViewModel.Right.LoadAsync(VfsPath.Local(output));
+        Select(harness.ViewModel.Left, "plain.txt");
+        prompts.PackTargets.Enqueue(Path.Combine(output, "plain.tar.gz"));
+
+        Press(harness.Window, PhysicalKey.F5, RawInputModifiers.Alt);
+        await harness.Operations.Settled;
+
+        Assert.Equal([$"pack 1 {Path.Combine(output, "plain.zip")} .zip"], prompts.Asked);
+        Assert.Empty(prompts.Reports);
+        await using FileStream file = File.OpenRead(Path.Combine(output, "plain.tar.gz"));
+        await using var gzip = new GZipStream(file, CompressionMode.Decompress);
+        await using var tar = new System.Formats.Tar.TarReader(gzip);
+        Assert.Equal("plain.txt", (await tar.GetNextEntryAsync(cancellationToken: TestContext.Current.CancellationToken))?.Name);
+        Assert.Contains("plain.tar.gz", Names(harness.ViewModel.Right));
+    });
+
+    [Fact]
+    public Task AnArchiveNameNoPackerWritesIsAProblemInThePrompt() => UiThread.Run(async () =>
+    {
+        using WindowHarness harness = await OpenAsync();
+        var prompts = new ScriptedPrompts();
+        harness.Operations.Prompts = prompts;
+        Strings strings = harness.ViewModel.Format.Strings;
+        string output = Path.Combine(_folder, "out");
+        await harness.ViewModel.Right.LoadAsync(VfsPath.Local(output));
+        Select(harness.ViewModel.Left, "plain.txt");
+        string rar = Path.Combine(output, "plain.rar");
+        prompts.PackTargets.Enqueue(rar);
+        prompts.PackTargets.Enqueue(null);
+
+        Press(harness.Window, PhysicalKey.F5, RawInputModifiers.Alt);
+        await harness.Operations.Settled;
+
+        Assert.Equal($"pack 1 {rar} .zip {strings.DialogPackUnknownFormat(rar)}", prompts.Asked[1]);
+        Assert.Empty(Directory.GetFileSystemEntries(output));
+    });
+
+    [Fact]
+    public Task AltF9UnpacksIntoAFolderNamedAfterTheArchive() => UiThread.Run(async () =>
+    {
+        using WindowHarness harness = await OpenAsync();
+        var prompts = new ScriptedPrompts();
+        harness.Operations.Prompts = prompts;
+        string output = Path.Combine(_folder, "out");
+        await harness.ViewModel.Right.LoadAsync(VfsPath.Local(output));
+        Select(harness.ViewModel.Left, "a.zip");
+        prompts.UnpackTargets.Enqueue(new UnpackChoice(output, FolderPerArchive: true));
+
+        Press(harness.Window, PhysicalKey.F9, RawInputModifiers.Alt);
+        await harness.Operations.Settled;
+
+        Assert.Equal([$"unpack 1 {output} True"], prompts.Asked);
+        Assert.Equal("guide", await File.ReadAllTextAsync(Path.Combine(output, "a", "docs", "guide.txt"), TestContext.Current.CancellationToken));
+        Assert.Equal("hello", await File.ReadAllTextAsync(Path.Combine(output, "a", "readme.txt"), TestContext.Current.CancellationToken));
+        Assert.Contains("a", Names(harness.ViewModel.Right));
+    });
+
+    [Fact]
+    public Task UnpackingOrTestingWhatIsNoArchiveSaysSoWithoutAsking() => UiThread.Run(async () =>
+    {
+        using WindowHarness harness = await OpenAsync();
+        var prompts = new ScriptedPrompts();
+        harness.Operations.Prompts = prompts;
+        Strings strings = harness.ViewModel.Format.Strings;
+        Select(harness.ViewModel.Left, "plain.txt");
+
+        Press(harness.Window, PhysicalKey.F9, RawInputModifiers.Alt);
+        Press(harness.Window, PhysicalKey.F9, RawInputModifiers.Alt | RawInputModifiers.Shift);
+        await harness.Operations.Settled;
+
+        Assert.Empty(prompts.Asked);
+        Assert.Equal([[strings.RefuseNoArchives], [strings.RefuseNoArchives]], prompts.Reports);
+    });
+
+    [Fact]
+    public Task AltShiftF9SaysASoundArchiveIsSoundAndADamagedOneIsNot() => UiThread.Run(async () =>
+    {
+        string damaged = CreateDamagedZip();
+        using WindowHarness harness = await OpenAsync();
+        var prompts = new ScriptedPrompts();
+        harness.Operations.Prompts = prompts;
+        Strings strings = harness.ViewModel.Format.Strings;
+
+        Select(harness.ViewModel.Left, "a.zip");
+        Press(harness.Window, PhysicalKey.F9, RawInputModifiers.Alt | RawInputModifiers.Shift);
+        await harness.Operations.Settled;
+        Select(harness.ViewModel.Left, "bad.zip");
+        Press(harness.Window, PhysicalKey.F9, RawInputModifiers.Alt | RawInputModifiers.Shift);
+        await harness.Operations.Settled;
+
+        Assert.Equal([strings.ReportTestClean(2)], prompts.TestResults[0]);
+        Assert.Equal(strings.ReportFailed(1), prompts.TestResults[1][0]);
+        Assert.Equal(strings.ReportLine(Path.Join(damaged, "big.txt"), strings.ErrorUnreadableDamaged), prompts.TestResults[1][1]);
+    });
+
+    [Fact]
     public Task TheWindowLoadsThePluginsAfterOpeningAndEnterThenOpensAZip() => UiThread.Run(async () =>
     {
         string plugins = Path.Combine(AppContext.BaseDirectory, "plugins");
@@ -176,6 +279,21 @@ public sealed class ArchivePanelTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
+    /// <summary>A zip whose one entry has a byte changed inside its compressed data. Synchronous: setup.</summary>
+    private string CreateDamagedZip()
+    {
+        string damaged = Path.Combine(_folder, "bad.zip");
+        using (ZipArchive zip = ZipFile.Open(damaged, ZipArchiveMode.Create))
+        {
+            Write(zip, "big.txt", string.Concat(Enumerable.Range(0, 20_000).Select(i => $"line {i}\n")));
+        }
+
+        byte[] bytes = File.ReadAllBytes(damaged);
+        bytes[200] ^= 0x55;
+        File.WriteAllBytes(damaged, bytes);
+        return damaged;
+    }
+
     /// <summary>Synchronous: setup, not the code under test.</summary>
     private void CreateTar()
     {
@@ -187,7 +305,9 @@ public sealed class ArchivePanelTests : IDisposable
 
     private async Task<WindowHarness> OpenAsync()
     {
+#pragma warning disable CA2000 // The harness owns the module from here, and disposes it with the window.
         var harness = new WindowHarness(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), VfsPath.Local(_folder), modules: [new ArchivesModule()]);
+#pragma warning restore CA2000
         await harness.ShowAsync();
         await harness.ViewModel.Left.Completed;
         await harness.ViewModel.Right.Completed;

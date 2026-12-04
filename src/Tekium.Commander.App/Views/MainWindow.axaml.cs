@@ -514,6 +514,22 @@ internal sealed partial class MainWindow : Window
                 await _viewModel.Copy();
                 ActiveView.FocusRows();
                 break;
+            // Packers (docs/adr/0042), Total Commander's keys. Some Linux desktops take Alt+F-keys for themselves.
+            case Key.F5 when !inTextBox && e.KeyModifiers == KeyModifiers.Alt:
+                e.Handled = true;
+                await _viewModel.Pack();
+                ActiveView.FocusRows();
+                break;
+            case Key.F9 when !inTextBox && e.KeyModifiers == KeyModifiers.Alt:
+                e.Handled = true;
+                await _viewModel.Unpack();
+                ActiveView.FocusRows();
+                break;
+            case Key.F9 when !inTextBox && e.KeyModifiers == (KeyModifiers.Alt | KeyModifiers.Shift):
+                e.Handled = true;
+                await _viewModel.TestArchives();
+                ActiveView.FocusRows();
+                break;
             case Key.F6 when !inTextBox && e.KeyModifiers == KeyModifiers.None:
                 e.Handled = true;
                 await _viewModel.Move();

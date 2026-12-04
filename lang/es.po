@@ -995,3 +995,99 @@ msgstr "Objeto incrustado"
 msgctxt "viewer.slides.media"
 msgid "Video or audio"
 msgstr "Vídeo o audio"
+
+#. Pack dialog title (Alt+F5)
+msgctxt "dialog.pack.title"
+msgid "Pack"
+msgstr "Empaquetar"
+
+#. Pack dialog: {0} number of entries; the archive's path is typed below
+msgctxt "dialog.pack.prompt"
+msgid "Pack {0} item into the archive:"
+msgid_plural "Pack {0} items into the archive:"
+msgstr[0] "Empaquetar {0} elemento en el archivo comprimido:"
+msgstr[1] "Empaquetar {0} elementos en el archivo comprimido:"
+
+#. Pack dialog: label of the list of archive formats
+msgctxt "dialog.pack.format"
+msgid "Format:"
+msgstr "Formato:"
+
+#. Pack dialog: the typed name does not end in a known suffix. {0}: the path as typed
+msgctxt "dialog.pack.unknown_format"
+msgid "“{0}” does not end in the suffix of a format that can be packed. Pick a format in the list."
+msgstr "“{0}” no termina en el sufijo de un formato que se pueda empaquetar. Elija un formato de la lista."
+
+#. Pack dialog: the folder the archive would go in does not exist. {0}: the path as typed
+msgctxt "dialog.pack.no_folder"
+msgid "The folder of “{0}” does not exist."
+msgstr "La carpeta de “{0}” no existe."
+
+#. Pack dialog: the folder the archive would go in cannot be written (inside an archive). {0}: the path as typed
+msgctxt "dialog.pack.read_only"
+msgid "“{0}” is in a read-only location: no archive can be created there."
+msgstr "“{0}” está en un lugar de solo lectura: no se puede crear ahí un archivo comprimido."
+
+#. Unpack dialog title (Alt+F9)
+msgctxt "dialog.unpack.title"
+msgid "Unpack"
+msgstr "Desempaquetar"
+
+#. Unpack dialog: {0} number of archives; the target folder is typed below
+msgctxt "dialog.unpack.prompt"
+msgid "Unpack {0} archive to:"
+msgid_plural "Unpack {0} archives to:"
+msgstr[0] "Desempaquetar {0} archivo comprimido en:"
+msgstr[1] "Desempaquetar {0} archivos comprimidos en:"
+
+#. Unpack dialog: check box; the folder is named after the archive, without its suffix
+msgctxt "dialog.unpack.folder_per_archive"
+msgid "Into a folder named after each archive"
+msgstr "En una carpeta con el nombre de cada archivo comprimido"
+
+#. Unpack or test with nothing selected that opens as an archive
+msgctxt "refuse.no_archives"
+msgid "None of the selected items is an archive that can be opened."
+msgstr "Ninguno de los elementos seleccionados es un archivo comprimido que se pueda abrir."
+
+#. Progress title
+msgctxt "progress.pack"
+msgid "Packing"
+msgstr "Empaquetando"
+
+#. Progress title
+msgctxt "progress.unpack"
+msgid "Unpacking"
+msgstr "Desempaquetando"
+
+#. Progress title: reading archives to find damage
+msgctxt "progress.test"
+msgid "Testing archives"
+msgstr "Probando archivos comprimidos"
+
+#. Test result when nothing failed. {0}: number of files read
+msgctxt "report.test.clean"
+msgid "{0} file tested: no errors found."
+msgid_plural "{0} files tested: no errors found."
+msgstr[0] "{0} archivo probado: no se encontraron errores."
+msgstr[1] "{0} archivos probados: no se encontraron errores."
+
+#. Test result: a plain tar has no checksums, so its files' content could not be verified
+msgctxt "report.test.unchecked"
+msgid "A tar archive keeps no checksums: only its structure was checked."
+msgstr "Un archivo tar no guarda sumas de verificación: solo se comprobó su estructura."
+
+#. Why an entry failed: a file grew or shrank while it was being packed; the archive was not created
+msgctxt "error.changed_while_packed"
+msgid "It changed while it was being packed."
+msgstr "Cambió mientras se empaquetaba."
+
+#. Title of the result of testing archives (Alt+Shift+F9), whether or not anything failed
+msgctxt "dialog.test.title"
+msgid "Archive test"
+msgstr "Prueba de archivos comprimidos"
+
+#. Pack with no installed module that writes any archive format
+msgctxt "refuse.no_packers"
+msgid "No installed module can create archives."
+msgstr "Ningún módulo instalado puede crear archivos comprimidos."

@@ -293,6 +293,15 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public Task Move() => Operations.MoveAsync(Active, Inactive);
 
+    /// <summary>Alt+F5 (docs/adr/0042).</summary>
+    public Task Pack() => Operations.PackAsync(Active, Inactive);
+
+    /// <summary>Alt+F9.</summary>
+    public Task Unpack() => Operations.UnpackAsync(Active, Inactive);
+
+    /// <summary>Alt+Shift+F9.</summary>
+    public Task TestArchives() => Operations.TestArchivesAsync(Active);
+
     [RelayCommand]
     public Task NewFolder() => Operations.NewFolderAsync(Active, Inactive);
 

@@ -48,6 +48,56 @@ internal sealed class OperationDialogs(RowFormat format)
             Problem = problem,
         };
 
+    /// <summary>
+    /// Alt+F5 (docs/adr/0042): the archive's path, and a list of formats. Picking a format swaps the suffix the typed
+    /// name ends in, so the name always says the format; a name typed with another known suffix packs into that one.
+    /// </summary>
+    public DialogViewModel Pack(int count, string suggestion, IReadOnlyList<PackFormat> formats, int format, string? problem)
+    {
+        string[] names = new string[formats.Count];
+        for (int i = 0; i < names.Length; i++)
+        {
+            names[i] = formats[i].Name;
+        }
+
+        var dialog = new DialogViewModel(Strings.DialogPackTitle, Strings.DialogPackPrompt(count), [Go(Strings.DialogOk), Stop(Strings.DialogCancel)])
+        {
+            HasInput = true,
+            Input = suggestion,
+            Problem = problem,
+            Options = names,
+            OptionsLabel = Strings.DialogPackFormat,
+            SelectedOption = format,
+        };
+        int shown = format;
+        dialog.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(DialogViewModel.SelectedOption) || dialog.SelectedOption < 0 || dialog.SelectedOption >= formats.Count)
+            {
+                return;
+            }
+
+            string before = formats[shown].Suffix;
+            shown = dialog.SelectedOption;
+            string typed = dialog.Input;
+            dialog.Input = typed.EndsWith(before, StringComparison.OrdinalIgnoreCase)
+                ? string.Concat(typed.AsSpan(0, typed.Length - before.Length), formats[shown].Suffix)
+                : typed + formats[shown].Suffix;
+        };
+        return dialog;
+    }
+
+    /// <summary>Alt+F9 (docs/adr/0042 §2): the target folder, and whether each archive gets a folder of its own.</summary>
+    public DialogViewModel Unpack(int count, string suggestion, bool folderPerArchive, string? problem) =>
+        new(Strings.DialogUnpackTitle, Strings.DialogUnpackPrompt(count), [Go(Strings.DialogOk), Stop(Strings.DialogCancel)])
+        {
+            HasInput = true,
+            Input = suggestion,
+            Problem = problem,
+            ForAllLabel = Strings.DialogUnpackFolderPerArchive,
+            ForAll = folderPerArchive,
+        };
+
     public DialogViewModel FolderName() =>
         new(Strings.DialogNewFolderTitle, Strings.DialogNewFolderPrompt, [Go(Strings.DialogOk), Stop(Strings.DialogCancel)])
         {
@@ -103,6 +153,13 @@ internal sealed class OperationDialogs(RowFormat format)
 
     public DialogViewModel Report(IReadOnlyList<string> lines) =>
         new(Strings.ReportTitle, null, [new DialogChoice(Accept, Strings.DialogOk) { IsDefault = true, IsCancel = true }])
+        {
+            Lines = lines,
+        };
+
+    /// <summary>Alt+Shift+F9's result: what failed, or that nothing did.</summary>
+    public DialogViewModel TestResult(IReadOnlyList<string> lines) =>
+        new(Strings.DialogTestTitle, null, [new DialogChoice(Accept, Strings.DialogOk) { IsDefault = true, IsCancel = true }])
         {
             Lines = lines,
         };

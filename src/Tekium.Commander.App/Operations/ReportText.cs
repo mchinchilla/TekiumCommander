@@ -91,6 +91,7 @@ internal sealed class ReportText(Strings strings)
             _ => throw new InvalidOperationException("Unknown unavailable reason."),
         },
         Failed failed => strings.ErrorFailed(failed.NativeErrorCode),
+        ChangedWhilePacked => strings.ErrorChangedWhilePacked,
     };
 
     private string Reason(SkipReason reason) => reason switch

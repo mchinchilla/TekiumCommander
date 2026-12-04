@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Modules;
+using Tekium.Commander.Abstractions.Packing;
 using Tekium.Commander.Abstractions.Prompts;
 using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.Core.Paths;
@@ -22,7 +23,7 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
 {
     private readonly Lock _gate = new();
     private volatile Snapshot _snapshot = new(
-        new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), [], []);
+        new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), [], [], []);
 
     /// <summary>A catalog whose modules keep nothing on disk and whose questions are declined until a window attaches.</summary>
     public ModuleCatalog()
@@ -40,6 +41,9 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
 
     /// <summary>The viewers offered for F3, in registration order (docs/adr/0035).</summary>
     public IReadOnlyList<RegisteredViewer> Viewers => _snapshot.Viewers;
+
+    /// <summary>The formats offered for packing, in registration order (docs/adr/0042).</summary>
+    public IReadOnlyList<RegisteredPacker> Packers => _snapshot.Packers;
 
     /// <summary>Lets <paramref name="module"/> register its contributions.</summary>
     /// <param name="module">The module to load.</param>
@@ -74,6 +78,7 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
                 Without(current.Formats, moduleId),
                 Without(current.Remotes, moduleId),
                 Array.FindAll(current.Viewers, viewer => viewer.ModuleId != moduleId),
+                Array.FindAll(current.Packers, packer => packer.ModuleId != moduleId),
                 [.. current.ModuleIds[..index], .. current.ModuleIds[(index + 1)..]]);
             return true;
         }
@@ -135,6 +140,52 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
         }
 
         return scheme is not null;
+    }
+
+    /// <summary>
+    /// The packer for an archive named <paramref name="fileName"/>: the one whose suffix is the longest the name ends
+    /// with, ignoring case, leaving a name before it (docs/adr/0042).
+    /// </summary>
+    /// <param name="fileName">The archive's name, without its folder.</param>
+    /// <param name="packer">The packer when one matches.</param>
+    /// <returns>Whether a packer writes that format.</returns>
+    public bool TryGetPacker(string fileName, [NotNullWhen(true)] out IArchivePacker? packer)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        packer = null;
+        int longest = 0;
+        foreach (RegisteredPacker registered in _snapshot.Packers)
+        {
+            string suffix = registered.Packer.Suffix;
+            if (suffix.Length > longest && fileName.Length > suffix.Length && fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                longest = suffix.Length;
+                packer = registered.Packer;
+            }
+        }
+
+        return packer is not null;
+    }
+
+    /// <summary>
+    /// An archive's name without the suffix that makes it one (<c>backup.tar.gz</c> is <c>backup</c>): the folder
+    /// unpacking it into a folder of its own creates (docs/adr/0042 §2). A name that is no archive stays whole.
+    /// </summary>
+    /// <param name="fileName">The archive's name, without its folder.</param>
+    /// <returns>The name before the longest registered suffix.</returns>
+    public string ArchiveStem(string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        int longest = 0;
+        foreach (string suffix in _snapshot.Formats.Keys)
+        {
+            if (suffix.Length > longest && fileName.Length > suffix.Length && fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                longest = suffix.Length;
+            }
+        }
+
+        return fileName[..^longest];
     }
 
     /// <summary>The port used for <paramref name="scheme"/> when none is typed, if it is a remote scheme (docs/adr/0022).</summary>
@@ -207,6 +258,31 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
         }
     }
 
+    private RegistrationResult AddPacker(string moduleId, IArchivePacker packer)
+    {
+        ArgumentNullException.ThrowIfNull(packer);
+        string suffix = packer.Suffix ?? string.Empty;
+        if (suffix.Length < 2 || suffix[0] != '.' || suffix.AsSpan(1).IndexOfAny('/', '\\') >= 0 || string.IsNullOrWhiteSpace(packer.FormatName))
+        {
+            throw new ArgumentException($"A packer's suffix is a dot and a name, and its format has a name: '{suffix}'.", nameof(packer));
+        }
+
+        lock (_gate)
+        {
+            Snapshot current = _snapshot;
+            foreach (RegisteredPacker existing in current.Packers)
+            {
+                if (string.Equals(existing.Packer.Suffix, suffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new SuffixTaken(suffix, existing.ModuleId);
+                }
+            }
+
+            _snapshot = current with { Packers = [.. current.Packers, new RegisteredPacker(packer, moduleId)] };
+            return new Registered();
+        }
+    }
+
     private void AddViewer(string moduleId, IFileViewer viewer)
     {
         ArgumentNullException.ThrowIfNull(viewer);
@@ -240,6 +316,7 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
         Dictionary<string, Owned<string>> Formats,
         Dictionary<string, Owned<int>> Remotes,
         RegisteredViewer[] Viewers,
+        RegisteredPacker[] Packers,
         string[] ModuleIds);
 
     private readonly record struct Owned<T>(T Value, string OwnerModuleId);
@@ -256,6 +333,8 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
         public RegistrationResult AddRemoteScheme(RemoteScheme scheme) => catalog.AddRemoteScheme(moduleId, scheme);
 
         public void AddViewer(IFileViewer viewer) => catalog.AddViewer(moduleId, viewer);
+
+        public RegistrationResult AddPacker(IArchivePacker packer) => catalog.AddPacker(moduleId, packer);
 
         public IUserPrompts Prompts => catalog.Prompts;
 

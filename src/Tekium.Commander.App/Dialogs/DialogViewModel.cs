@@ -5,7 +5,7 @@ namespace Tekium.Commander.App.Dialogs;
 
 /// <summary>
 /// Every question the app asks has this shape: a message, some lines, maybe a text to type and a check box, and a row
-/// of choices. One window shows them all, so they behave alike (Enter, Esc, direction, focus).
+/// of choices; perhaps a list to pick from. One window shows them all, so they behave alike (Enter, Esc, direction, focus).
 /// </summary>
 internal sealed partial class DialogViewModel : ObservableObject
 {
@@ -16,7 +16,7 @@ internal sealed partial class DialogViewModel : ObservableObject
         Choices = choices;
         foreach (DialogChoice choice in choices)
         {
-            choice.Command = new RelayCommand(() => Answered?.Invoke(this, new DialogAnswer(choice.Id, Input, ForAll)));
+            choice.Command = new RelayCommand(() => Answered?.Invoke(this, new DialogAnswer(choice.Id, Input, ForAll, SelectedOption)));
         }
     }
 
@@ -57,4 +57,14 @@ internal sealed partial class DialogViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool ForAll { get; set; }
+
+    /// <summary>A list to pick one from (the pack dialog's formats), with its label.</summary>
+    public IReadOnlyList<string> Options { get; init; } = [];
+
+    public string? OptionsLabel { get; init; }
+
+    public bool HasOptions => Options.Count > 0;
+
+    [ObservableProperty]
+    public partial int SelectedOption { get; set; }
 }

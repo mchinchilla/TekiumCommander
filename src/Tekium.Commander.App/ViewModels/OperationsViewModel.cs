@@ -79,6 +79,18 @@ internal sealed partial class OperationsViewModel : ObservableObject
 
     public Task UndoAsync(PanelViewModel panel, PanelViewModel other) => Track(UndoCoreAsync(panel, other));
 
+    /// <summary>Alt+F5: packs the selection into an archive, by default in the other panel's folder (docs/adr/0042).</summary>
+    public Task PackAsync(PanelViewModel from, PanelViewModel to) => Track(PackCoreAsync(from, to));
+
+    /// <summary>Alt+F9: unpacks the selected archives, by default into the other panel's folder.</summary>
+    public Task UnpackAsync(PanelViewModel from, PanelViewModel to) => Track(UnpackCoreAsync(from, to));
+
+    /// <summary>Alt+Shift+F9: reads every entry of the selected archives, and says what it found.</summary>
+    public Task TestArchivesAsync(PanelViewModel panel) => Track(TestCoreAsync(panel));
+
+    /// <summary>The unpack dialog's check box as last left, for the session.</summary>
+    private bool _folderPerArchive = true;
+
     /// <summary>Cancels what is running and everything waiting.</summary>
     [RelayCommand]
     public void Cancel() => _queue.CancelAll();
@@ -167,6 +179,233 @@ internal sealed partial class OperationsViewModel : ObservableObject
 
         from.ClearMarks();
         await FinishAsync(from, to, _report.Lines(report));
+    }
+
+    private async Task PackCoreAsync(PanelViewModel from, PanelViewModel to)
+    {
+        IReadOnlyList<VfsPath> sources = from.Selection();
+        if (sources.Count == 0 || Prompts is not { } prompts)
+        {
+            return;
+        }
+
+        IReadOnlyList<RegisteredPacker> packers = _catalog.Packers;
+        if (packers.Count == 0)
+        {
+            await prompts.ShowReportAsync([_strings.RefuseNoPackers]);
+            return;
+        }
+
+        var formats = new PackFormat[packers.Count];
+        for (int i = 0; i < formats.Length; i++)
+        {
+            formats[i] = new PackFormat(packers[i].Packer.FormatName, packers[i].Packer.Suffix);
+        }
+
+        string suggestion = VfsPaths.Display(VfsPaths.Child(to.Path, ArchiveName(from, sources) + formats[0].Suffix));
+        string? problem = null;
+        VfsPath archive;
+        while (true)
+        {
+            string? typed = await prompts.AskPackAsync(sources.Count, suggestion, formats, FormatOf(formats, suggestion), problem);
+            if (typed is null)
+            {
+                return;
+            }
+
+            suggestion = typed;
+            (archive, problem) = await CheckArchiveAsync(to.Path, typed.Trim());
+            if (problem is null)
+            {
+                break;
+            }
+        }
+
+        OperationReport? report = await RunAsync(new PackRequest(sources, archive), _strings.ProgressPack);
+        if (report is null)
+        {
+            return;
+        }
+
+        from.ClearMarks();
+        await FinishAsync(from, to, _report.Lines(report));
+    }
+
+    private async Task UnpackCoreAsync(PanelViewModel from, PanelViewModel to)
+    {
+        List<VfsPath> archives = Archives(from.Selection());
+        if (Prompts is not { } prompts || from.Selection().Count == 0)
+        {
+            return;
+        }
+
+        if (archives.Count == 0)
+        {
+            await prompts.ShowReportAsync([_strings.RefuseNoArchives]);
+            return;
+        }
+
+        string? problem = null;
+        string suggestion = VfsPaths.Display(to.Path);
+        VfsPath target;
+        while (true)
+        {
+            UnpackChoice? choice = await prompts.AskUnpackAsync(archives.Count, suggestion, _folderPerArchive, problem);
+            if (choice is not { } chosen)
+            {
+                return;
+            }
+
+            _folderPerArchive = chosen.FolderPerArchive;
+            suggestion = chosen.Target;
+            (target, problem) = await CheckTargetAsync(to.Path, chosen.Target.Trim());
+            if (problem is null)
+            {
+                break;
+            }
+        }
+
+        OperationReport? report = await RunAsync(new UnpackRequest(archives, target, _folderPerArchive), _strings.ProgressUnpack);
+        if (report is null)
+        {
+            return;
+        }
+
+        from.ClearMarks();
+        await FinishAsync(from, to, _report.Lines(report));
+    }
+
+    private async Task TestCoreAsync(PanelViewModel panel)
+    {
+        List<VfsPath> archives = Archives(panel.Selection());
+        if (Prompts is not { } prompts || panel.Selection().Count == 0)
+        {
+            return;
+        }
+
+        if (archives.Count == 0)
+        {
+            await prompts.ShowReportAsync([_strings.RefuseNoArchives]);
+            return;
+        }
+
+        OperationReport? report = await RunAsync(new TestRequest(archives), _strings.ProgressTest);
+        if (report is null)
+        {
+            return;
+        }
+
+        List<string> lines = _report.Lines(report);
+        if (lines.Count == 0 && report.End != OperationEnd.Completed)
+        {
+            return;   // cancelled before anything failed: nothing was found, and nothing was shown to be sound
+        }
+
+        if (lines.Count == 0)
+        {
+            lines.Add(_strings.ReportTestClean(report.Done));
+            if (archives.Exists(IsPlainTar))
+            {
+                lines.Add(_strings.ReportTestUnchecked);
+            }
+        }
+
+        if (!IsClosing)
+        {
+            await prompts.ShowTestResultAsync(lines);
+        }
+    }
+
+    /// <summary>The format whose suffix <paramref name="name"/> ends in, the longest; the first when none.</summary>
+    private static int FormatOf(PackFormat[] formats, string name)
+    {
+        int found = 0;
+        int longest = 0;
+        for (int i = 0; i < formats.Length; i++)
+        {
+            string suffix = formats[i].Suffix;
+            if (suffix.Length > longest && name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                found = i;
+                longest = suffix.Length;
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>The selected entries that open as archives; the rest are not archives to unpack or test.</summary>
+    private List<VfsPath> Archives(IReadOnlyList<VfsPath> selection)
+    {
+        List<VfsPath> archives = [];
+        foreach (VfsPath path in selection)
+        {
+            if (VfsPaths.TryGetParent(path, out _, out string? name) && name is not null && _catalog.TryGetArchiveScheme(name, out _))
+            {
+                archives.Add(path);
+            }
+        }
+
+        return archives;
+    }
+
+    /// <summary>A tar without compression keeps no checksum of its content: the test says it checked only the structure.</summary>
+    private bool IsPlainTar(VfsPath archive) =>
+        VfsPaths.TryGetParent(archive, out _, out string? name) && name is not null
+        && _catalog.TryGetArchiveScheme(name, out string? scheme) && scheme == "tar";
+
+    /// <summary>
+    /// What a packed archive is called by default: what is packed when it is one entry (a file without its extension),
+    /// else the folder it is packed from.
+    /// </summary>
+    private static string ArchiveName(PanelViewModel from, IReadOnlyList<VfsPath> sources)
+    {
+        VfsPath named = sources.Count == 1 ? sources[0] : from.Path;
+        if (!VfsPaths.TryGetParent(named, out _, out string? name) || string.IsNullOrEmpty(name))
+        {
+            VfsPaths.TryGetParent(sources[0], out _, out name);
+            named = sources[0];
+        }
+
+        name ??= string.Empty;   // never: a selected entry always has a name
+        int dot = name.AsSpan().LastIndexOf('.');
+        bool isFile = sources.Count == 1 && from.CursorFile() == named;
+        return isFile && dot > 0 ? name[..dot] : name;
+    }
+
+    /// <summary>
+    /// What a typed archive path means, and why it cannot be one: a refused address, a name no packer writes, a folder
+    /// that does not exist or cannot be written. Null problem: pack there.
+    /// </summary>
+    private async Task<(VfsPath Archive, string? Problem)> CheckArchiveAsync(VfsPath folder, string typed) =>
+        VfsPaths.FromTyped(folder, typed, Addresses) switch
+        {
+            TypedPath path => (path.Path, await ArchiveProblemAsync(path.Path, typed)),
+            AddressRejected rejected => (folder, AddressProblemText.For(_strings, rejected.Problem, typed)),
+        };
+
+    /// <summary>Why an archive cannot be written at <paramref name="path"/>; null when it can.</summary>
+    private async Task<string?> ArchiveProblemAsync(VfsPath path, string typed)
+    {
+        if (!IsAbsolute(path) || !VfsPaths.TryGetParent(path, out VfsPath parent, out string? name) || name is null
+            || !_catalog.TryGetFileSystem(parent.Scheme, out IFileSystemProvider? provider))
+        {
+            return _strings.DialogPackNoFolder(typed);
+        }
+
+        if (!_catalog.TryGetPacker(name, out _))
+        {
+            return _strings.DialogPackUnknownFormat(typed);
+        }
+
+        StatResult stat = await Task.Run(() => StatTargetAsync(provider, parent));
+        return stat switch
+        {
+            Found { Entry.Kind: FileEntryKind.Directory } =>
+                provider is IWritableFileSystemProvider ? null : _strings.DialogPackReadOnly(typed),
+            Unavailable unavailable => UnavailableText.For(_strings, unavailable.Reason),
+            Found or NotFound or Denied or Unreadable or Failed or Cancelled => _strings.DialogPackNoFolder(typed),
+        };
     }
 
     private async Task DeleteCoreAsync(PanelViewModel panel, PanelViewModel other, bool permanent)

@@ -7,4 +7,5 @@ namespace Tekium.Commander.App.Dialogs;
 /// <param name="Choice">Id of the button chosen; 0 is cancel.</param>
 /// <param name="Input">The text typed, when the dialog asks for one.</param>
 /// <param name="ForAll">The check box, when the dialog has one.</param>
-internal readonly record struct DialogAnswer(int Choice, string? Input, bool ForAll);
+/// <param name="Option">The option picked in the list, when the dialog has one.</param>
+internal readonly record struct DialogAnswer(int Choice, string? Input, bool ForAll, int Option = 0);

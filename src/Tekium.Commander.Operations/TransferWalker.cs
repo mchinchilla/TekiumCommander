@@ -39,7 +39,13 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
     /// </summary>
     private readonly HashSet<EntryIdentity> _created = [];
 
-    public async Task RunAsync(IReadOnlyList<VfsPath> sources, VfsPath targetDirectory)
+    /// <param name="sources">The entries to copy or move.</param>
+    /// <param name="targetDirectory">The folder they go into.</param>
+    /// <param name="names">
+    /// The name each source takes there, in the same order; by default its own. Unpacking gives an archive's root the
+    /// archive's name without its suffix (docs/adr/0042 §2).
+    /// </param>
+    public async Task RunAsync(IReadOnlyList<VfsPath> sources, VfsPath targetDirectory, IReadOnlyList<string>? names = null)
     {
         if (!context.TryProvider(targetDirectory, out IFileSystemProvider? target) || target is not IWritableFileSystemProvider writable)
         {
@@ -52,7 +58,7 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
             return;
         }
 
-        List<(IFileSystemProvider Provider, EntrySnapshot Entry)>? roots = await ResolveSourcesAsync(sources).ConfigureAwait(false);
+        List<(IFileSystemProvider Provider, EntrySnapshot Entry, string Name)>? roots = await ResolveSourcesAsync(sources, names).ConfigureAwait(false);
         if (roots is null)
         {
             context.Finish(OperationEnd.Cancelled);
@@ -74,7 +80,7 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
 
         _targetLineage = await LineageAsync(writable, targetDirectory).ConfigureAwait(false);
         context.BeginScan();
-        foreach ((IFileSystemProvider provider, EntrySnapshot entry) in roots)
+        foreach ((IFileSystemProvider provider, EntrySnapshot entry, _) in roots)
         {
             await Walk.CountAsync(provider, entry, context).ConfigureAwait(false);
         }
@@ -82,10 +88,10 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
         context.EndScan();
         List<Task<Step>> running = [];
         bool stopped = false;
-        foreach ((IFileSystemProvider provider, EntrySnapshot entry) in roots)
+        foreach ((IFileSystemProvider provider, EntrySnapshot entry, string name) in roots)
         {
             if (context.Token.IsCancellationRequested
-                || await StartAsync(running, provider, entry, writable, targetDirectory, Walk.NameOf(entry.Path)).ConfigureAwait(false) == Step.Stop)
+                || await StartAsync(running, provider, entry, writable, targetDirectory, name).ConfigureAwait(false) == Step.Stop)
             {
                 stopped = true;
                 break;
@@ -168,11 +174,12 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
     }
 
     /// <returns>The sources that exist, or null when cancelled.</returns>
-    private async Task<List<(IFileSystemProvider, EntrySnapshot)>?> ResolveSourcesAsync(IReadOnlyList<VfsPath> sources)
+    private async Task<List<(IFileSystemProvider, EntrySnapshot, string)>?> ResolveSourcesAsync(IReadOnlyList<VfsPath> sources, IReadOnlyList<string>? names)
     {
-        List<(IFileSystemProvider, EntrySnapshot)> roots = [];
-        foreach (VfsPath source in sources)
+        List<(IFileSystemProvider, EntrySnapshot, string)> roots = [];
+        for (int i = 0; i < sources.Count; i++)
         {
+            VfsPath source = sources[i];
             if (!context.TryProvider(source, out IFileSystemProvider? provider))
             {
                 context.Fail(source, new NotFound(source));
@@ -192,7 +199,7 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
             };
             if (entry is { } root)
             {
-                roots.Add((provider, root));
+                roots.Add((provider, root, names?[i] ?? Walk.NameOf(root.Path)));
             }
             else if (stat.Value is Cancelled)
             {

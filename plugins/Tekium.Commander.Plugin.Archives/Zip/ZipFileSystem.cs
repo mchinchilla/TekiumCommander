@@ -22,7 +22,7 @@ internal sealed class ZipFileSystem(IFileSystemLookup fileSystems) : ArchiveFile
     protected override ValueTask<ArchiveParseResult<ZipEntryData>> ParseAsync(IRandomAccessReadHandle archive, VfsPath root, long archiveLastWriteUtcTicks, CancellationToken cancellationToken) =>
         ZipCentralDirectory.ReadAsync(archive, root, archiveLastWriteUtcTicks, cancellationToken);
 
-    protected override async ValueTask<OpenReadResult> OpenEntryAsync(IRandomAccessReadHandle handle, VfsPath path, ArchiveNode<ZipEntryData> node, CancellationToken cancellationToken)
+    protected override async ValueTask<OpenReadResult> OpenEntryAsync(IRandomAccessReadHandle handle, VfsPath path, ArchiveIndex<ZipEntryData> index, ArchiveNode<ZipEntryData> node, CancellationToken cancellationToken)
     {
         ZipEntryData entry = node.Data;
         if (entry.IsEncrypted || entry.Method == AesEncrypted)

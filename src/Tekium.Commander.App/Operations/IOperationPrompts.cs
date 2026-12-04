@@ -17,6 +17,23 @@ internal interface IOperationPrompts
     /// <returns>The typed path, or null when cancelled.</returns>
     Task<string?> AskTargetAsync(TransferKind kind, int count, string suggestion, string? problem);
 
+    /// <summary>The archive to pack into (docs/adr/0042): its path, whose suffix the format list rewrites.</summary>
+    /// <param name="count">How many entries.</param>
+    /// <param name="suggestion">Pre-filled: in the other panel's folder, named after what is packed.</param>
+    /// <param name="formats">The formats that can be packed, in the list's order.</param>
+    /// <param name="format">The one the suggestion ends in.</param>
+    /// <param name="problem">Why the previous answer was refused, in the current language; null the first time.</param>
+    /// <returns>The typed path, or null when cancelled.</returns>
+    Task<string?> AskPackAsync(int count, string suggestion, IReadOnlyList<PackFormat> formats, int format, string? problem);
+
+    /// <summary>The folder to unpack archives into (docs/adr/0042 §2).</summary>
+    /// <param name="count">How many archives.</param>
+    /// <param name="suggestion">Pre-filled: the other panel's folder.</param>
+    /// <param name="folderPerArchive">The check box as it starts.</param>
+    /// <param name="problem">Why the previous answer was refused; null the first time.</param>
+    /// <returns>The choice, or null when cancelled.</returns>
+    Task<UnpackChoice?> AskUnpackAsync(int count, string suggestion, bool folderPerArchive, string? problem);
+
     /// <returns>The name, or null when cancelled.</returns>
     Task<string?> AskFolderNameAsync();
 
@@ -27,6 +44,9 @@ internal interface IOperationPrompts
     /// <param name="incoming">What would be written there.</param>
     /// <param name="cancellationToken">Cancelled with the operation: the question must close, its answer is no longer read.</param>
     Task<ConflictAnswer> AskConflictAsync(EntrySnapshot existing, EntrySnapshot incoming, CancellationToken cancellationToken);
+
+    /// <summary>What testing archives found (docs/adr/0042 §5), whether or not anything failed.</summary>
+    Task ShowTestResultAsync(IReadOnlyList<string> lines);
 
     /// <summary>What went wrong, one line each, already in the current language.</summary>
     Task ShowReportAsync(IReadOnlyList<string> lines);

@@ -122,7 +122,7 @@ internal abstract class ArchiveFileSystem<T>(IFileSystemLookup fileSystems) : IF
         }
         else
         {
-            result = await OpenEntryAsync(handle, path, index[node], cancellationToken).ConfigureAwait(false);
+            result = await OpenEntryAsync(handle, path, index, index[node], cancellationToken).ConfigureAwait(false);
         }
 
         if (result.Value is not Opened)
@@ -144,7 +144,12 @@ internal abstract class ArchiveFileSystem<T>(IFileSystemLookup fileSystems) : IF
     /// A reader for one file's content. On <see cref="Opened"/> the reader owns <paramref name="archive"/>; on anything
     /// else the caller disposes it.
     /// </summary>
-    protected abstract ValueTask<OpenReadResult> OpenEntryAsync(IRandomAccessReadHandle archive, VfsPath path, ArchiveNode<T> entry, CancellationToken cancellationToken);
+    /// <param name="archive">The archive, readable at any offset.</param>
+    /// <param name="path">The entry's path, for results.</param>
+    /// <param name="index">The index the entry is in: a new one whenever the archive changed.</param>
+    /// <param name="entry">The entry.</param>
+    /// <param name="cancellationToken">Cancels the open.</param>
+    protected abstract ValueTask<OpenReadResult> OpenEntryAsync(IRandomAccessReadHandle archive, VfsPath path, ArchiveIndex<T> index, ArchiveNode<T> entry, CancellationToken cancellationToken);
 
     /// <summary>
     /// The archive's index, read again whenever the archive file changed. With <paramref name="forContent"/>, also an

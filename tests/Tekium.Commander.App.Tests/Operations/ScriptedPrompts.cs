@@ -11,6 +11,10 @@ internal sealed class ScriptedPrompts : IOperationPrompts
 
     public Queue<string?> FolderNames { get; } = new();
 
+    public Queue<string?> PackTargets { get; } = new();
+
+    public Queue<UnpackChoice?> UnpackTargets { get; } = new();
+
     public Queue<bool> Deletes { get; } = new();
 
     public Queue<ConflictAnswer> Conflicts { get; } = new();
@@ -32,6 +36,28 @@ internal sealed class ScriptedPrompts : IOperationPrompts
     {
         Asked.Add($"target {kind} {count} {suggestion} {problem}".TrimEnd());
         return Task.FromResult(Next(Targets));
+    }
+
+    public Task<string?> AskPackAsync(int count, string suggestion, IReadOnlyList<PackFormat> formats, int format, string? problem)
+    {
+        Asked.Add($"pack {count} {suggestion} {formats[format].Suffix} {problem}".TrimEnd());
+        return Task.FromResult(Next(PackTargets));
+    }
+
+    public Task<UnpackChoice?> AskUnpackAsync(int count, string suggestion, bool folderPerArchive, string? problem)
+    {
+        Asked.Add($"unpack {count} {suggestion} {folderPerArchive} {problem}".TrimEnd());
+        return Task.FromResult(Next(UnpackTargets));
+    }
+
+    /// <summary>Every test result shown, in order.</summary>
+    public List<IReadOnlyList<string>> TestResults { get; } = [];
+
+    public Task ShowTestResultAsync(IReadOnlyList<string> lines)
+    {
+        Asked.Add("test result");
+        TestResults.Add(lines);
+        return Task.CompletedTask;
     }
 
     public Task<string?> AskFolderNameAsync()

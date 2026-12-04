@@ -1,4 +1,5 @@
 using Tekium.Commander.Abstractions.FileSystem;
+using Tekium.Commander.Abstractions.Packing;
 using Tekium.Commander.Abstractions.Prompts;
 using Tekium.Commander.Abstractions.Viewing;
 
@@ -37,6 +38,15 @@ public interface IModuleRegistry
     /// </summary>
     /// <param name="viewer">The viewer.</param>
     void AddViewer(IFileViewer viewer);
+
+    /// <summary>
+    /// Offers an archive format to pack into (docs/adr/0042, contract 0.14). One packer a suffix: a second for the same
+    /// suffix is refused.
+    /// </summary>
+    /// <param name="packer">The packer.</param>
+    /// <returns>Whether the suffix was free.</returns>
+    /// <exception cref="ArgumentException">The suffix is not a dot followed by a name, or the format has no name.</exception>
+    RegistrationResult AddPacker(IArchivePacker packer);
 
     /// <summary>
     /// Asks the user what only they can answer: trusting a server's key, a password or a passphrase. Safe to keep for

@@ -20,17 +20,34 @@ internal static class TarHeaders
     /// </summary>
     private const int AfterSkip = 4 * 1024;
 
+    /// <summary>An exbibyte: no real entry is larger, and offsets past it still add up without overflowing.</summary>
+    private const long MaxEntrySize = 1L << 60;
+
     /// <summary>GNU long names: far beyond any real name, small enough that a hostile one cannot exhaust memory.</summary>
     private const int MaxLongName = ArchiveEntryName.MaxLength * 4;
 
     /// <summary>PAX headers carry a few keys; larger is hostile, and it cannot be skipped (it may carry the size).</summary>
     private const int MaxPax = 1024 * 1024;
 
-    public static async ValueTask<ArchiveParseResult<TarEntryData>> ReadAsync(IRandomAccessReadHandle handle, VfsPath root, long archiveLastWriteUtcTicks, CancellationToken cancellationToken)
+    /// <param name="handle">
+    /// The tar. Its length may be unknown until its end is read (a compressed tar inflated as it goes, docs/adr/0042 §4):
+    /// then it says <see cref="long.MaxValue"/>, a read that comes back short is its end, and it says its length after.
+    /// </param>
+    /// <param name="root">The archive's root, for results.</param>
+    /// <param name="archiveLastWriteUtcTicks">The archive file's time, for entries without one.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <param name="archiveLength">The archive file's own length when it is not the tar's (compressed); the index keeps it.</param>
+    public static async ValueTask<ArchiveParseResult<TarEntryData>> ReadAsync(
+        IRandomAccessReadHandle handle,
+        VfsPath root,
+        long archiveLastWriteUtcTicks,
+        CancellationToken cancellationToken,
+        long? archiveLength = null)
     {
         Unreadable damaged = new(root, UnreadableReason.Damaged);
         var builder = new ArchiveIndexBuilder<TarEntryData>(archiveLastWriteUtcTicks, DuplicateRule.LastWins);
         long length = handle.Length;
+        long dataEnd = 0;
         byte[] window = ArrayPool<byte>.Shared.Rent(Window);
         long windowStart = 0;
         int windowLength = 0;
@@ -55,9 +72,26 @@ internal static class TarHeaders
                 {
                     int want = (int)Math.Min(position == windowStart + windowLength ? Window : AfterSkip, length - position);
                     ReadResult read = await ExactRead.AtAsync(handle, position, window.AsMemory(0, want), cancellationToken).ConfigureAwait(false);
+                    if (read.Value is BytesRead { Count: var got } && got < want && handle.Length < length)
+                    {
+                        // A length that was unknown: the short read found the end.
+                        length = handle.Length;
+                        if (position >= length)
+                        {
+                            break;
+                        }
+
+                        want = got;
+                    }
+
                     if (Failure(read, damaged, want) is { } failure)
                     {
                         return failure;
+                    }
+
+                    if (length - position < TarHeader.Length)
+                    {
+                        return damaged;   // a partial header
                     }
 
                     windowStart = position;
@@ -77,9 +111,11 @@ internal static class TarHeaders
 
                 long dataStart = position + TarHeader.Length;
                 long size = header.Type is (byte)'x' or (byte)'g' or (byte)'L' or (byte)'K' ? header.Size : pending.Pax?.Size ?? header.Size;
-                if (size > length - dataStart)
+                // Compared by subtraction: a hostile size cannot overflow past the check. A length still unknown is
+                // long.MaxValue, so a size beyond any real file is refused on its own: its end would overflow.
+                if (size > length - dataStart || size > MaxEntrySize)
                 {
-                    return damaged;   // compared by subtraction: a hostile size cannot overflow past the check
+                    return damaged;
                 }
 
                 switch (header.Type)
@@ -145,9 +181,16 @@ internal static class TarHeaders
                 }
 
                 position = dataStart + ((size + TarHeader.Length - 1) & ~(long)(TarHeader.Length - 1));
+                dataEnd = dataStart + size;
             }
 
-            return new ArchiveParsed<TarEntryData>(builder.Build(length));
+            // Only a length learned on the way can fall short of the last entry's data: a known one was checked above.
+            if (dataEnd > handle.Length)
+            {
+                return damaged;
+            }
+
+            return new ArchiveParsed<TarEntryData>(builder.Build(archiveLength ?? length));
         }
         finally
         {

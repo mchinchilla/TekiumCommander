@@ -1,6 +1,7 @@
 # 0019 — Proveedor TAR: solo `.tar` sin comprimir, lector de cabeceras propio
 
-**Estado:** aceptada · 2026-12-02 · M4, paso 6
+**Estado:** aceptada · 2026-12-02 · M4, paso 6 · enmendada por [ADR 0042](0042-empaquetadores.md): `.tar.gz` y `.tgz`
+se leen con un descompresor que avanza en orden y se reutiliza entre entradas
 
 ## Contexto
 
@@ -20,6 +21,9 @@ permite acceso aleatorio.
   sería cuadrático. Lo único que lo evita es extraer a un temporal o tener el tar entero en memoria, y las dos cosas
   chocan con las reglas del proyecto. Queda fuera hasta tener un diseño medido (por ejemplo, un lector que avanza en
   orden de archivo para copias completas).
+  - *Enmienda (ADR 0042 §4):* ese lector llegó. Un `IRandomAccessReadHandle` descomprime hacia adelante. Los
+    descompresores quedan guardados donde terminó la última lectura, así que copiar todo en orden de archivo descomprime
+    una vez. Una prueba cuenta los bytes descomprimidos.
 - **Lector de cabeceras propio**, no `System.Formats.Tar.TarReader`, que lanza excepciones ante datos dañados (la
   misma razón que con `ZipArchive`). `TarWriter` es el escritor de referencia en las pruebas.
   - Lee cabeceras contiguas en ventanas de 64 KB, no una lectura por cabecera. Después de saltar los datos de una

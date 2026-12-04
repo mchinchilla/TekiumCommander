@@ -76,6 +76,8 @@ internal sealed class WindowHarness : IDisposable
             catalog.Load(module);
         }
 
+        _modules = modules;
+
         RowFormat format = Formats.Invariant();
         _left = new PanelViewModel(catalog, format);
         _right = new PanelViewModel(catalog, format);
@@ -95,6 +97,9 @@ internal sealed class WindowHarness : IDisposable
             Height = 800,
         };
     }
+
+    /// <summary>The modules given, owned from then on: the harness disposes those that hold anything.</summary>
+    private readonly ITekiumModule[] _modules;
 
     public MainWindowViewModel ViewModel { get; }
 
@@ -153,5 +158,12 @@ internal sealed class WindowHarness : IDisposable
         }
 
         Queue.Dispose();
+        foreach (ITekiumModule module in _modules)
+        {
+            if (module is IAsyncDisposable owned)
+            {
+                owned.DisposeAsync().AsTask().GetAwaiter().GetResult();   // releases memory only: completes at once
+            }
+        }
     }
 }

@@ -36,6 +36,45 @@ public sealed class DialogTests
     });
 
     [Fact]
+    public Task PickingAFormatSwapsTheSuffixTheArchivesNameEndsIn() => WithOwner(async (owner, prompts) =>
+    {
+        PackFormat[] formats = [new("ZIP", ".zip"), new("TAR", ".tar"), new("TAR.GZ", ".tar.gz")];
+        Task<string?> archive = prompts.AskPackAsync(1, "/dst/docs.zip", formats, 0, null);
+        DialogWindow dialog = Open(owner);
+        ComboBox list = dialog.FindControl<ComboBox>("OptionsList")!;
+        TextBox box = dialog.FindControl<TextBox>("InputBox")!;
+
+        Assert.Equal("Pack", dialog.Title);
+        Assert.Equal(["ZIP", "TAR", "TAR.GZ"], list.Items.Cast<string>());
+
+        list.SelectedIndex = 2;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("/dst/docs.tar.gz", box.Text);
+        list.SelectedIndex = 1;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("/dst/docs.tar", box.Text);
+
+        Press(dialog, PhysicalKey.Enter);
+        Assert.Equal("/dst/docs.tar", await archive);
+    });
+
+    [Fact]
+    public Task TheUnpackDialogKeepsItsCheckBoxInTheAnswer() => WithOwner(async (owner, prompts) =>
+    {
+        Task<UnpackChoice?> choice = prompts.AskUnpackAsync(2, "/dst", folderPerArchive: true, null);
+        DialogWindow dialog = Open(owner);
+        CheckBox box = dialog.GetVisualDescendants().OfType<CheckBox>().Single(c => c.IsVisible);
+
+        Assert.Equal("Unpack", dialog.Title);
+        Assert.True(box.IsChecked);
+        box.IsChecked = false;
+        Dispatcher.UIThread.RunJobs();
+        Press(dialog, PhysicalKey.Enter);
+
+        Assert.Equal(new UnpackChoice("/dst", false), await choice);
+    });
+
+    [Fact]
     public Task EscCancelsATextQuestion() => WithOwner(async (owner, prompts) =>
     {
         Task<string?> name = prompts.AskFolderNameAsync();

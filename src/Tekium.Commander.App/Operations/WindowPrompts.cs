@@ -25,6 +25,18 @@ internal sealed class WindowPrompts(Window owner, RowFormat format) : IOperation
         return answer.Choice == OperationDialogs.Accept ? answer.Input : null;
     }
 
+    public async Task<string?> AskPackAsync(int count, string suggestion, IReadOnlyList<PackFormat> formats, int format, string? problem)
+    {
+        DialogAnswer answer = await ShowAsync(_dialogs.Pack(count, suggestion, formats, format, problem));
+        return answer.Choice == OperationDialogs.Accept ? answer.Input : null;
+    }
+
+    public async Task<UnpackChoice?> AskUnpackAsync(int count, string suggestion, bool folderPerArchive, string? problem)
+    {
+        DialogAnswer answer = await ShowAsync(_dialogs.Unpack(count, suggestion, folderPerArchive, problem));
+        return answer.Choice == OperationDialogs.Accept ? new UnpackChoice(answer.Input ?? string.Empty, answer.ForAll) : null;
+    }
+
     public async Task<string?> AskFolderNameAsync()
     {
         DialogAnswer answer = await ShowAsync(_dialogs.FolderName());
@@ -38,6 +50,8 @@ internal sealed class WindowPrompts(Window owner, RowFormat format) : IOperation
         OperationDialogs.ToConflict(await ShowAsync(_dialogs.Conflict(existing, incoming), cancellationToken));
 
     public Task ShowReportAsync(IReadOnlyList<string> lines) => ShowAsync(_dialogs.Report(lines));
+
+    public Task ShowTestResultAsync(IReadOnlyList<string> lines) => ShowAsync(_dialogs.TestResult(lines));
 
     /// <summary>Why F3 cannot show a file (docs/adr/0035).</summary>
     public Task ShowViewProblemAsync(string message) => ShowAsync(_dialogs.ViewProblem(message));

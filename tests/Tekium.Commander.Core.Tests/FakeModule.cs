@@ -1,5 +1,6 @@
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Modules;
+using Tekium.Commander.Abstractions.Packing;
 
 namespace Tekium.Commander.Core.Tests;
 
@@ -11,6 +12,9 @@ internal sealed class FakeModule(string id, params IFileSystemProvider[] provide
 
     /// <summary>Archive formats to register after the providers.</summary>
     public List<ArchiveFormat> Formats { get; init; } = [];
+
+    /// <summary>Packers to register after the formats.</summary>
+    public List<IArchivePacker> Packers { get; init; } = [];
 
     /// <summary>Remote schemes to register last.</summary>
     public List<RemoteScheme> Remotes { get; init; } = [];
@@ -33,6 +37,11 @@ internal sealed class FakeModule(string id, params IFileSystemProvider[] provide
         foreach (ArchiveFormat format in Formats)
         {
             Results.Add(registry.AddArchiveFormat(format));
+        }
+
+        foreach (IArchivePacker packer in Packers)
+        {
+            Results.Add(registry.AddPacker(packer));
         }
 
         foreach (RemoteScheme remote in Remotes)

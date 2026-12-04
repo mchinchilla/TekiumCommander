@@ -7,18 +7,19 @@ using Xunit;
 namespace Tekium.Commander.Operations.Tests;
 
 /// <summary>The engine with the zip provider as source: an archive is just another read-only file system (docs/adr/0017).</summary>
-public sealed class ArchiveCopyTests : IDisposable
+public sealed class ArchiveCopyTests : IAsyncDisposable
 {
     private static readonly DateTimeOffset Archived = new(2023, 3, 4, 5, 6, 8, TimeSpan.Zero);
 
     private readonly TemporaryFolder _folder = new();
+    private readonly ArchivesModule _archives = new();
     private readonly Engine _engine;
     private readonly string _archive;
 
     public ArchiveCopyTests()
     {
         _engine = new Engine(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()));
-        _engine.Catalog.Load(new ArchivesModule());
+        _engine.Catalog.Load(_archives);
         _archive = _folder.Combine("a.zip");
         using ZipArchive zip = ZipFile.Open(_archive, ZipArchiveMode.Create);
         Add(zip, "docs/x.txt", string.Concat(Enumerable.Range(0, 3000).Select(i => $"x{i}")), CompressionLevel.Optimal);
@@ -67,7 +68,11 @@ public sealed class ArchiveCopyTests : IDisposable
         Assert.Equal(Archived.UtcDateTime, File.GetLastWriteTimeUtc(_folder.Combine("out/docs/sub/y.txt")));
     }
 
-    public void Dispose() => _folder.Dispose();
+    public async ValueTask DisposeAsync()
+    {
+        await _archives.DisposeAsync();
+        _folder.Dispose();
+    }
 
     /// <summary>Synchronous: setup, not the code under test.</summary>
     private string CreateTar()

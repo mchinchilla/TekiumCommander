@@ -1,3 +1,4 @@
+using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Listing;
@@ -32,8 +33,59 @@ internal static class OperationRunner
             DeleteRequest delete => new DeleteWalker(context, delete.Permanent).RunAsync(delete.Items),
             CreateDirectoryRequest folder => CreateDirectoryAsync(context, folder),
             UndoRequest undo => new UndoPlayer(context).RunAsync(undo.Journal),
+            PackRequest pack => new PackWalker(context, catalog).RunAsync(pack.Sources, pack.Archive),
+            UnpackRequest unpack => UnpackAsync(context, catalog, transfer, unpack),
+            TestRequest test => new TestWalker(context, catalog).RunAsync(test.Archives),
         }).ConfigureAwait(false);
         return context.Report;
+    }
+
+    /// <summary>
+    /// A copy whose sources are archives' roots (docs/adr/0042 §2): each root under the archive's name without its
+    /// suffix, or its children straight into the target.
+    /// </summary>
+    private static async Task UnpackAsync(OperationContext context, ModuleCatalog catalog, TransferWalker transfer, UnpackRequest request)
+    {
+        List<VfsPath> sources = [];
+        List<string> names = [];
+        foreach (VfsPath archive in request.Archives)
+        {
+            string name = Walk.NameOf(archive);
+            if (!catalog.TryGetArchiveScheme(name, out string? scheme) || !context.TryProvider(VfsPath.Inside(archive, scheme), out IFileSystemProvider? provider))
+            {
+                context.Fail(archive, new Unreadable(archive, UnreadableReason.Unsupported));
+                continue;
+            }
+
+            VfsPath root = VfsPath.Inside(archive, scheme);
+            if (request.FolderPerArchive)
+            {
+                sources.Add(root);
+                names.Add(catalog.ArchiveStem(name));
+                continue;
+            }
+
+            (List<EntrySnapshot>? children, ItemError error, bool cancelled) = await Walk.ChildrenAsync(provider, root, context.Token).ConfigureAwait(false);
+            if (cancelled)
+            {
+                context.Finish(OperationEnd.Cancelled);
+                return;
+            }
+
+            if (children is null)
+            {
+                context.Fail(archive, error);
+                continue;
+            }
+
+            foreach (EntrySnapshot child in children)
+            {
+                sources.Add(child.Path);
+                names.Add(Walk.NameOf(child.Path));
+            }
+        }
+
+        await transfer.RunAsync(sources, request.TargetDirectory, names).ConfigureAwait(false);
     }
 
     private static async Task CreateDirectoryAsync(OperationContext context, CreateDirectoryRequest request)

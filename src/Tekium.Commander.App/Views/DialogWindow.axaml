@@ -25,6 +25,11 @@
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
+    <!-- Label and list on one line, the label at the reading start. -->
+    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasOptions}">
+      <TextBlock Text="{Binding OptionsLabel}" VerticalAlignment="Center" />
+      <ComboBox Name="OptionsList" ItemsSource="{Binding Options}" SelectedIndex="{Binding SelectedOption}" />
+    </StackPanel>
     <TextBox Name="InputBox" Text="{Binding Input}" IsVisible="{Binding HasInput}" FontFamily="{StaticResource TcMonoFont}"
              PasswordChar="{Binding Mask}" />
     <TextBlock Text="{Binding Problem}" Foreground="{StaticResource TcWarningBrush}" TextWrapping="Wrap"

@@ -14,7 +14,7 @@ internal sealed class TarFileSystem(IFileSystemLookup fileSystems) : ArchiveFile
     protected override ValueTask<ArchiveParseResult<TarEntryData>> ParseAsync(IRandomAccessReadHandle archive, VfsPath root, long archiveLastWriteUtcTicks, CancellationToken cancellationToken) =>
         TarHeaders.ReadAsync(archive, root, archiveLastWriteUtcTicks, cancellationToken);
 
-    protected override ValueTask<OpenReadResult> OpenEntryAsync(IRandomAccessReadHandle handle, VfsPath path, ArchiveNode<TarEntryData> node, CancellationToken cancellationToken)
+    protected override ValueTask<OpenReadResult> OpenEntryAsync(IRandomAccessReadHandle handle, VfsPath path, ArchiveIndex<TarEntryData> index, ArchiveNode<TarEntryData> node, CancellationToken cancellationToken)
     {
         if (node.Data.Unsupported)
         {
