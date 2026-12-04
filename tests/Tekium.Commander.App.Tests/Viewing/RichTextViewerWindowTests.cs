@@ -255,7 +255,7 @@ public sealed class RichTextViewerWindowTests : IDisposable
     private static async Task PicturesDecodedAsync(Window window, RichTextViewerViewModel viewer, int count)
     {
         Render(window);
-        await WindowHarness.Until(() => viewer.Pictures.Decoded >= count);
+        await WindowHarness.Until(() => viewer.Pictures.Decoded >= count, () => $"Decoded {viewer.Pictures.Decoded} of {count} pictures.");
         Render(window);
     }
 

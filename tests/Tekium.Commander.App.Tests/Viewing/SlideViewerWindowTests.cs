@@ -108,7 +108,9 @@ public sealed class SlideViewerWindowTests : IDisposable
         SlidesView slides = window.GetVisualDescendants().OfType<SlidesView>().Single();
 
         Press(window, PhysicalKey.End);
-        await WindowHarness.Until(() => slides.Recorded > 0 && Sample(window, slides, 2, new Point(450, 350)) == Green);
+        await WindowHarness.Until(
+            () => slides.Recorded > 0 && Sample(window, slides, 2, new Point(450, 350)) == Green,
+            () => $"Recorded {slides.Recorded} slides; the picture's pixel is {Sample(window, slides, 2, new Point(450, 350))}.");
         Render(window);
         Snapshots.Save(window, "viewer-pptx-picture");
         Assert.Equal(Green, Sample(window, slides, 2, new Point(450, 350)));

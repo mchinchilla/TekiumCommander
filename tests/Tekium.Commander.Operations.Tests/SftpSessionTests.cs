@@ -172,12 +172,13 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
         try
         {
             var local = new Tekium.Commander.FileSystem.LocalFileSystemProvider(Tekium.Commander.FileSystem.DirectoryReaders.ForCurrentOs());
-            var clock = Stopwatch.StartNew();
+            // From the moment the server is frozen: the copy before it and the docker CLI itself are not the bound.
+            var clock = new Stopwatch();
 
-            CopyFileResult copied = await StreamedCopy.CopyAsync(local, VfsPath.Local(source), provider, target, new Once(frozen.Pause), Token).AsTask().WaitAsync(Within, Token);
+            CopyFileResult copied = await StreamedCopy.CopyAsync(local, VfsPath.Local(source), provider, target, new Once(() => { frozen.Pause(); clock.Start(); }), Token).AsTask().WaitAsync(Within, Token);
 
             Assert.Equal(new Unavailable(target, UnavailableReason.ConnectionLost), copied.Value);
-            TestContext.Current.SendDiagnosticMessage($"stalled copy ended after {clock.Elapsed.TotalSeconds:F1} s");
+            TestContext.Current.SendDiagnosticMessage($"stalled copy ended {clock.Elapsed.TotalSeconds:F1} s after the pause");
             // The write times out (3 s) and the connection is dropped. The cleanup's delete then connects again, bounded
             // by the connector's own timeout (10 s here). 13.3 s alone; 5 s of slack for a loaded machine running the
             // whole suite. Whether the connection was dropped is checked below, not by time.

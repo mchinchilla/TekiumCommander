@@ -109,15 +109,24 @@ internal sealed class WindowHarness : IDisposable
 
     public MainWindow Window { get; }
 
-    /// <summary>Pumps the UI thread until <paramref name="condition"/> holds; listing and sorting run on the pool.</summary>
-    public static async Task Until(Func<bool> condition)
+    /// <summary>
+    /// Pumps the UI thread until <paramref name="condition"/> holds; listing and sorting run on the pool. The deadline
+    /// only tells a hang from a slow machine: a shared CI runner under load has taken over 10 s for a step that takes
+    /// milliseconds here. It is not a performance bound; those live in the benchmarks.
+    /// </summary>
+    /// <param name="condition">What to wait for.</param>
+    /// <param name="state">What the test was waiting on, said when the wait times out.</param>
+    public static async Task Until(Func<bool> condition, Func<string>? state = null)
     {
-        long deadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 10;
+        long start = Stopwatch.GetTimestamp();
+        long deadline = start + Stopwatch.Frequency * 30;
         while (!condition())
         {
             if (Stopwatch.GetTimestamp() > deadline)
             {
-                throw new TimeoutException("UI condition not reached in 10 s.");
+                throw new TimeoutException(
+                    $"UI condition not reached in {Stopwatch.GetElapsedTime(start).TotalSeconds:F1} s. Pool: {ThreadPool.ThreadCount} threads, "
+                    + $"{ThreadPool.PendingWorkItemCount} items waiting. {state?.Invoke()}");
             }
 
             Dispatcher.UIThread.RunJobs();
