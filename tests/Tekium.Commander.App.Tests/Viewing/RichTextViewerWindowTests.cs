@@ -164,6 +164,22 @@ public sealed class RichTextViewerWindowTests : IDisposable
         Assert.Equal(0, pictures.Decoded);
     }
 
+    /// <summary>
+    /// A decode that is done before its await looks (a fast picture on a busy machine) is kept: the entry it fills must
+    /// already be there. It was not, and the picture was dropped as "let go while decoding".
+    /// </summary>
+    [Fact]
+    public Task APictureDecodedBeforeItsAwaitLooksIsKept() => UiThread.Run(async () =>
+    {
+        using var pictures = new DocumentPictures("not shown", (content, width) => Task.FromResult(ImageDecoding.DecodeToWidth(content, width)));
+        var image = new DocumentImage(ImageEncoding.Png, Halves(), 100, 50) { PixelWidth = 400, PixelHeight = 200 };
+
+        Avalonia.Media.Imaging.Bitmap? bitmap = await pictures.AcquireAsync(image, 200);
+
+        Assert.True(bitmap is not null, pictures.LastFailure);
+        Assert.Equal(1, pictures.Decoded);
+    });
+
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     /// <summary>A heading, text with styles, a numbered list, a table, a picture and one the app cannot decode.</summary>

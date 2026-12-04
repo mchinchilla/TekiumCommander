@@ -10,8 +10,14 @@ namespace Tekium.Commander.App.Viewing;
 /// large pictures decoding together would add up their peaks (docs/adr/0036 §4). UI thread only.
 /// </summary>
 /// <param name="notShown">What a picture that cannot be shown says instead.</param>
-internal sealed class DocumentPictures(string notShown) : IDisposable
+/// <param name="decode">Decodes one picture to a width; on the pool unless a test says otherwise.</param>
+internal sealed class DocumentPictures(string notShown, Func<ReadOnlyMemory<byte>, int, Task<ImageDecodeResult>> decode) : IDisposable
 {
+    public DocumentPictures(string notShown)
+        : this(notShown, (content, width) => Task.Run(() => ImageDecoding.DecodeToWidth(content, width)))
+    {
+    }
+
     /// <summary>Pixels kept decoded in all: about 190 MB of bitmaps.</summary>
     internal const long MaxPixels = 48_000_000;
 
@@ -56,8 +62,10 @@ internal sealed class DocumentPictures(string notShown) : IDisposable
     {
         if (!_entries.TryGetValue(image, out Entry? entry))
         {
-            entry = new Entry { Decoding = DecodeAsync(image, Math.Clamp(Math.Min(width, image.PixelWidth), 1, MaxDecodeWidth)) };
+            // In before the decode starts: one already done when its await looks goes on at once, and fills this entry.
+            entry = new Entry();
             _entries[image] = entry;
+            entry.Decoding = DecodeAsync(image, Math.Clamp(Math.Min(width, image.PixelWidth), 1, MaxDecodeWidth));
         }
 
         entry.Uses++;
@@ -108,7 +116,7 @@ internal sealed class DocumentPictures(string notShown) : IDisposable
                 return null;
             }
 
-            decoded = await Task.Run(() => ImageDecoding.DecodeToWidth(image.Content, width));
+            decoded = await decode(image.Content, width);
         }
         finally
         {
@@ -166,7 +174,7 @@ internal sealed class DocumentPictures(string notShown) : IDisposable
 
     private sealed class Entry
     {
-        public required Task<Bitmap?> Decoding { get; init; }
+        public Task<Bitmap?> Decoding { get; set; } = Task.FromResult<Bitmap?>(null);
 
         public Bitmap? Bitmap { get; set; }
 
