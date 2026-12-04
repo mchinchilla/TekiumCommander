@@ -1,0 +1,135 @@
+<p align="center">
+  <img src="assets/icons/icon.svg" width="112" alt="">
+</p>
+
+<h1 align="center">TekiumCommander</h1>
+
+<p align="center">
+  <strong>A fast, keyboard-first, dual-pane file manager for macOS, Windows and Linux.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/mchinchilla/TekiumCommander/actions/workflows/ci.yml"><img src="https://github.com/mchinchilla/TekiumCommander/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/.NET-11-512BD4" alt=".NET 11">
+  <img src="https://img.shields.io/badge/UI-Avalonia-8B44AC" alt="Avalonia">
+  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-2EA0C4" alt="Platforms">
+</p>
+
+<p align="center">
+  <b>English</b> · <a href="README.es.md">Español</a>
+</p>
+
+---
+
+TekiumCommander follows the classic two-panel model: one folder on each side, the function keys along the bottom,
+and you can do everything without the mouse. It is written in .NET 11 and Avalonia, and it is judged by how fast it is.
+A folder with 100,000 entries appears on screen in about a tenth of a second.
+
+## Highlights
+
+- **Two panels, keyboard first.** Switch panels with Tab. Copy, move, create and delete with F5–F8. Mark files with
+  Insert, Space or Shift+arrows. Start typing a name to jump to it, filter the view, and go back and forward through
+  your history.
+- **One operations queue.** Copy, move, delete and create folders, with progress, cancellation, conflict resolution
+  and undo. Bulk copies with conflicts never lose a file.
+- **Archives as folders.** Press Enter on a `.zip` or `.tar` to browse it like a directory.
+- **Remote over SFTP.** SSH agent support and host-key verification. Copying many small files runs up to 16
+  transfers at a time, so on high-latency links it beats the OpenSSH client.
+- **Plugins.** Archive and SFTP support are plugins. They load after the first frame and can be unloaded cleanly.
+- **Made for every language.** Catalogs are plain gettext `.po` files. Plurals follow CLDR rules, the language
+  switches without restarting, layouts are ready for right-to-left scripts, and adding a language needs no
+  recompilation. English and Spanish are included.
+- **Quiet, modern look.** Solid, translucent or blurred materials, adjustable corners and row density, and a
+  monospaced face for paths and sizes.
+- **Self-updating.** Installers for each platform with background updates, built with Velopack.
+
+## Performance
+
+Speed is measured, not assumed. Each budget below is an assertion in the benchmark suite, and a regression fails the run.
+
+| Scenario | Budget | Measured (Apple Silicon) |
+|---|---|---|
+| First render of a 100,000-entry folder | < 200 ms | ~100 ms, even on a first visit |
+| Memory allocated listing 100,000 entries | < 8 MB | ~5 MB |
+| Cold start to a usable panel | < 400 ms | ~290 ms |
+| Copying a 1 GB file | ≥ 85 % of native `cp` | 183–195 % |
+| 100 small files over SFTP at +50 ms RTT | — | 8.1 s, vs. 16.7 s for OpenSSH |
+
+Conditions and methodology are in [PLAN.md §4](PLAN.md).
+
+## Getting started
+
+Requires the [.NET 11 SDK](https://dotnet.microsoft.com/download) (pinned in `global.json`).
+
+```bash
+git clone https://github.com/mchinchilla/TekiumCommander.git
+cd TekiumCommander
+dotnet run --project src/Tekium.Commander.Host            # optionally followed by a path
+```
+
+| Task | Command |
+|---|---|
+| Build (warnings are errors) | `dotnet build` |
+| Run the full test suite | `dotnet test` |
+| Run the benchmarks and their budgets | `dotnet run -c Release --project tests/Tekium.Commander.Benchmarks` |
+| Publish (ReadyToRun composite) | `dotnet publish src/Tekium.Commander.Host -c Release` |
+| Package for macOS (`.app`, `.zip`, `.pkg`) | `packaging/macos/build.sh [arm64\|x64]` |
+| Package for Windows (Setup + portable) | `packaging/windows/build.sh [x64\|arm64]` |
+| Package for Linux (AppImage) | `packaging/linux/build.sh [x64\|arm64]` |
+
+## Keyboard
+
+| Key | Action |
+|---|---|
+| Tab | Switch panel |
+| Enter | Open a folder or archive |
+| Backspace | Go up one level |
+| Insert / Space / Shift+↑↓ | Mark entries |
+| *Type a name* | Jump to the matching entry |
+| F3 | View the file under the cursor |
+| F5 · F6 | Copy · Move |
+| F7 · F8 | New folder · Delete |
+| Ctrl/⌘+R | Reload |
+| F10 | Quit |
+
+## Architecture
+
+```
+Host ─── composition root (Jab) — the only project that knows concrete adapters
+ ├─ App          Avalonia views and view models, compiled bindings only
+ ├─ Operations   command queue: progress, cancellation, conflicts, undo
+ ├─ Core         pure, deterministic logic: sorting, filtering, columns
+ ├─ FileSystem   local adapter: native bulk listing, trash, RandomAccess copies
+ ├─ Plugins      collectible AssemblyLoadContext host
+ └─ Abstractions the shared contract: IFileSystemProvider, results as unions
+plugins/ ─ Archives (ZIP, TAR) · SFTP
+```
+
+A few rules hold everywhere and are enforced by analyzers and architecture tests:
+
+- **No runtime reflection** in the core. DI, JSON, MVVM and P/Invoke all come from source generators, and the core
+  projects are AOT-compatible.
+- **Expected I/O outcomes are values, not exceptions.** "Locked", "denied", "conflict" and "not found" are C# 15
+  union cases, and every `switch` over them must be exhaustive.
+- **No per-item allocations on hot paths.** Structs, spans, `ArrayPool` and `FileSystemEnumerator<T>`; no LINQ.
+- **Runtime-async throughout**, and no user-visible string outside the localization catalog.
+
+Every architectural decision is written down with its reasoning in [`docs/adr`](docs/adr) and summarized in
+[PLAN.md](PLAN.md).
+
+## Roadmap
+
+| Milestone | Status |
+|---|---|
+| M0 Scaffolding · M1 Enumeration · M2 Navigation and i18n | ✅ |
+| M3 Operations · M4 VFS plugins · M5 SFTP | ✅ |
+| M6 Packaging and auto-updates on all three platforms | In progress |
+| M7 Indexed search | Only if direct search proves too slow |
+
+## Contributing
+
+Issues and pull requests are welcome. Before you propose a change to the architecture, read [PLAN.md](PLAN.md) and
+the ADRs. Performance budgets are never raised to make a build pass: a regression gets investigated. To add a
+language, add `lang/<culture>.po`; no code changes are needed.
+
+<p align="center"><sub>Part of the Tekium product family.</sub></p>

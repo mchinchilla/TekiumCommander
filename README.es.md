@@ -1,0 +1,137 @@
+<p align="center">
+  <img src="assets/icons/icon.svg" width="112" alt="">
+</p>
+
+<h1 align="center">TekiumCommander</h1>
+
+<p align="center">
+  <strong>Un gestor de archivos de doble panel, rápido y pensado para el teclado, para macOS, Windows y Linux.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/mchinchilla/TekiumCommander/actions/workflows/ci.yml"><img src="https://github.com/mchinchilla/TekiumCommander/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/.NET-11-512BD4" alt=".NET 11">
+  <img src="https://img.shields.io/badge/UI-Avalonia-8B44AC" alt="Avalonia">
+  <img src="https://img.shields.io/badge/plataformas-macOS%20%7C%20Windows%20%7C%20Linux-2EA0C4" alt="Plataformas">
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> · <b>Español</b>
+</p>
+
+---
+
+TekiumCommander sigue el modelo clásico de dos paneles: una carpeta a cada lado, las teclas de función abajo, y todo
+se puede hacer sin el ratón. Está escrito en .NET 11 y Avalonia, y se juzga por su velocidad: una carpeta con 100 000
+entradas aparece en pantalla en una décima de segundo.
+
+## Lo esencial
+
+- **Dos paneles, teclado primero.** Tab cambia de panel. F5–F8 copian, mueven, crean y borran. Se marcan archivos con
+  Insert, Espacio o Mayús+flechas. Al escribir un nombre, el cursor salta a ese archivo. También hay filtro de la vista
+  e historial para ir atrás y adelante.
+- **Una sola cola de operaciones.** Copiar, mover, borrar y crear carpetas, con progreso, cancelación, resolución de
+  conflictos y deshacer. Una copia masiva con conflictos nunca pierde un archivo.
+- **Archivos comprimidos como carpetas.** Con Enter sobre un `.zip` o un `.tar` se recorre como un directorio.
+- **Remoto por SFTP.** Con agente SSH y verificación de claves de host. Al copiar muchos archivos pequeños hace hasta 16
+  transferencias a la vez, así que en enlaces con mucha latencia supera al cliente de OpenSSH.
+- **Plugins.** Los archivos comprimidos y SFTP son plugins. Se cargan después del primer cuadro y se descargan sin
+  dejar rastro.
+- **Hecho para cualquier idioma.** Los catálogos son archivos gettext `.po`. Los plurales siguen las reglas de CLDR, el
+  idioma cambia sin reiniciar, las vistas están listas para escrituras de derecha a izquierda y agregar un idioma no
+  requiere recompilar. Incluye inglés y español.
+- **Aspecto moderno y sobrio.** Material sólido, translúcido o desenfocado, esquinas y densidad de filas ajustables, y
+  una fuente monoespaciada para rutas y tamaños.
+- **Se actualiza solo.** Instaladores para cada sistema con actualizaciones en segundo plano, hechos con Velopack.
+
+## Rendimiento
+
+La velocidad se mide, no se supone. Cada presupuesto de esta tabla es una aserción de la suite de benchmarks, y una
+regresión hace fallar la corrida.
+
+| Escenario | Presupuesto | Medido (Apple Silicon) |
+|---|---|---|
+| Primer render de una carpeta de 100 000 entradas | < 200 ms | ~100 ms, aun en primera visita |
+| Memoria asignada al listar 100 000 entradas | < 8 MB | ~5 MB |
+| Arranque en frío hasta un panel usable | < 400 ms | ~290 ms |
+| Copia de un archivo de 1 GB | ≥ 85 % de `cp` nativo | 183–195 % |
+| 100 archivos pequeños por SFTP a +50 ms de latencia | — | 8,1 s, contra 16,7 s de OpenSSH |
+
+Las condiciones y el método de cada medición están en [PLAN.md §4](PLAN.md).
+
+## Primeros pasos
+
+Requiere el [SDK de .NET 11](https://dotnet.microsoft.com/download) (la versión está fijada en `global.json`).
+
+```bash
+git clone https://github.com/mchinchilla/TekiumCommander.git
+cd TekiumCommander
+dotnet run --project src/Tekium.Commander.Host            # opcionalmente seguido de una ruta
+```
+
+| Tarea | Comando |
+|---|---|
+| Compilar (los warnings son errores) | `dotnet build` |
+| Correr toda la suite de pruebas | `dotnet test` |
+| Correr los benchmarks y sus presupuestos | `dotnet run -c Release --project tests/Tekium.Commander.Benchmarks` |
+| Publicar (ReadyToRun composite) | `dotnet publish src/Tekium.Commander.Host -c Release` |
+| Empaquetar para macOS (`.app`, `.zip`, `.pkg`) | `packaging/macos/build.sh [arm64\|x64]` |
+| Empaquetar para Windows (instalador y portable) | `packaging/windows/build.sh [x64\|arm64]` |
+| Empaquetar para Linux (AppImage) | `packaging/linux/build.sh [x64\|arm64]` |
+
+## Teclado
+
+| Tecla | Acción |
+|---|---|
+| Tab | Cambiar de panel |
+| Enter | Abrir una carpeta o un archivo comprimido |
+| Retroceso | Subir un nivel |
+| Insert / Espacio / Mayús+↑↓ | Marcar entradas |
+| *Escribir un nombre* | Saltar a la entrada que coincide |
+| F3 | Ver el archivo bajo el cursor |
+| F5 · F6 | Copiar · Mover |
+| F7 · F8 | Nueva carpeta · Borrar |
+| Ctrl/⌘+R | Recargar |
+| F10 | Salir |
+
+## Arquitectura
+
+```
+Host ─── raíz de composición (Jab): el único proyecto que conoce adaptadores concretos
+ ├─ App          vistas y view models de Avalonia, solo con bindings compilados
+ ├─ Operations   cola de comandos: progreso, cancelación, conflictos, deshacer
+ ├─ Core         lógica pura y determinista: orden, filtro, columnas
+ ├─ FileSystem   adaptador local: listado nativo por bloques, papelera, copias con RandomAccess
+ ├─ Plugins      host de AssemblyLoadContext colectible
+ └─ Abstractions el contrato compartido: IFileSystemProvider, resultados como unions
+plugins/ ─ Archivos comprimidos (ZIP, TAR) · SFTP
+```
+
+Hay reglas que se cumplen en todo el código, y las verifican analizadores y pruebas de arquitectura:
+
+- **Sin reflection en tiempo de ejecución** en el núcleo. La inyección de dependencias, JSON, MVVM y P/Invoke salen de
+  generadores de código, y los proyectos del núcleo son compatibles con AOT.
+- **Los resultados esperados de I/O son valores, no excepciones.** "Bloqueado", "denegado", "conflicto" y "no
+  encontrado" son casos de unions de C# 15, y todo `switch` sobre ellos debe ser exhaustivo.
+- **Sin asignaciones por ítem en las rutas calientes.** Se usan structs, spans, `ArrayPool` y
+  `FileSystemEnumerator<T>`; nada de LINQ.
+- **Runtime-async en toda la solución**, y ningún texto visible al usuario fuera del catálogo de idiomas.
+
+Cada decisión de arquitectura queda escrita, con su razón, en [`docs/adr`](docs/adr) y resumida en [PLAN.md](PLAN.md).
+
+## Hoja de ruta
+
+| Hito | Estado |
+|---|---|
+| M0 Andamiaje · M1 Enumeración · M2 Navegación e i18n | ✅ |
+| M3 Operaciones · M4 Plugins de VFS · M5 SFTP | ✅ |
+| M6 Empaque y actualizaciones en los tres sistemas | En curso |
+| M7 Búsqueda indexada | Solo si la búsqueda directa no alcanza |
+
+## Contribuir
+
+Los issues y pull requests son bienvenidos. Antes de proponer un cambio de arquitectura, lee [PLAN.md](PLAN.md) y los
+ADR. Los presupuestos de rendimiento nunca se suben para que el build pase: una regresión se investiga. Para agregar un
+idioma basta con crear `lang/<cultura>.po`, sin tocar código.
+
+<p align="center"><sub>Parte de la familia de productos Tekium.</sub></p>
