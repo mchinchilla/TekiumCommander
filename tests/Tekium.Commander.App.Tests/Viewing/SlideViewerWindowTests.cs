@@ -104,13 +104,14 @@ public sealed class SlideViewerWindowTests : IDisposable
     public Task APictureIsDrawnOnceDecodedAndCroppedAsTheFileSays() => UiThread.Run(async () =>
     {
         using WindowHarness harness = await OpenAsync();
-        (SlideViewerWindow window, _) = await ShowAsync(harness, "deck.pptx");
+        (SlideViewerWindow window, SlideViewerViewModel viewer) = await ShowAsync(harness, "deck.pptx");
         SlidesView slides = window.GetVisualDescendants().OfType<SlidesView>().Single();
 
         Press(window, PhysicalKey.End);
         await WindowHarness.Until(
             () => slides.Recorded > 0 && Sample(window, slides, 2, new Point(450, 350)) == Green,
-            () => $"Recorded {slides.Recorded} slides; the picture's pixel is {Sample(window, slides, 2, new Point(450, 350))}.");
+            () => $"Recorded {slides.Recorded} slides; the picture's pixel is {Sample(window, slides, 2, new Point(450, 350))}; "
+                + $"last failure: {viewer.Pictures.LastFailure ?? "none"}.");
         Render(window);
         Snapshots.Save(window, "viewer-pptx-picture");
         Assert.Equal(Green, Sample(window, slides, 2, new Point(450, 350)));

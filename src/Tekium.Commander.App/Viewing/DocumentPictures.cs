@@ -43,6 +43,12 @@ internal sealed class DocumentPictures(string notShown) : IDisposable
     }
 
     /// <summary>
+    /// Why the last picture that could not be shown was not, in the decoder's words; for tests, whose failures must say
+    /// what happened. Never shown to the user.
+    /// </summary>
+    internal string? LastFailure { get; private set; }
+
+    /// <summary>
     /// The picture, decoded at <paramref name="width"/> pixels across or wider; null when it cannot be shown. Holds it
     /// until <see cref="Release"/>.
     /// </summary>
@@ -98,6 +104,7 @@ internal sealed class DocumentPictures(string notShown) : IDisposable
             await previous;
             if (_disposed)
             {
+                LastFailure = "closed before decoding";
                 return null;
             }
 
@@ -112,6 +119,7 @@ internal sealed class DocumentPictures(string notShown) : IDisposable
         {
             case DecodedImage { Bitmap: var bitmap } when _disposed || !_entries.TryGetValue(image, out _):
                 bitmap.Dispose();   // the window closed while it decoded
+                LastFailure = _disposed ? "closed while decoding" : "let go while decoding";
                 return null;
             case DecodedImage { Bitmap: var bitmap }:
                 Entry entry = _entries[image];
@@ -120,7 +128,8 @@ internal sealed class DocumentPictures(string notShown) : IDisposable
                 _pixels += entry.Pixels;
                 Trim();
                 return bitmap;
-            case ImageUndecodable:
+            case ImageUndecodable { Why: var why }:
+                LastFailure = why;
                 return null;
         }
 

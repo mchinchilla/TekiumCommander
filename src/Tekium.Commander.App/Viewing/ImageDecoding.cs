@@ -43,11 +43,11 @@ internal static class ImageDecoding
             int reducedWidth = Math.Max(1, (int)(width * Math.Sqrt((double)FullSizePixels / pixels)));
             return new DecodedImage(Bitmap.DecodeToWidth(stream, reducedWidth, BitmapInterpolationMode.HighQuality));
         }
-        catch (ArgumentException)
+        catch (ArgumentException exception)
         {
             // Avalonia's only way of saying the codec made nothing of the bytes ("Unable to load bitmap from provided
             // data"): the boundary with a library that has no other, as with DeflateStream in the zip reader (ADR 0017).
-            return new ImageUndecodable();
+            return new ImageUndecodable(exception.Message);
         }
 #pragma warning restore CA2000
     }
@@ -65,10 +65,10 @@ internal static class ImageDecoding
         {
             return new DecodedImage(Bitmap.DecodeToWidth(stream, width, BitmapInterpolationMode.HighQuality));
         }
-        catch (ArgumentException)
+        catch (ArgumentException exception)
         {
             // As in Decode: the codec's only way of saying it made nothing of the bytes.
-            return new ImageUndecodable();
+            return new ImageUndecodable(exception.Message);
         }
 #pragma warning restore CA2000
     }

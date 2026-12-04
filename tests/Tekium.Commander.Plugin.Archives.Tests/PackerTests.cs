@@ -285,7 +285,16 @@ public sealed class PackerTests : IDisposable
         {
             Assert.SkipUnless(await RunsAsync("unzip", "-v"), "unzip is not installed");
             Assert.Equal(0, await RunAsync("unzip", "-tq", archive));
-            Assert.Equal(0, await RunAsync("unzip", "-q", archive, "-d", into));
+            if (OperatingSystem.IsWindows())
+            {
+                // The unzip on Windows runners comes with Git and ignores the UTF-8 flag, so it mangles the names; the
+                // system's own tar (bsdtar) honours it, as Explorer does.
+                Assert.Equal(0, await RunAsync(Path.Combine(Environment.SystemDirectory, "tar.exe"), "-xf", archive, "-C", into));
+            }
+            else
+            {
+                Assert.Equal(0, await RunAsync("unzip", "-q", archive, "-d", into));
+            }
         }
         else
         {
