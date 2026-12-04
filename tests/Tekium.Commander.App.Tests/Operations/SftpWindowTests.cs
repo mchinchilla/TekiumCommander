@@ -48,7 +48,8 @@ public sealed class SftpWindowTests : IDisposable
         var prompts = new ScriptedPrompts();
         harness.Operations.Prompts = prompts;
         await harness.ShowAsync();
-        await WindowHarness.Until(() => harness.Catalog.TryGetFileSystem("sftp", out _));
+        // The provider and its default port register one after the other: an address is only understood once both are in.
+        await WindowHarness.Until(() => harness.Catalog.TryGetFileSystem("sftp", out _) && harness.Catalog.TryGetDefaultPort("sftp", out _));
         PanelViewModel left = harness.ViewModel.Left;
         PanelViewModel right = harness.ViewModel.Right;
         string address = $"sftp://{SshTestServer.User}@{SshTestServer.Host}:{server.Port}{SshTestServer.Home}";
@@ -94,7 +95,8 @@ public sealed class SftpWindowTests : IDisposable
         using SshTestServer server = SshTestServer.TryStart(out string? problem) ?? throw Skip(problem);
         using var harness = new WindowHarness(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), VfsPath.Local(Path.Combine(_folder, "local")), plugins: Plugins);
         await harness.ShowAsync();
-        await WindowHarness.Until(() => harness.Catalog.TryGetFileSystem("sftp", out _));
+        // The provider and its default port register one after the other: an address is only understood once both are in.
+        await WindowHarness.Until(() => harness.Catalog.TryGetFileSystem("sftp", out _) && harness.Catalog.TryGetDefaultPort("sftp", out _));
         PanelViewModel left = harness.ViewModel.Left;
 
         left.Location = $"sftp://{SshTestServer.User}@{SshTestServer.Host}:{server.Port}{SshTestServer.Home}";
@@ -114,7 +116,8 @@ public sealed class SftpWindowTests : IDisposable
         using SshTestServer server = SshTestServer.TryStart(out string? problem) ?? throw Skip(problem);
         using var harness = new WindowHarness(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), VfsPath.Local(Path.Combine(_folder, "local")), plugins: Plugins);
         await harness.ShowAsync();
-        await WindowHarness.Until(() => harness.Catalog.TryGetFileSystem("sftp", out _));
+        // The provider and its default port register one after the other: an address is only understood once both are in.
+        await WindowHarness.Until(() => harness.Catalog.TryGetFileSystem("sftp", out _) && harness.Catalog.TryGetDefaultPort("sftp", out _));
         PanelViewModel left = harness.ViewModel.Left;
 
         left.Location = $"sftp://{SshTestServer.User}@{SshTestServer.Host}:{server.Port}{SshTestServer.Home}";

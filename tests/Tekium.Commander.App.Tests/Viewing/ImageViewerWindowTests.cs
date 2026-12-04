@@ -147,7 +147,9 @@ public sealed class ImageViewerWindowTests : IDisposable
         VfsPath inside = new VfsPath(scheme!, "/inside.png") with { Container = new VfsContainer(VfsPath.Local(Path.Combine(_folder, "a.zip"))) };
         ViewerOpening opening = await harness.ViewModel.Viewers!.OpenAsync(inside);
         ImageViewerViewModel viewer = Assert.IsType<ImageViewerReady>(opening.Value).Viewer;
-        Assert.True(viewer.DependsOn("tekium.archives"));
+
+        // Not asked before it loads: a small image may be decoded already (on Linux it was). That the viewer depends on
+        // the plugins while it reads is ClosingWhileTheFileIsBeingReadGivesTheDocumentBack's, with a read held open.
         await viewer.Loaded;
         Assert.False(viewer.DependsOn("tekium.archives"));
 
