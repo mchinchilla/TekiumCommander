@@ -1,0 +1,56 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:viewing="using:Tekium.Commander.App.Viewing"
+        xmlns:views="using:Tekium.Commander.App.Views"
+        x:Class="Tekium.Commander.App.Views.SlideViewerWindow"
+        x:DataType="viewing:SlideViewerViewModel"
+        x:CompileBindings="True"
+        Title="{Binding Name}"
+        Width="1000" Height="760" MinWidth="360" MinHeight="240"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource TcInkBrush}">
+  <!-- Slides of a presentation (docs/adr/0040 §4). Not modal: several can be open. Esc, F3 or F10 close it. The slides
+       are never mirrored: they are the file's content; the notes and the footer around them follow the interface's
+       direction. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" BorderBrush="{StaticResource TcHairlineBrush}"
+            BorderThickness="0,1,0,0" Padding="12,6">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="18">
+        <TextBlock Text="{Binding Location}" FontFamily="{StaticResource TcMonoFont}" Foreground="{StaticResource TcMutedBrush}"
+                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding FormatName}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="{Binding HiddenText}" Foreground="{StaticResource TcWarningBrush}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="3" Text="{Binding PositionText}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="4" Text="{Binding SizeText}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="5" Text="{Binding ZoomText}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" MinWidth="44" TextAlignment="End" />
+      </Grid>
+    </Border>
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" Padding="12,6" IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <PathIcon Data="{StaticResource TcWarningGlyph}" Width="14" Height="14" Foreground="{StaticResource TcWarningBrush}" />
+        <TextBlock Text="{Binding Notice}" Foreground="{StaticResource TcWarningBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+    <Border DockPanel.Dock="Bottom" Name="NotesPanel" Background="{StaticResource TcPanelBrush}" BorderBrush="{StaticResource TcHairlineBrush}"
+            BorderThickness="0,1,0,0" Padding="12,8" MaxHeight="180"
+            IsVisible="{Binding NotesText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Strings.ViewerSlidesNotes}" Foreground="{StaticResource TcMutedBrush}" Margin="0,0,0,4" />
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <SelectableTextBlock Name="Notes" Text="{Binding NotesText}" TextWrapping="Wrap" />
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
+      <views:SlidesView Name="Slides" Source="{Binding}" FlowDirection="LeftToRight" />
+      <ScrollBar Grid.Column="1" Orientation="Vertical" AllowAutoHide="False"
+                 Maximum="{Binding #Slides.MaxTop}" ViewportSize="{Binding #Slides.ViewportHeight}"
+                 SmallChange="48" LargeChange="{Binding #Slides.ViewportHeight}"
+                 Value="{Binding #Slides.Top, Mode=TwoWay}" />
+      <ScrollBar Grid.Row="1" Orientation="Horizontal" AllowAutoHide="False"
+                 IsVisible="{Binding #Slides.MaxLeft, Converter={x:Static views:PagesView.IsPositive}}"
+                 Maximum="{Binding #Slides.MaxLeft}" ViewportSize="{Binding #Slides.ViewportWidth}"
+                 Value="{Binding #Slides.Left, Mode=TwoWay}" />
+    </Grid>
+  </DockPanel>
+</Window>

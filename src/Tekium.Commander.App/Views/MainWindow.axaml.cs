@@ -316,6 +316,11 @@ internal sealed partial class MainWindow : Window
                 WindowLook.CopyShape(this, sheetWindow);
                 sheetWindow.Show(this);
                 break;
+            case SlideViewerReady slides:
+                var slideWindow = new SlideViewerWindow(slides.Viewer) { FlowDirection = FlowDirection };
+                WindowLook.CopyShape(this, slideWindow);
+                slideWindow.Show(this);
+                break;
             case ImageViewerReady image:
                 var imageWindow = new ImageViewerWindow(image.Viewer) { FlowDirection = FlowDirection };
                 WindowLook.CopyShape(this, imageWindow);

@@ -955,3 +955,43 @@ msgstr[1] "Solo se muestran las primeras {0:N0} filas: el libro tiene más celda
 msgctxt "viewer.sheet.not_read"
 msgid "This sheet is not shown: the workbook has more cells than the viewer holds."
 msgstr "Esta hoja no se muestra: el libro tiene más celdas de las que caben en el visor."
+
+#. Presentation viewer footer: the slide in the middle of the view, {0}, of {1} slides
+msgctxt "viewer.slides.position"
+msgid "Slide {0} of {1}"
+msgstr "Diapositiva {0} de {1}"
+
+#. Presentation viewer footer: the slide in view is hidden in the slide show
+msgctxt "viewer.slides.hidden"
+msgid "Hidden"
+msgstr "Oculta"
+
+#. Presentation viewer: some slides, shapes or text were left out because the file holds more than the viewer keeps
+msgctxt "viewer.slides.incomplete"
+msgid "Part of the presentation is not shown: it holds more than the viewer keeps."
+msgstr "Parte de la presentación no se muestra: tiene más de lo que cabe en el visor."
+
+#. Presentation viewer: heading of the speaker notes of the slide in view
+msgctxt "viewer.slides.notes"
+msgid "Notes"
+msgstr "Notas"
+
+#. Presentation viewer: in place of a chart, which the viewer does not draw
+msgctxt "viewer.slides.chart"
+msgid "Chart"
+msgstr "Gráfico"
+
+#. Presentation viewer: in place of a diagram (SmartArt) the file has no drawing of
+msgctxt "viewer.slides.diagram"
+msgid "Diagram"
+msgstr "Diagrama"
+
+#. Presentation viewer: in place of an embedded object (a workbook, a document) with no picture of itself
+msgctxt "viewer.slides.embedded"
+msgid "Embedded object"
+msgstr "Objeto incrustado"
+
+#. Presentation viewer: in place of a video or a sound
+msgctxt "viewer.slides.media"
+msgid "Video or audio"
+msgstr "Vídeo o audio"

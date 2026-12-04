@@ -30,6 +30,8 @@
                       ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.XlsxViewer/Tekium.Commander.Plugin.XlsxViewer.csproj"
                       ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.PptxViewer/Tekium.Commander.Plugin.PptxViewer.csproj"
+                      ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
   <!-- The same plugin also laid out as the app finds it, plugins/archives/, for the window to load on its own. -->
   <Target Name="CopyArchivesPlugin" AfterTargets="Build">
@@ -69,6 +71,11 @@
       <XlsxViewerOutput Include="../../plugins/Tekium.Commander.Plugin.XlsxViewer/bin/$(Configuration)/$(TargetFramework)/*" />
     </ItemGroup>
     <Copy SourceFiles="@(XlsxViewerOutput)" DestinationFolder="$(OutDir)viewer-plugins/xlsx-viewer/" SkipUnchangedFiles="true" />
+    <!-- And the presentation viewer (docs/adr/0040). -->
+    <ItemGroup>
+      <PptxViewerOutput Include="../../plugins/Tekium.Commander.Plugin.PptxViewer/bin/$(Configuration)/$(TargetFramework)/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PptxViewerOutput)" DestinationFolder="$(OutDir)viewer-plugins/pptx-viewer/" SkipUnchangedFiles="true" />
   </Target>
   <!-- The SFTP plugin in a folder of its own, for the window tests against the OpenSSH test server. -->
   <Target Name="CopySftpPlugin" AfterTargets="Build">

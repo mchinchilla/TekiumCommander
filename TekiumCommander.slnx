@@ -34,6 +34,7 @@
     <Project Path="tests/Tekium.Commander.Plugin.PdfViewer.Tests/Tekium.Commander.Plugin.PdfViewer.Tests.csproj" />
     <Project Path="tests/Tekium.Commander.Plugin.DocxViewer.Tests/Tekium.Commander.Plugin.DocxViewer.Tests.csproj" />
     <Project Path="tests/Tekium.Commander.Plugin.XlsxViewer.Tests/Tekium.Commander.Plugin.XlsxViewer.Tests.csproj" />
+    <Project Path="tests/Tekium.Commander.Plugin.PptxViewer.Tests/Tekium.Commander.Plugin.PptxViewer.Tests.csproj" />
     <Project Path="plugins/Tekium.Commander.Plugin.Archives/Tekium.Commander.Plugin.Archives.csproj" />
     <Project Path="plugins/Tekium.Commander.Plugin.Sftp/Tekium.Commander.Plugin.Sftp.csproj" />
     <Project Path="plugins/Tekium.Commander.Plugin.TextViewer/Tekium.Commander.Plugin.TextViewer.csproj" />
@@ -41,6 +42,7 @@
     <Project Path="plugins/Tekium.Commander.Plugin.PdfViewer/Tekium.Commander.Plugin.PdfViewer.csproj" />
     <Project Path="plugins/Tekium.Commander.Plugin.DocxViewer/Tekium.Commander.Plugin.DocxViewer.csproj" />
     <Project Path="plugins/Tekium.Commander.Plugin.XlsxViewer/Tekium.Commander.Plugin.XlsxViewer.csproj" />
+    <Project Path="plugins/Tekium.Commander.Plugin.PptxViewer/Tekium.Commander.Plugin.PptxViewer.csproj" />
     <Project Path="tests/plugins/Tekium.Commander.Plugin.Probe/Tekium.Commander.Plugin.Probe.csproj" />
     <Project Path="tests/Tekium.Commander.Architecture.Tests/Tekium.Commander.Architecture.Tests.csproj" />
   </Folder>

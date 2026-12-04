@@ -5,6 +5,7 @@ using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Abstractions.Viewing;
+using Tekium.Commander.Plugin.Ooxml;
 using Tekium.Commander.Testing;
 using Xunit;
 
@@ -19,11 +20,11 @@ public sealed class XlsxFileViewerTests
 
     [Fact]
     public void AZipWithAWorkbooksPartsIsAWorkbookWhateverItsName() =>
-        Assert.Equal(new Matched(XlsxFileViewer.Signature), Match("data.bin", XlsxBytes.Sheet(XlsxBytes.Data())));
+        Assert.Equal(new Matched(OfficeFile.Signature), Match("data.bin", XlsxBytes.Sheet(XlsxBytes.Data())));
 
     [Fact]
     public void AZipNamedAsAWorkbookIsOneLessSurely() =>
-        Assert.Equal(new Matched(XlsxFileViewer.NamedAndConsistent), Match("book.xlsx", Zip(("readme.txt", "hello"))));
+        Assert.Equal(new Matched(OfficeFile.NamedAndConsistent), Match("book.xlsx", Zip(("readme.txt", "hello"))));
 
     [Fact]
     public void AnyOtherZipIsNot()
@@ -39,7 +40,7 @@ public sealed class XlsxFileViewerTests
     [Fact]
     public void ACompoundFileIsOneOnlyByItsName()
     {
-        Assert.Equal(new Matched(XlsxFileViewer.NamedAndConsistent), Match("locked.xlsx", Ole));
+        Assert.Equal(new Matched(OfficeFile.NamedAndConsistent), Match("locked.xlsx", Ole));
         Assert.Equal(new NoMatch(), Match("old.xls", Ole));
     }
 

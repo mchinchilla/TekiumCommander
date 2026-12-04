@@ -22,4 +22,16 @@ public sealed record DocumentParagraph(IReadOnlyList<DocumentRun> Runs, Paragrap
 
     /// <summary>Space below it, in points; null when the document does not say, and the app picks.</summary>
     public double? SpaceAfter { get; init; }
+
+    /// <summary>
+    /// Where its lines start, in points from the side it starts on; null when the document does not say, and the app
+    /// indents by <see cref="ListLevel"/>. A list marker hangs before it, by <see cref="FirstLineIndent"/>.
+    /// </summary>
+    public double? Indent { get; init; }
+
+    /// <summary>How far its first line starts from <see cref="Indent"/>, in points: negative for a hanging marker.</summary>
+    public double FirstLineIndent { get; init; }
+
+    /// <summary>The distance between its lines as a multiple of single spacing; null when the document does not say.</summary>
+    public double? LineSpacing { get; init; }
 }

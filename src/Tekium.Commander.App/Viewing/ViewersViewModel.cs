@@ -60,6 +60,7 @@ internal sealed class ViewersViewModel(ModuleCatalog catalog, RowFormat format)
             PageView pages => ShowPages(new PageViewerViewModel(pages.Document, name, location, opened.ModuleIds, format, closed => _open.Remove(closed))),
             RichTextView rich => ShowRichText(new RichTextViewerViewModel(rich.Document, name, location, format, closed => _open.Remove(closed))),
             SheetView sheets => ShowSheets(new SheetViewerViewModel(sheets.Workbook, name, location, format, closed => _open.Remove(closed))),
+            SlideView slides => ShowSlides(new SlideViewerViewModel(slides.Presentation, name, location, format, closed => _open.Remove(closed))),
         };
 #pragma warning restore CA2000
     }
@@ -87,6 +88,12 @@ internal sealed class ViewersViewModel(ModuleCatalog catalog, RowFormat format)
     {
         _open.Add(viewer);
         return new SheetViewerReady(viewer);
+    }
+
+    private SlideViewerReady ShowSlides(SlideViewerViewModel viewer)
+    {
+        _open.Add(viewer);
+        return new SlideViewerReady(viewer);
     }
 
     private ImageViewerReady ShowImage(ImageViewerViewModel viewer)

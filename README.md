@@ -37,7 +37,8 @@ A folder with 100,000 entries appears on screen in about a tenth of a second.
   transfers at a time, so on high-latency links it beats the OpenSSH client.
 - **Viewers.** F3 shows any text file, whatever its name, images (PNG, JPEG, GIF, BMP, WebP, ICO) upright and
   fitted to the window, PDF documents drawn by PDFium, Word documents (`.docx`) as formatted text reflowed to
-  the window, and workbooks (`.xlsx`) as sheets, each value formatted as the workbook says and in your language.
+  the window, workbooks (`.xlsx`) as sheets, each value formatted as the workbook says and in your language, and
+  presentations (`.pptx`) slide by slide, with their theme, shapes, tables, pictures and notes.
   Large text files show their first screen without being read whole, on disk, inside an archive or over SFTP.
 - **Plugins.** Archive and SFTP support and the viewers are plugins. They load after the first frame and can be
   unloaded cleanly.
@@ -107,7 +108,7 @@ Host ─── composition root (Jab) — the only project that knows concrete a
  ├─ FileSystem   local adapter: native bulk listing, trash, RandomAccess copies
  ├─ Plugins      collectible AssemblyLoadContext host
  └─ Abstractions the shared contract: IFileSystemProvider, results as unions
-plugins/ ─ Archives (ZIP, TAR) · SFTP · Text viewer · Image viewer · PDF viewer · Word viewer · Workbook viewer
+plugins/ ─ Archives (ZIP, TAR) · SFTP · Text viewer · Image viewer · PDF viewer · Word viewer · Workbook viewer · Presentation viewer
 ```
 
 A few rules hold everywhere and are enforced by analyzers and architecture tests:

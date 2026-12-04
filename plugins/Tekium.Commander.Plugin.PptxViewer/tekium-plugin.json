@@ -1,0 +1,5 @@
+{
+  "id": "tekium.viewer.pptx",
+  "assembly": "Tekium.Commander.Plugin.PptxViewer.dll",
+  "module": "Tekium.Commander.Plugin.PptxViewer.PptxViewerModule"
+}

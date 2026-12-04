@@ -3,9 +3,9 @@ using System.Text;
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Viewing;
+using Tekium.Commander.Plugin.Ooxml;
 using Tekium.Commander.Testing;
 using Xunit;
-using Tekium.Commander.Plugin.Ooxml;
 
 namespace Tekium.Commander.Plugin.DocxViewer.Tests;
 
@@ -18,11 +18,11 @@ public sealed class DocxFileViewerTests
 
     [Fact]
     public void AZipWithWordsPartsIsAWordDocumentWhateverItsName() =>
-        Assert.Equal(new Matched(DocxFileViewer.Signature), Match("data.bin", DocxBytes.Document(DocxBytes.Paragraph("Hi"))));
+        Assert.Equal(new Matched(OfficeFile.Signature), Match("data.bin", DocxBytes.Document(DocxBytes.Paragraph("Hi"))));
 
     [Fact]
     public void AZipNamedAsAWordDocumentIsOneLessSurely() =>
-        Assert.Equal(new Matched(DocxFileViewer.NamedAndConsistent), Match("report.docx", Zip(("readme.txt", "hello"))));
+        Assert.Equal(new Matched(OfficeFile.NamedAndConsistent), Match("report.docx", Zip(("readme.txt", "hello"))));
 
     [Fact]
     public void AnyOtherZipIsNot() => Assert.Equal(new NoMatch(), Match("photos.zip", Zip(("readme.txt", "hello"))));
@@ -33,7 +33,7 @@ public sealed class DocxFileViewerTests
     [Fact]
     public void ACompoundFileIsOneOnlyByItsName()
     {
-        Assert.Equal(new Matched(DocxFileViewer.NamedAndConsistent), Match("locked.docx", Ole));
+        Assert.Equal(new Matched(OfficeFile.NamedAndConsistent), Match("locked.docx", Ole));
         Assert.Equal(new NoMatch(), Match("old.doc", Ole));
     }
 

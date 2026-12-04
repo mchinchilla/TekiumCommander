@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The presentation viewer plugin, referenced directly: these test its reading of packages. Loading it as a plugin is tested
+       in Tekium.Commander.App.Tests, through F3 on the real window. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" />
+    <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.PptxViewer/Tekium.Commander.Plugin.PptxViewer.csproj" />
+    <ProjectReference Include="../Tekium.Commander.Testing/Tekium.Commander.Testing.csproj" />
+  </ItemGroup>
+</Project>

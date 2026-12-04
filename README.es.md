@@ -37,8 +37,9 @@ entradas aparece en pantalla en una décima de segundo.
   transferencias a la vez, así que en enlaces con mucha latencia supera al cliente de OpenSSH.
 - **Visores.** F3 muestra cualquier archivo de texto, se llame como se llame, imágenes (PNG, JPEG, GIF, BMP, WebP, ICO)
   derechas y ajustadas a la ventana, documentos PDF dibujados con PDFium, documentos de Word (`.docx`) como texto
-  con formato ajustado a la ventana, y libros de cálculo (`.xlsx`) como hojas, con cada valor en el formato que dice el
-  libro y en el idioma del usuario. Un archivo grande de texto muestra su primera pantalla sin leerse entero, en
+  con formato ajustado a la ventana, libros de cálculo (`.xlsx`) como hojas, con cada valor en el formato que dice el
+  libro y en el idioma del usuario, y presentaciones (`.pptx`) diapositiva por diapositiva, con su tema, formas,
+  tablas, imágenes y notas. Un archivo grande de texto muestra su primera pantalla sin leerse entero, en
   disco, dentro de un archivo comprimido o por SFTP.
 - **Plugins.** Los archivos comprimidos, SFTP y los visores son plugins. Se cargan después del primer cuadro y se descargan sin
   dejar rastro.
@@ -109,7 +110,7 @@ Host ─── raíz de composición (Jab): el único proyecto que conoce adapta
  ├─ FileSystem   adaptador local: listado nativo por bloques, papelera, copias con RandomAccess
  ├─ Plugins      host de AssemblyLoadContext colectible
  └─ Abstractions el contrato compartido: IFileSystemProvider, resultados como unions
-plugins/ ─ Archivos comprimidos (ZIP, TAR) · SFTP · Visor de texto · Visor de imágenes · Visor de PDF · Visor de Word · Visor de hojas de cálculo
+plugins/ ─ Archivos comprimidos (ZIP, TAR) · SFTP · Visor de texto · Visor de imágenes · Visor de PDF · Visor de Word · Visor de hojas de cálculo · Visor de presentaciones
 ```
 
 Hay reglas que se cumplen en todo el código, y las verifican analizadores y pruebas de arquitectura:

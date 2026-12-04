@@ -110,6 +110,7 @@ internal sealed class FileViewing(ModuleCatalog catalog)
             PageView pages => new ViewOpened(pages, Holders(chosen.ModuleId, path)),
             RichTextView rich => new ViewOpened(rich, Holders(chosen.ModuleId, path)),
             SheetView sheets => new ViewOpened(sheets, Holders(chosen.ModuleId, path)),
+            SlideView slides => new ViewOpened(slides, Holders(chosen.ModuleId, path)),
             NotFound notFound => notFound,
             NotAFile notAFile => notAFile,
             Denied denied => denied,

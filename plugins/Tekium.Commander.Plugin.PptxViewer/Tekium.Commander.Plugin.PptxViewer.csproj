@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- F3 for presentations (docs/adr/0040): reads the package and hands the app slides as flat lists of shapes to draw. No
+       dependencies but the BCL's zip and XML readers. A plugin: built into its own folder, loaded into a collectible
+       context, never referenced by the app. -->
+  <PropertyGroup>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The contract comes from the host, never copied next to the plugin (invariant 6). -->
+    <ProjectReference Include="../../src/Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The package reading both Office viewers share, compiled into each: plugins share nothing at run time but the
+         contract (invariant 6). -->
+    <Compile Include="../Shared/Ooxml/*.cs" LinkBase="Ooxml" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="tekium-plugin.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tekium.Commander.Plugin.PptxViewer.Tests" />
+  </ItemGroup>
+</Project>

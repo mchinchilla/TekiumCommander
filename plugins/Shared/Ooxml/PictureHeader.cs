@@ -1,11 +1,11 @@
 using System.Buffers.Binary;
 using Tekium.Commander.Abstractions.Viewing;
 
-namespace Tekium.Commander.Plugin.DocxViewer;
+namespace Tekium.Commander.Plugin.Ooxml;
 
 /// <summary>
 /// A picture's encoding and size in pixels, from its signature and header, without decoding it: the app refuses a
-/// picture too large to decode before trying (docs/adr/0036 §4, 0038 §4).
+/// picture too large to decode before trying (docs/adr/0036 §4, 0038 §4, 0040 §3).
 /// </summary>
 /// <param name="Encoding">One the app decodes; null for the rest (EMF, WMF, TIFF, SVG), or a header that cannot be read.</param>
 /// <param name="Width">Width in pixels as stored.</param>
