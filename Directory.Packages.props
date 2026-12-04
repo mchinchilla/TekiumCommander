@@ -19,5 +19,9 @@
     <!-- Host only: Windows installer, portable zip and install hooks (docs/adr/0030). MIT. Its net10.0 build has no
          dependencies, declares IsTrimmable and reads JSON with a JsonSerializerContext. -->
     <PackageVersion Include="Velopack" Version="1.2.161" />
+    <!-- PDFium, native, for the PDF viewer plugin (docs/adr/0037). Apache-2.0; one package per OS. -->
+    <PackageVersion Include="bblanchon.PDFium.macOS" Version="160.0.8193" />
+    <PackageVersion Include="bblanchon.PDFium.Linux" Version="160.0.8193" />
+    <PackageVersion Include="bblanchon.PDFium.Win32" Version="160.0.8193" />
   </ItemGroup>
 </Project>

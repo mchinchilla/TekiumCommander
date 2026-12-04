@@ -58,6 +58,7 @@
     <None Include="../Tekium.Commander.App/Assets/Fonts/OpenMono/OFL.txt" Link="licenses/OpenMono-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Velopack's MIT notice travels with its library (docs/adr/0030); copied from its repository, the package has none. -->
     <None Include="../../packaging/licenses/Velopack-MIT.txt" Link="licenses/Velopack-MIT.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../packaging/licenses/PDFium.txt" Link="licenses/PDFium.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -75,6 +76,7 @@
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.Sftp/Tekium.Commander.Plugin.Sftp.csproj" Folder="sftp" />
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.TextViewer/Tekium.Commander.Plugin.TextViewer.csproj" Folder="text-viewer" />
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.ImageViewer/Tekium.Commander.Plugin.ImageViewer.csproj" Folder="image-viewer" />
+    <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.PdfViewer/Tekium.Commander.Plugin.PdfViewer.csproj" Folder="pdf-viewer" />
     <ProjectReference Include="@(TekiumPlugin)" ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
 
@@ -87,11 +89,17 @@
       <_TekiumPluginFolder>@(TekiumPlugin->'%(Folder)')</_TekiumPluginFolder>
       <_TekiumPluginOutput>$([System.IO.Path]::GetDirectoryName($(_TekiumPluginPath)))</_TekiumPluginOutput>
     </PropertyGroup>
+    <!-- The whole tree: a plugin with a native library keeps it under runtimes/<rid>/native/ (docs/adr/0037). Of those,
+         only the app's own runtime identifier's, when it has one: the others would never load. -->
     <ItemGroup>
       <_TekiumPluginFile Remove="@(_TekiumPluginFile)" />
-      <_TekiumPluginFile Include="$(_TekiumPluginOutput)/*" />
+      <_TekiumPluginFile Include="$(_TekiumPluginOutput)/**/*" />
+      <_TekiumPluginFile Remove="@(_TekiumPluginFile)"
+                         Condition="'$(RuntimeIdentifier)' != '' and $([System.String]::Copy('%(RecursiveDir)').Replace('\','/').StartsWith('runtimes/')) and !$([System.String]::Copy('%(RecursiveDir)').Replace('\','/').StartsWith('runtimes/$(RuntimeIdentifier)/'))" />
     </ItemGroup>
-    <Copy SourceFiles="@(_TekiumPluginFile)" DestinationFolder="$(OutDir)plugins/$(_TekiumPluginFolder)/" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_TekiumPluginFile)"
+          DestinationFiles="@(_TekiumPluginFile->'$(OutDir)plugins/$(_TekiumPluginFolder)/%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
   </Target>
 
   <Target Name="PublishPlugins" AfterTargets="Publish">

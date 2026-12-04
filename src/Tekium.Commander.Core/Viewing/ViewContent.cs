@@ -8,4 +8,4 @@ namespace Tekium.Commander.Core.Viewing;
     "Performance",
     "CA1815:Override equals and operator equals on value types",
     Justification = "C# 15 union: consumed by exhaustive pattern matching, never compared. The analyzer predates unions.")]
-internal union ViewContent(TextView, ImageView);
+internal union ViewContent(TextView, ImageView, PageView);

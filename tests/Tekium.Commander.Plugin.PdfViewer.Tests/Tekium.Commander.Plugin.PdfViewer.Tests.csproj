@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The PDF viewer plugin, referenced directly, with PDFium from its package: these test its logic. Loading it as a
+       plugin, native library included, is tested in Tekium.Commander.Plugins.Tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" />
+    <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.PdfViewer/Tekium.Commander.Plugin.PdfViewer.csproj" />
+    <ProjectReference Include="../Tekium.Commander.Testing/Tekium.Commander.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Made with macOS PDFKit, user password "secret": a PDF encrypted by a real writer. -->
+    <None Include="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

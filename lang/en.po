@@ -925,3 +925,8 @@ msgstr ""
 msgctxt "viewer.image.too_large"
 msgid "This image is too large to show: {0} pixels."
 msgstr ""
+
+#. Document viewer footer: the page in the middle of the view, {0}, of {1} pages
+msgctxt "viewer.pages.position"
+msgid "Page {0} of {1}"
+msgstr ""

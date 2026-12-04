@@ -12,7 +12,9 @@ Para mostrar una imagen hay que decodificar píxeles, y eso exige un códec:
 
 - **Un códec dentro del plugin** sería, en la práctica, SkiaSharp: una biblioteca nativa que la app ya carga para
   dibujar. Una segunda copia de su parte administrada dentro de un contexto colectible compartiría la biblioteca nativa
-  con la de la app. No se probó si eso se descarga bien; no hace falta averiguarlo si el plugin no trae códec.
+  con la de la app. No se probó si eso se descarga bien; no hace falta averiguarlo si el plugin no trae códec. (El
+  ADR 0037 probó después una biblioteca nativa en un plugin, PDFium: carga, se descarga y vuelve a cargar. Para las
+  imágenes sigue sin hacer falta.)
 - **La app ya tiene a Skia** (Avalonia.Skia), que decodifica PNG, JPEG, GIF, BMP, WebP e ICO en los tres sistemas.
 
 ## Decisión

@@ -20,6 +20,8 @@
                       ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.Sftp/Tekium.Commander.Plugin.Sftp.csproj"
                       ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.PdfViewer/Tekium.Commander.Plugin.PdfViewer.csproj"
+                      ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
   <!-- Lay the plugins out as the app would find them: plugins/<name>/ next to the executable. -->
   <Target Name="CopyTestPlugins" AfterTargets="Build">
@@ -31,5 +33,10 @@
     <Copy SourceFiles="@(ProbeOutput)" DestinationFolder="$(OutDir)plugins/probe/" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(ArchivesOutput)" DestinationFolder="$(OutDir)plugins/archives/" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(SftpOutput)" DestinationFolder="$(OutDir)plugins/sftp/" SkipUnchangedFiles="true" />
+    <!-- With its native library under runtimes/<rid>/native/: the whole tree. -->
+    <ItemGroup>
+      <PdfOutput Include="../../plugins/Tekium.Commander.Plugin.PdfViewer/bin/$(Configuration)/$(TargetFramework)/**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PdfOutput)" DestinationFiles="@(PdfOutput->'$(OutDir)plugins/pdf-viewer/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
 </Project>

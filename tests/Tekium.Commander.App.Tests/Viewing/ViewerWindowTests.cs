@@ -171,13 +171,48 @@ public sealed class ViewerWindowTests : IDisposable
         Assert.False(context.IsAlive, "the archives plugin's context is still referenced after the viewer of a file inside a zip closed");
     });
 
+    [Fact]
+    public Task AViewerOpensTheFileOffTheUiThread() => UiThread.Run(async () =>
+    {
+        // A local read completes at once, so nothing but the view model keeps a viewer that reads the whole file off it.
+        using WindowHarness harness = await OpenAsync();
+        var viewer = new ThreadRecordingViewer();
+        harness.Catalog.Load(new ThreadRecordingModule(viewer));
+
+        await harness.ViewModel.Viewers!.OpenAsync(VfsPath.Local(Path.Combine(_folder, "notes.cs")));
+
+        Assert.NotNull(viewer.OpenedOnUiThread);
+        Assert.False(viewer.OpenedOnUiThread);
+    });
+
     public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    /// <summary>Sure of every file, and opens none: it only notes where it was asked to.</summary>
+    private sealed class ThreadRecordingViewer : Abstractions.Viewing.IFileViewer
+    {
+        public bool? OpenedOnUiThread { get; private set; }
+
+        public Abstractions.Viewing.ViewerMatch Match(Abstractions.Viewing.ViewerProbe probe) => new Abstractions.Viewing.Matched(100);
+
+        public ValueTask<Abstractions.Viewing.OpenViewResult> OpenAsync(Abstractions.Viewing.ViewerSource source, CancellationToken cancellationToken)
+        {
+            OpenedOnUiThread = Dispatcher.UIThread.CheckAccess();
+            return ValueTask.FromResult<Abstractions.Viewing.OpenViewResult>(new Abstractions.Files.NotAFile(source.Path));
+        }
+    }
+
+    private sealed class ThreadRecordingModule(ThreadRecordingViewer viewer) : Abstractions.Modules.ITekiumModule
+    {
+        public string Id => "test.thread";
+
+        public void Register(Abstractions.Modules.IModuleRegistry registry) => registry.AddViewer(viewer);
+    }
 
     private async Task<WindowHarness> OpenAsync()
     {
         var harness = new WindowHarness(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), VfsPath.Local(_folder), plugins: Plugins);
         await harness.ShowAsync();
-        await WindowHarness.Until(() => harness.Catalog.Viewers.Count == 2);   // text and image
+        await WindowHarness.Until(() => harness.Catalog.Viewers.Count == 3);   // text, image and PDF
         await harness.ViewModel.Left.Completed;
         return harness;
     }

@@ -1,0 +1,5 @@
+{
+  "id": "tekium.viewer.pdf",
+  "assembly": "Tekium.Commander.Plugin.PdfViewer.dll",
+  "module": "Tekium.Commander.Plugin.PdfViewer.PdfViewerModule"
+}

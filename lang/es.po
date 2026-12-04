@@ -923,3 +923,8 @@ msgstr "{0:P0}"
 msgctxt "viewer.image.too_large"
 msgid "This image is too large to show: {0} pixels."
 msgstr "Esta imagen es demasiado grande para mostrarla: {0} píxeles."
+
+#. Document viewer footer: the page in the middle of the view, {0}, of {1} pages
+msgctxt "viewer.pages.position"
+msgid "Page {0} of {1}"
+msgstr "Página {0} de {1}"

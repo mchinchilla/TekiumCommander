@@ -28,7 +28,8 @@ internal sealed class ViewersViewModel(ModuleCatalog catalog, RowFormat format)
     /// <param name="cancellationToken">Cancels the opening.</param>
     public async Task<ViewerOpening> OpenAsync(VfsPath path, CancellationToken cancellationToken = default)
     {
-        ViewResult result = await _viewing.OpenAsync(path, cancellationToken);
+        // On the pool: a local read completes at once, and a viewer may read the whole file (a PDF) before returning.
+        ViewResult result = await Task.Run(() => _viewing.OpenAsync(path, cancellationToken).AsTask(), cancellationToken);
         Localization.Strings strings = format.Strings;
         return result switch
         {
@@ -56,6 +57,7 @@ internal sealed class ViewersViewModel(ModuleCatalog catalog, RowFormat format)
         {
             TextView text => ShowText(new TextViewerViewModel(text.Document, name, location, opened.ModuleIds, format, closed => _open.Remove(closed))),
             ImageView image => ShowImage(new ImageViewerViewModel(image.Document, name, location, opened.ModuleIds, format, closed => _open.Remove(closed))),
+            PageView pages => ShowPages(new PageViewerViewModel(pages.Document, name, location, opened.ModuleIds, format, closed => _open.Remove(closed))),
         };
 #pragma warning restore CA2000
     }
@@ -65,6 +67,12 @@ internal sealed class ViewersViewModel(ModuleCatalog catalog, RowFormat format)
         _open.Add(viewer);
         viewer.Start();
         return new TextViewerReady(viewer);
+    }
+
+    private PageViewerReady ShowPages(PageViewerViewModel viewer)
+    {
+        _open.Add(viewer);
+        return new PageViewerReady(viewer);
     }
 
     private ImageViewerReady ShowImage(ImageViewerViewModel viewer)

@@ -35,9 +35,9 @@ entradas aparece en pantalla en una décima de segundo.
 - **Archivos comprimidos como carpetas.** Con Enter sobre un `.zip` o un `.tar` se recorre como un directorio.
 - **Remoto por SFTP.** Con agente SSH y verificación de claves de host. Al copiar muchos archivos pequeños hace hasta 16
   transferencias a la vez, así que en enlaces con mucha latencia supera al cliente de OpenSSH.
-- **Visores.** F3 muestra cualquier archivo de texto, se llame como se llame, e imágenes (PNG, JPEG, GIF, BMP, WebP, ICO)
-  derechas y ajustadas a la ventana. Un archivo grande muestra su primera pantalla sin leerse entero, en disco, dentro
-  de un archivo comprimido o por SFTP.
+- **Visores.** F3 muestra cualquier archivo de texto, se llame como se llame, imágenes (PNG, JPEG, GIF, BMP, WebP, ICO)
+  derechas y ajustadas a la ventana, y documentos PDF dibujados con PDFium. Un archivo grande de texto muestra su
+  primera pantalla sin leerse entero, en disco, dentro de un archivo comprimido o por SFTP.
 - **Plugins.** Los archivos comprimidos, SFTP y los visores son plugins. Se cargan después del primer cuadro y se descargan sin
   dejar rastro.
 - **Hecho para cualquier idioma.** Los catálogos son archivos gettext `.po`. Los plurales siguen las reglas de CLDR, el
@@ -107,7 +107,7 @@ Host ─── raíz de composición (Jab): el único proyecto que conoce adapta
  ├─ FileSystem   adaptador local: listado nativo por bloques, papelera, copias con RandomAccess
  ├─ Plugins      host de AssemblyLoadContext colectible
  └─ Abstractions el contrato compartido: IFileSystemProvider, resultados como unions
-plugins/ ─ Archivos comprimidos (ZIP, TAR) · SFTP · Visor de texto · Visor de imágenes
+plugins/ ─ Archivos comprimidos (ZIP, TAR) · SFTP · Visor de texto · Visor de imágenes · Visor de PDF
 ```
 
 Hay reglas que se cumplen en todo el código, y las verifican analizadores y pruebas de arquitectura:
