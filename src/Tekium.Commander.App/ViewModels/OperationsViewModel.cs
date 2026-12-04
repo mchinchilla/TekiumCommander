@@ -7,6 +7,7 @@ using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Operations;
 using Tekium.Commander.App.Panels;
+using Tekium.Commander.Core.Listing;
 using Tekium.Commander.Core.Modules;
 using Tekium.Commander.Core.Paths;
 using Tekium.Commander.Core.Transfers;
@@ -368,7 +369,7 @@ internal sealed partial class OperationsViewModel : ObservableObject
         }
 
         name ??= string.Empty;   // never: a selected entry always has a name
-        int dot = name.AsSpan().LastIndexOf('.');
+        int dot = FileNameExtension.Start(name);
         bool isFile = sources.Count == 1 && from.CursorFile() == named;
         return isFile && dot > 0 ? name[..dot] : name;
     }

@@ -61,6 +61,15 @@ public sealed class SortedViewTests
     }
 
     [Fact]
+    public void ACompressedTarSortsUnderItsWholeExtension()
+    {
+        // "tar.gz", not "gz": it goes after a plain .gz and before .txt, as the panel shows it.
+        using DirectoryListing listing = Build(F("b.txt"), F("z.gz"), F("a.tar.gz"));
+
+        Assert.Equal(["z.gz", "a.tar.gz", "b.txt"], Names(listing, new SortSpec(SortColumn.Extension, false)));
+    }
+
+    [Fact]
     public void HiddenEntriesAreFilteredUnlessShown()
     {
         using DirectoryListing listing = Build(F(".secret", hidden: true), F("visible"));

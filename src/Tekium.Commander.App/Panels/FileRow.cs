@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Tekium.Commander.Abstractions.Listing;
+using Tekium.Commander.Core.Listing;
 
 namespace Tekium.Commander.App.Panels;
 
@@ -81,8 +82,8 @@ internal sealed class FileRow : INotifyPropertyChanged
         ref readonly FileEntry entry = ref listing[listingIndex];
         string name = listing.GetName(listingIndex);
         bool directory = entry.IsDirectory;
-        int dot = directory ? -1 : name.AsSpan().LastIndexOf('.');
-        bool split = dot > 0 && dot < name.Length - 1;
+        int dot = directory ? -1 : FileNameExtension.Start(name);   // "archive.tar.gz" shows "tar.gz" apart
+        bool split = dot > 0;
         // Names-first listing: size and time are unknown, not zero or 1970. Blank until the full listing replaces it.
         bool pending = (entry.Attributes & FileEntryAttributes.MetadataPending) != 0;
         var row = new FileRow(

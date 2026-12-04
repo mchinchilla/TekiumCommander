@@ -41,9 +41,7 @@ internal sealed class DecodedNames : IDisposable
     /// <summary>Extension without the dot; empty for names without one and for dot-files like <c>.bashrc</c>.</summary>
     public ReadOnlySpan<char> ExtensionOf(int index)
     {
-        ReadOnlySpan<char> name = this[index];
-        int dot = name.LastIndexOf('.');
-        return dot <= 0 ? [] : name[(dot + 1)..];
+        return FileNameExtension.Of(this[index]);
     }
 
     public void Dispose()

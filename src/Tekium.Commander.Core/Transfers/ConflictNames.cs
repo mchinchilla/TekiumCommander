@@ -1,4 +1,5 @@
 using System.Globalization;
+using Tekium.Commander.Core.Listing;
 
 namespace Tekium.Commander.Core.Transfers;
 
@@ -24,20 +25,7 @@ public static class ConflictNames
 
     private static int ExtensionStart(string name)
     {
-        int dot = name.AsSpan().LastIndexOf('.');
-
-        // No dot, a leading dot only (".bashrc"), or a trailing dot ("name."): no extension.
-        if (dot <= 0 || dot == name.Length - 1)
-        {
-            return name.Length;
-        }
-
-        int previous = name.AsSpan(0, dot).LastIndexOf('.');
-        if (previous > 0 && name.AsSpan(previous, dot - previous).Equals(".tar", StringComparison.OrdinalIgnoreCase))
-        {
-            return previous;
-        }
-
-        return dot;
+        int start = FileNameExtension.Start(name);
+        return start < 0 ? name.Length : start;
     }
 }
