@@ -17,7 +17,8 @@ namespace Tekium.Commander.App.Views;
 
 /// <summary>
 /// Window-level keyboard map, handled in the tunnel phase so Tab reaches us before Avalonia's focus navigation.
-/// Tab, Enter, Backspace, Alt+Left/Right, F10; marking with Insert, Shift+Up/Down and Space (docs/adr/0014).
+/// Tab, Enter, Backspace, Alt+Left/Right, F10; marking with Insert, Shift+Up/Down and Space (docs/adr/0014); tabs with
+/// Ctrl/Cmd+T, Ctrl/Cmd+W and Ctrl+(Shift+)Tab (docs/adr/0041).
 /// Shortcuts are never translated (invariant 11).
 /// </summary>
 internal sealed partial class MainWindow : Window
@@ -48,6 +49,19 @@ internal sealed partial class MainWindow : Window
         AddHandler(TextInputEvent, OnTextInputTunnel, RoutingStrategies.Tunnel);
         LeftPanel.Activated += (_, _) => viewModel.Activate(viewModel.Left);
         RightPanel.Activated += (_, _) => viewModel.Activate(viewModel.Right);
+        // The saved tabs around the panels on screen, listing nothing (docs/adr/0041); kept again on closing.
+        viewModel.RestoreTabs(options.Tabs);
+        foreach (ItemsControl strip in (ReadOnlySpan<ItemsControl>)[LeftTabStrip, RightTabStrip])
+        {
+            strip.AddHandler(Button.ClickEvent, OnTabClick);
+            strip.AddHandler(PointerReleasedEvent, OnTabPointerReleased, RoutingStrategies.Tunnel);
+        }
+
+        // A measurement run (TEKIUM_EXIT_AFTER_FIRST_RENDER) leaves the user's tabs as they were.
+        if (!options.Trace.ExitAfterFirstRender)
+        {
+            Closed += (_, _) => viewModel.SaveTabs();
+        }
         QuitButton.Click += (_, _) => Close();
         ViewButton.Click += async (_, _) => await ViewAsync();
         SettingsButton.Click += async (_, _) => await OpenSettingsAsync();
@@ -82,7 +96,8 @@ internal sealed partial class MainWindow : Window
 
         // One panel at a time: listing both at once makes them compete for the cores, and the first frame waits for
         // the slower one. The left panel renders first; the right one fills in right after.
-        await _viewModel.Left.LoadAsync(_options.InitialPath);
+        // A saved folder that is gone opens at its nearest parent; nothing is asked of the disk before this.
+        await _viewModel.Left.OpenNearestAsync(_options.InitialPath);
         LeftPanel.FocusRows();
         await FirstRenderProbe.FirstFrameAsync(this, _options, _viewModel.Left, _viewModel.Strings);
         // Shown, it cost ~9 ms of the first frame; now it fills a strip that already has its height (docs/adr/0033).
@@ -90,7 +105,7 @@ internal sealed partial class MainWindow : Window
         // A names-first look is still completing: reads of one directory serialize in the kernel, so the right panel
         // would only queue behind it and slow it down (docs/adr/0012).
         await _viewModel.Left.Completed;
-        await _viewModel.Right.LoadAsync(_options.InitialPath);
+        await _viewModel.Right.OpenNearestAsync(_options.Tabs.Right.First);
         await _viewModel.Right.Completed;
         // Plugins only now: their code never delays the first frame. Until they are in, Enter on an archive does
         // nothing, as on any file (docs/adr/0018).
@@ -98,6 +113,9 @@ internal sealed partial class MainWindow : Window
         {
             await FirstRenderProbe.MeasurePluginsAsync(_options, _plugins);
         }
+
+        // A tab on screen inside an archive or on a server showed a local folder until now (docs/adr/0041).
+        await _viewModel.ResumeTabsAsync(_options.Tabs);
 
         await FirstRenderProbe.MeasureNavigationAsync(this, _options, _viewModel.Left);
         await FirstRenderProbe.MeasureArchiveAsync(this, _options, _viewModel.Right);
@@ -397,6 +415,32 @@ internal sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>A click on a tab shows it and makes its side the active one (docs/adr/0041).</summary>
+    private async void OnTabClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null || e.Source is not Control { DataContext: PanelViewModel tab })
+        {
+            return;
+        }
+
+        e.Handled = true;
+        await _viewModel.SelectTabAsync(tab);
+        ActiveView.FocusRows();
+    }
+
+    /// <summary>A middle click on a tab closes it, as in browsers; a side's last tab stays.</summary>
+    private async void OnTabPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_viewModel is null || e.InitialPressMouseButton != MouseButton.Middle || e.Source is not Control { DataContext: PanelViewModel tab })
+        {
+            return;
+        }
+
+        e.Handled = true;
+        await _viewModel.CloseTabAsync(tab);
+        ActiveView.FocusRows();
+    }
+
     private async void OnKeyDownTunnel(object? sender, KeyEventArgs e)
     {
         if (_viewModel is null)
@@ -494,6 +538,22 @@ internal sealed partial class MainWindow : Window
             case Key.Z when !inTextBox && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
                 e.Handled = true;
                 await _viewModel.Undo();
+                ActiveView.FocusRows();
+                break;
+            // Tabs (docs/adr/0041): Ctrl+T and Ctrl+W, or Cmd on macOS; Ctrl+Tab on every system, since Cmd+Tab is macOS's.
+            case Key.T when !inTextBox && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
+                e.Handled = true;
+                await _viewModel.NewTabAsync();
+                ActiveView.FocusRows();
+                break;
+            case Key.W when !inTextBox && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
+                e.Handled = true;
+                await _viewModel.CloseTabAsync();
+                ActiveView.FocusRows();
+                break;
+            case Key.Tab when e.KeyModifiers is KeyModifiers.Control or (KeyModifiers.Control | KeyModifiers.Shift):
+                e.Handled = true;
+                await _viewModel.StepTabAsync(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1);
                 ActiveView.FocusRows();
                 break;
             // Reads the folder again: Ctrl+R, or Cmd+R on macOS (docs/adr/0033).

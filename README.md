@@ -27,7 +27,7 @@ A folder with 100,000 entries appears on screen in about a tenth of a second.
 
 ## Highlights
 
-- **Two panels, keyboard first.** Switch panels with Tab. Copy, move, create and delete with F5–F8. Mark files with
+- **Two panels, keyboard first.** Switch panels with Tab; each panel has tabs, remembered between sessions. Copy, move, create and delete with F5–F8. Mark files with
   Insert, Space or Shift+arrows. Start typing a name to jump to it, filter the view, and go back and forward through
   your history.
 - **One operations queue.** Copy, move, delete and create folders, with progress, cancellation, conflict resolution
@@ -96,6 +96,8 @@ dotnet run --project src/Tekium.Commander.Host            # optionally followed 
 | F5 · F6 | Copy · Move |
 | F7 · F8 | New folder · Delete |
 | Ctrl/⌘+R | Reload |
+| Ctrl/⌘+T · Ctrl/⌘+W | New tab · Close tab |
+| Ctrl+Tab · Ctrl+Shift+Tab | Next tab · Previous tab |
 | F10 | Quit |
 
 ## Architecture

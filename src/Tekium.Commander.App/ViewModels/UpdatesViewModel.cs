@@ -83,6 +83,9 @@ internal sealed partial class UpdatesViewModel : ObservableObject
     /// <summary>What the app is started with after a restart: where the left panel was, by default nothing.</summary>
     public Func<string[]> RestartArguments { get; set; } = static () => [];
 
+    /// <summary>Runs just before the app restarts to apply an update: what the window keeps on closing (docs/adr/0041).</summary>
+    public Action BeforeRestart { get; set; } = static () => { };
+
     /// <summary>The once-a-day check after the first frame; everything off the UI thread until results come back.</summary>
     public async Task StartAutomaticAsync(CancellationToken cancellationToken)
     {
@@ -125,6 +128,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject
             return;
         }
 
+        BeforeRestart();
         // Returns only when the installer did not take over.
         if (_updater.RestartToApply(ready, RestartArguments()).Value is UpdateFailed failed)
         {

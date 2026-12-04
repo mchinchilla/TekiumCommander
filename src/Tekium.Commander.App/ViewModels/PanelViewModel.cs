@@ -61,13 +61,19 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// <summary>Set while typing ahead moves the cursor: any other move ends the search.</summary>
     private bool _jumping;
 
+    /// <summary>A tab restored with its location but not listed yet: nothing is read until it is shown (docs/adr/0041).</summary>
+    private bool _deferred;
+
+    /// <summary>Its tab was closed: whatever still asks it to list (an operation ending) lists nothing.</summary>
+    private bool _disposed;
+
     public PanelViewModel(ModuleCatalog catalog, RowFormat format)
     {
         _catalog = catalog;
         _format = format;
         _state = new PanelLoading();
         NameHeader.Show(_sort);
-        format.Strings.LanguageChanged += (_, _) => Relabel();
+        format.Strings.LanguageChanged += OnLanguageChanged;
     }
 
     /// <summary>Raised after new rows are shown and the selection is set, so the view can focus the cursor row.</summary>
@@ -122,6 +128,17 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial bool IsActive { get; set; }
+
+    /// <summary>The name its tab shows: the folder's own name, or the whole location at a root (docs/adr/0041).</summary>
+    [ObservableProperty]
+    public partial string TabTitle { get; private set; } = string.Empty;
+
+    /// <summary>Whether its tab is the one its side shows.</summary>
+    [ObservableProperty]
+    public partial bool IsCurrentTab { get; set; }
+
+    /// <summary>Restored with a location that nothing has listed yet (docs/adr/0041).</summary>
+    public bool IsDeferred => _deferred;
 
     [ObservableProperty]
     public partial bool ShowHidden { get; set; }
@@ -330,6 +347,73 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     public Task LoadAsync(VfsPath path) => NavigateAsync(path, record: true);
 
     /// <summary>
+    /// A new panel for a new tab (docs/adr/0041): same order, same hidden-files choice, its own history and marks. It
+    /// lists nothing until told to.
+    /// </summary>
+    public PanelViewModel Twin()
+    {
+        var twin = new PanelViewModel(_catalog, _format) { Time = Time, ShowHidden = ShowHidden };
+        twin.UseSort(_sort);
+        return twin;
+    }
+
+    /// <summary>
+    /// A restored tab not on screen: it keeps <paramref name="path"/> and shows its name, and reads nothing, nor connects
+    /// anywhere, until <see cref="ShowTabAsync"/> (docs/adr/0041).
+    /// </summary>
+    public void Defer(VfsPath path)
+    {
+        _deferred = true;
+        _path = path;
+        Location = VfsPaths.Display(path);
+        TabTitle = TitleOf(path);
+    }
+
+    /// <summary>
+    /// Its tab comes on screen: a restored one lists its location, or the nearest folder above it that still exists; any
+    /// other lists its folder again, keeping cursor and marks, since nothing told it what changed meanwhile.
+    /// </summary>
+    public Task ShowTabAsync()
+    {
+        if (!_deferred)
+        {
+            // Still on its way there: the listing in flight is already fresh.
+            return _state.Value is PanelLoading ? Task.CompletedTask : ReloadAsync();
+        }
+
+        if (IsServed(_path))
+        {
+            return OpenNearestAsync(_path);
+        }
+
+        // Its plugin is not there (no longer installed, or unloaded): where an unloaded one would have left it.
+        (VfsPath folder, string? focus) = UnservedTarget();
+        return NavigateAsync(folder, record: true, focus);
+    }
+
+    /// <summary>
+    /// Lists <paramref name="path"/>, or the nearest folder above it that exists (docs/adr/0041): a saved tab whose
+    /// folder was deleted opens at its parent. Asks nothing up front, so a dead mount costs no wait before the window.
+    /// </summary>
+    public async Task OpenNearestAsync(VfsPath path)
+    {
+        await NavigateAsync(path, record: false);
+        while (_state.Value is PanelNotFound && !_disposed && VfsPaths.TryGetParent(path, out VfsPath parent, out _))
+        {
+            path = parent;
+            await NavigateAsync(path, record: false);
+        }
+
+        if (!_disposed)
+        {
+            _history.Visit(_path);
+        }
+    }
+
+    /// <summary>Whether every module <paramref name="path"/> needs is loaded: a startup tab waits for its plugin.</summary>
+    public bool CanServe(VfsPath path) => IsServed(path);
+
+    /// <summary>
     /// Enter on a row: into a folder, up for "..", or into a file a module opens as a folder (an archive, matched by
     /// name only: no plugin code runs for other files; docs/adr/0016).
     /// </summary>
@@ -364,21 +448,35 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// <returns>Completion; nothing to do while the location is served.</returns>
     public Task LeaveUnservedAsync()
     {
-        if (IsServed(_path))
+        if (_path.Scheme is null || IsServed(_path))
         {
             return Task.CompletedTask;
         }
 
+        (VfsPath target, string? focus) = UnservedTarget();
+
+        // A tab not on screen only changes where it will open: unloading a plugin lists nothing for it (docs/adr/0041).
+        if (_deferred)
+        {
+            Defer(target);
+            return Task.CompletedTask;
+        }
+
+        return NavigateAsync(target, record: true, focus);
+    }
+
+    /// <summary>Out of an archive to the folder holding it, if that folder is still served; off a server, home.</summary>
+    private (VfsPath Folder, string? Focus) UnservedTarget()
+    {
         VfsPath file = _path;
         while (file.Container is { } container)
         {
             file = container.File;
         }
 
-        // Out of an archive to the folder holding it, if that folder is still served; off a server, home.
         return file != _path && _catalog.TryGetFileSystem(file.Scheme, out _) && VfsPaths.TryGetParent(file, out VfsPath folder, out string? name)
-            ? NavigateAsync(folder, record: true, name)
-            : NavigateAsync(VfsPath.Local(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), record: true, null);
+            ? (folder, name)
+            : (VfsPath.Local(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), null);
     }
 
     /// <summary>Backspace: to the parent, with the cursor on the folder just left.</summary>
@@ -432,18 +530,25 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// <summary>Same column flips the direction; another column starts ascending.</summary>
     public Task SortByAsync(SortColumn column)
     {
-        _sort = new SortSpec(column, column == _sort.Column && !_sort.Descending);
+        UseSort(new SortSpec(column, column == _sort.Column && !_sort.Descending));
+        return _settled = RefreshViewAsync();
+    }
+
+    private void UseSort(SortSpec sort)
+    {
+        _sort = sort;
         foreach (ColumnHeader header in (ReadOnlySpan<ColumnHeader>)[NameHeader, ExtensionHeader, SizeHeader, ModifiedHeader])
         {
             header.Show(_sort);
         }
 
         OnPropertyChanged(nameof(Sort));
-        return _settled = RefreshViewAsync();
     }
 
     public void Dispose()
     {
+        _disposed = true;
+        _format.Strings.LanguageChanged -= OnLanguageChanged;
         if (_early is not null)
         {
             _early.Loading.Cancel();
@@ -512,7 +617,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// </summary>
     public void LoadEarly(VfsPath path)
     {
-        if (_early is not null || _loading is not null || !_catalog.TryGetFileSystem(path.Scheme, out IFileSystemProvider? provider))
+        if (_disposed || _early is not null || _loading is not null || !_catalog.TryGetFileSystem(path.Scheme, out IFileSystemProvider? provider))
         {
             return;
         }
@@ -526,6 +631,12 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
     private async Task NavigateAsync(VfsPath path, bool record, string? focus = null, int fallbackIndex = 0)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _deferred = false;
         EarlyLoad? early = _early;
         _early = null;
         if (early is not null && (early.Path != path || early.Sort != _sort || early.ShowHidden != ShowHidden || early.FilterText != FilterText))
@@ -689,6 +800,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
         _path = path;
         Location = VfsPaths.Display(path);
+        TabTitle = TitleOf(path);
         _viewGeneration++;
         DirectoryListing? previousListing = _listing;
         SortedView? previousView = _view;
@@ -730,6 +842,14 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Language switch: rows and status carry text, rebuild them over the same view.</summary>
+    private void OnLanguageChanged(object? sender, EventArgs e) => Relabel();
+
+    /// <summary>The folder's name; at a root, where there is none, the location as shown (or the server's host).</summary>
+    private static string TitleOf(VfsPath path) =>
+        VfsPaths.TryGetParent(path, out _, out string? name) && !string.IsNullOrEmpty(name) ? name
+        : path.Authority is { } server && path.Container is null ? server.Host
+        : VfsPaths.Display(path);
+
     private void Relabel()
     {
         int selected = SelectedIndex;

@@ -4,6 +4,7 @@ using Tekium.Commander.Abstractions;
 using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.Startup;
 using Tekium.Commander.App.ViewModels;
+using Tekium.Commander.Core.Settings;
 using Velopack;
 
 namespace Tekium.Commander.Host;
@@ -23,8 +24,11 @@ internal static class Program
         {
             VelopackApp.Build().Run();
         }
-        var options = new StartupOptions(InitialPath(args), startedAt, StartupTrace.FromEnvironment());
         using var composition = new Composition();
+        // The saved tabs, or one a side at home; a folder given here takes the left tab on screen (docs/adr/0041).
+        AppSettings settings = composition.GetService<AppSettings>();
+        StartupTabs tabs = StartupTabs.Plan(settings.LeftTabs, settings.RightTabs, Argument(args), Home);
+        var options = new StartupOptions(tabs.Left.First, startedAt, StartupTrace.FromEnvironment()) { Tabs = tabs };
         // The left panel starts listing now, on the pool, while the framework starts; the window adopts the result.
         composition.GetService<MainWindowViewModel>().Left.LoadEarly(options.InitialPath);
         return BuildAvaloniaApp(composition, options).StartWithClassicDesktopLifetime(args);
@@ -35,7 +39,7 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp()
     {
         s_previewComposition ??= new Composition();
-        return BuildAvaloniaApp(s_previewComposition, new StartupOptions(InitialPath([]), Stopwatch.GetTimestamp(), StartupTrace.Off));
+        return BuildAvaloniaApp(s_previewComposition, new StartupOptions(Home, Stopwatch.GetTimestamp(), StartupTrace.Off));
     }
 
     private static AppBuilder BuildAvaloniaApp(Composition composition, StartupOptions options) =>
@@ -48,8 +52,7 @@ internal static class Program
     private static bool IsInstallerHook(string[] args) =>
         args.Length > 0 && (args[0].StartsWith("--veloapp-", StringComparison.Ordinal) || args[0].StartsWith("--squirrel-", StringComparison.Ordinal));
 
-    private static VfsPath InitialPath(string[] args) =>
-        VfsPath.Local(args.Length > 0
-            ? Path.GetFullPath(args[0])
-            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+    private static VfsPath Home => VfsPath.Local(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    private static VfsPath? Argument(string[] args) => args.Length > 0 ? VfsPath.Local(Path.GetFullPath(args[0])) : null;
 }

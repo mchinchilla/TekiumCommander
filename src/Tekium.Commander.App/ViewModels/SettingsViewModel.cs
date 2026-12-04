@@ -103,6 +103,15 @@ internal sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Saves the toolbar's hidden-files toggle.</summary>
     public void ChooseShowHidden(bool show) => Save(_saved with { ShowHidden = show });
 
+    /// <summary>The left side's tabs as last kept (docs/adr/0041).</summary>
+    public SavedTabs? LeftTabs => _saved.LeftTabs;
+
+    /// <summary>The right side's tabs as last kept.</summary>
+    public SavedTabs? RightTabs => _saved.RightTabs;
+
+    /// <summary>Saves both sides' tabs (docs/adr/0041); the same tabs again write nothing.</summary>
+    public void ChooseTabs(SavedTabs? left, SavedTabs? right) => Save(_saved with { LeftTabs = left, RightTabs = right });
+
     /// <summary>The toolbar as chosen (docs/adr/0033); the main window rebuilds it when this changes.</summary>
     public ToolbarSettings Toolbar => _saved.Toolbar;
 

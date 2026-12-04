@@ -54,7 +54,20 @@ internal sealed class WindowHarness : IDisposable
     /// <param name="plugins">A folder of plugins the window loads once open, as the app does; none by default.</param>
     /// <param name="modules">More modules, loaded after the provider's (a plugin's module, referenced directly).</param>
     public WindowHarness(IFileSystemProvider provider, VfsPath start, AppSettings? settings, CultureInfo? system, LanguageCatalogs? languages = null, string? plugins = null, params ITekiumModule[] modules)
+        : this(provider, StartupTabs.Single(start), settings, system, languages, plugins, modules)
     {
+    }
+
+    /// <param name="provider">The file system the panels start on.</param>
+    /// <param name="tabs">The tabs the window opens with (docs/adr/0041).</param>
+    /// <param name="settings">What Settings starts with, never saved; the defaults when null.</param>
+    /// <param name="system">The OS UI language the selector's first entry follows; the machine's when null.</param>
+    /// <param name="languages">Catalogs; the repository's by default.</param>
+    /// <param name="plugins">A folder of plugins the window loads once open, as the app does; none by default.</param>
+    /// <param name="modules">More modules, loaded after the provider's (a plugin's module, referenced directly).</param>
+    public WindowHarness(IFileSystemProvider provider, StartupTabs tabs, AppSettings? settings = null, CultureInfo? system = null, LanguageCatalogs? languages = null, string? plugins = null, params ITekiumModule[] modules)
+    {
+        ArgumentNullException.ThrowIfNull(tabs);
         var catalog = new ModuleCatalog();
         Catalog = catalog;
         catalog.Load(new SingleProviderModule(provider));
@@ -76,7 +89,7 @@ internal sealed class WindowHarness : IDisposable
         };
         AppPlugins? startup = plugins is null ? null : new AppPlugins(new PluginHost(catalog), plugins);
         Plugins = startup;
-        Window = new MainWindow(ViewModel, new StartupOptions(start, Stopwatch.GetTimestamp(), StartupTrace.Off), startup)
+        Window = new MainWindow(ViewModel, new StartupOptions(tabs.Left.First, Stopwatch.GetTimestamp(), StartupTrace.Off) { Tabs = tabs }, startup)
         {
             Width = 1280,
             Height = 800,
@@ -125,6 +138,11 @@ internal sealed class WindowHarness : IDisposable
         Window.Close();
         _left.Dispose();
         _right.Dispose();
+        foreach (PanelViewModel tab in ViewModel.AllPanels.ToArray())
+        {
+            tab.Dispose();   // tabs opened in the test; disposing twice is harmless
+        }
+
         Queue.Dispose();
     }
 }

@@ -13,4 +13,5 @@ namespace Tekium.Commander.Core.Settings;
 [JsonSerializable(typeof(SettingsDocument))]
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(string[]))]
+[JsonSerializable(typeof(TabsDocument))]
 internal sealed partial class SettingsJson : JsonSerializerContext;

@@ -99,8 +99,43 @@
     </Border>
 
     <Grid ColumnDefinitions="*,*" ColumnSpacing="6" Margin="6,6,6,0">
-      <views:FilePanel Name="LeftPanel" DataContext="{Binding Left}" />
-      <views:FilePanel Name="RightPanel" Grid.Column="1" DataContext="{Binding Right}" />
+      <DockPanel>
+        <!-- Tabs (docs/adr/0041): only with more than one; a click shows one, a middle click closes it. -->
+        <ItemsControl Name="LeftTabStrip" DockPanel.Dock="Top" Classes="tabs" ItemsSource="{Binding LeftTabs.Tabs}"
+                      IsVisible="{Binding LeftTabs.HasSeveral}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:PanelViewModel">
+              <Button Classes="tab" Classes.current="{Binding IsCurrentTab}" ToolTip.Tip="{Binding Location}">
+                <TextBlock Text="{Binding TabTitle}" TextTrimming="CharacterEllipsis" MaxWidth="200" />
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <views:FilePanel Name="LeftPanel" DataContext="{Binding Left}" />
+      </DockPanel>
+      <DockPanel Grid.Column="1">
+        <ItemsControl Name="RightTabStrip" DockPanel.Dock="Top" Classes="tabs" ItemsSource="{Binding RightTabs.Tabs}"
+                      IsVisible="{Binding RightTabs.HasSeveral}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:PanelViewModel">
+              <Button Classes="tab" Classes.current="{Binding IsCurrentTab}" ToolTip.Tip="{Binding Location}">
+                <TextBlock Text="{Binding TabTitle}" TextTrimming="CharacterEllipsis" MaxWidth="200" />
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <views:FilePanel Name="RightPanel" DataContext="{Binding Right}" />
+      </DockPanel>
     </Grid>
   </DockPanel>
 </Window>

@@ -31,6 +31,7 @@ internal static class SettingsCodec
         }
 
         AppearanceDocument appearance = document.Appearance ?? new AppearanceDocument();
+        (SavedTabs? left, SavedTabs? right) = TabsCodec.Read(document.Tabs ?? default);
         AppearanceSettings defaults = AppearanceSettings.Default;
         return new AppSettings(new AppearanceSettings(
             MaterialOf(appearance.Material) ?? defaults.Material,
@@ -42,6 +43,8 @@ internal static class SettingsCodec
             CheckForUpdates = document.Updates?.Check.ValueKind != JsonValueKind.False,
             UpdateFeed = IsUpdateFeed(document.Updates?.Feed) ? document.Updates!.Feed : null,
             Toolbar = ToolbarOf(document.Toolbar),
+            LeftTabs = left,
+            RightTabs = right,
         };
     }
 
@@ -71,6 +74,11 @@ internal static class SettingsCodec
                 Buttons = JsonSerializer.SerializeToElement(NamesOf(settings.Toolbar.Buttons), SettingsJson.Default.StringArray),
             },
         };
+        if (TabsCodec.Write(settings.LeftTabs, settings.RightTabs) is { } tabs)
+        {
+            document.Tabs = JsonSerializer.SerializeToElement(tabs, SettingsJson.Default.TabsDocument);
+        }
+
         return JsonSerializer.Serialize(document, SettingsJson.Default.SettingsDocument);
     }
 

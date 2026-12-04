@@ -27,7 +27,7 @@ entradas aparece en pantalla en una décima de segundo.
 
 ## Lo esencial
 
-- **Dos paneles, teclado primero.** Tab cambia de panel. F5–F8 copian, mueven, crean y borran. Se marcan archivos con
+- **Dos paneles, teclado primero.** Tab cambia de panel, y cada panel tiene pestañas que se recuerdan entre sesiones. F5–F8 copian, mueven, crean y borran. Se marcan archivos con
   Insert, Espacio o Mayús+flechas. Al escribir un nombre, el cursor salta a ese archivo. También hay filtro de la vista
   e historial para ir atrás y adelante.
 - **Una sola cola de operaciones.** Copiar, mover, borrar y crear carpetas, con progreso, cancelación, resolución de
@@ -98,6 +98,8 @@ dotnet run --project src/Tekium.Commander.Host            # opcionalmente seguid
 | F5 · F6 | Copiar · Mover |
 | F7 · F8 | Nueva carpeta · Borrar |
 | Ctrl/⌘+R | Recargar |
+| Ctrl/⌘+T · Ctrl/⌘+W | Pestaña nueva · Cerrar pestaña |
+| Ctrl+Tab · Ctrl+Mayús+Tab | Pestaña siguiente · anterior |
 | F10 | Salir |
 
 ## Arquitectura

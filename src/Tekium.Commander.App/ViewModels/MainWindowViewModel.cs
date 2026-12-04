@@ -6,12 +6,17 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
+using Tekium.Commander.App.Startup;
 using Tekium.Commander.App.Viewing;
 using Tekium.Commander.Core.Localization;
+using Tekium.Commander.Core.Settings;
 
 namespace Tekium.Commander.App.ViewModels;
 
-/// <summary>Two panels, the active one, and the window-wide settings: language, direction, hidden files.</summary>
+/// <summary>
+/// Two sides of tabs, the panel each shows, the active one, and the window-wide settings: language, direction, hidden
+/// files. <see cref="Left"/> and <see cref="Right"/> are the tabs on screen (docs/adr/0041).
+/// </summary>
 internal sealed partial class MainWindowViewModel : ObservableObject
 {
     private readonly LanguageCatalogs _catalogs;
@@ -25,15 +30,18 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         if (updates is not null)
         {
             // After an update the app opens where the left panel was, when that is on the local disk.
-            updates.RestartArguments = () => string.Equals(left.Path.Scheme, VfsPath.LocalScheme, StringComparison.OrdinalIgnoreCase) && left.Path.Container is null
-                ? [left.Path.Path]
+            updates.RestartArguments = () => string.Equals(Left.Path.Scheme, VfsPath.LocalScheme, StringComparison.OrdinalIgnoreCase) && Left.Path.Container is null
+                ? [Left.Path.Path]
                 : [];
+            updates.BeforeRestart = SaveTabs;
         }
 
         Strings strings = format.Strings;
         Format = format;
-        Left = left;
-        Right = right;
+        LeftTabs = new PanelTabs(left);
+        RightTabs = new PanelTabs(right);
+        LeftTabs.PropertyChanged += (_, e) => Follow(e, nameof(Left));
+        RightTabs.PropertyChanged += (_, e) => Follow(e, nameof(Right));
         Operations = operations;
         Strings = strings;
         _catalogs = catalogs;
@@ -55,9 +63,20 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>What Settings chose (docs/adr/0028); the windows apply it.</summary>
     public SettingsViewModel Settings { get; }
 
-    public PanelViewModel Left { get; }
+    /// <summary>The left side's tabs.</summary>
+    public PanelTabs LeftTabs { get; }
 
-    public PanelViewModel Right { get; }
+    /// <summary>The right side's tabs.</summary>
+    public PanelTabs RightTabs { get; }
+
+    /// <summary>The left side's tab on screen.</summary>
+    public PanelViewModel Left => LeftTabs.Current;
+
+    /// <summary>The right side's tab on screen.</summary>
+    public PanelViewModel Right => RightTabs.Current;
+
+    /// <summary>Every tab of both sides, on screen or not.</summary>
+    public IEnumerable<PanelViewModel> AllPanels => LeftTabs.Tabs.Concat(RightTabs.Tabs);
 
     public Strings Strings { get; }
 
@@ -99,6 +118,174 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
     [RelayCommand]
     public void SwitchPanel() => Activate(Inactive);
+
+    /// <summary>The side the active panel is on.</summary>
+    private PanelTabs ActiveTabs => ReferenceEquals(Active, Left) ? LeftTabs : RightTabs;
+
+    /// <summary>
+    /// Ctrl+T (Cmd+T): a tab right after the active one, at the same folder and in the same order, and shown
+    /// (docs/adr/0041). Its history starts there.
+    /// </summary>
+    public async Task NewTabAsync()
+    {
+        if (ActiveTabs.Tabs.Count >= TabsCodec.MaxTabsPerSide)
+        {
+            return;   // as many as settings.json keeps a side
+        }
+
+        PanelViewModel from = Active;
+        from.EndTypeAhead();
+        PanelViewModel tab = from.Twin();
+        tab.Defer(from.Path);   // its place from the start: saved, and shown again, before its listing arrives
+        ActiveTabs.Insert(tab);
+        Show(ActiveTabs, tab);
+        SaveTabs();
+        await tab.ShowTabAsync();
+    }
+
+    /// <summary>Ctrl+W (Cmd+W): the active tab closes, unless it is its side's last one; the window never does.</summary>
+    public Task CloseTabAsync() => CloseTabAsync(Active);
+
+    /// <summary>Closes <paramref name="tab"/> (a middle click on it); the last tab of a side stays.</summary>
+    public async Task CloseTabAsync(PanelViewModel tab)
+    {
+        ArgumentNullException.ThrowIfNull(tab);
+        PanelTabs side = LeftTabs.Tabs.Contains(tab) ? LeftTabs : RightTabs;
+        bool shown = ReferenceEquals(tab, side.Current);
+        bool active = ReferenceEquals(tab, Active);
+        tab.EndTypeAhead();
+        if (!side.Remove(tab))
+        {
+            return;
+        }
+
+        if (active)
+        {
+            tab.IsActive = false;
+            Active = side.Current;
+            side.Current.IsActive = true;
+            OnPropertyChanged(nameof(Inactive));
+        }
+
+        // An operation still running from it reloads nothing: a disposed panel lists nothing.
+        tab.Dispose();
+        SaveTabs();
+        if (shown)
+        {
+            await side.Current.ShowTabAsync();
+        }
+    }
+
+    /// <summary>Ctrl+Tab and Ctrl+Shift+Tab: the next or previous tab of the active side, round the ends.</summary>
+    public Task StepTabAsync(int step)
+    {
+        PanelTabs side = ActiveTabs;
+        return side.Tabs.Count == 1 ? Task.CompletedTask : SelectTabAsync(side.Neighbour(step));
+    }
+
+    /// <summary>A click on a tab: it shows, and its side becomes the active one.</summary>
+    public async Task SelectTabAsync(PanelViewModel tab)
+    {
+        ArgumentNullException.ThrowIfNull(tab);
+        PanelTabs side = LeftTabs.Tabs.Contains(tab) ? LeftTabs : RightTabs;
+        if (ReferenceEquals(tab, side.Current))
+        {
+            Activate(tab);
+            return;
+        }
+
+        side.Current.EndTypeAhead();
+        Show(side, tab);
+        SaveTabs();
+        await tab.ShowTabAsync();
+    }
+
+    /// <summary>
+    /// The tabs the app opens with (docs/adr/0041): the panels on screen stay where they are, and the others are added
+    /// around them without listing anything.
+    /// </summary>
+    public void RestoreTabs(StartupTabs tabs)
+    {
+        ArgumentNullException.ThrowIfNull(tabs);
+        _startPanels = (Left, Right);
+        Restore(LeftTabs, tabs.Left);
+        Restore(RightTabs, tabs.Right);
+    }
+
+    /// <summary>The panels on screen when the tabs were restored: where a startup location resumes.</summary>
+    private (PanelViewModel Left, PanelViewModel Right)? _startPanels;
+
+    /// <summary>
+    /// Once the plugins are in: a tab on screen that opened at a local folder for want of one goes where it was, unless
+    /// the user went elsewhere meanwhile or its plugin is not there (docs/adr/0041).
+    /// </summary>
+    public async Task ResumeTabsAsync(StartupTabs tabs)
+    {
+        ArgumentNullException.ThrowIfNull(tabs);
+        if (_startPanels is not var (left, right))
+        {
+            return;
+        }
+
+        // The panels that opened on screen, even if another tab shows now: the location is theirs.
+        foreach ((PanelViewModel panel, SideStart start) in (ReadOnlySpan<(PanelViewModel, SideStart)>)[(left, tabs.Left), (right, tabs.Right)])
+        {
+            if (start.Resume is { } location && panel.Path == start.First && panel.CanServe(location))
+            {
+                await panel.LoadAsync(location);
+            }
+        }
+    }
+
+    /// <summary>Keeps the tabs in settings.json: on opening, closing or switching one, and when the window closes.</summary>
+    public void SaveTabs() => Settings.ChooseTabs(LeftTabs.Saved(), RightTabs.Saved());
+
+    private static void Restore(PanelTabs side, SideStart start)
+    {
+        PanelViewModel shown = side.Current;
+        var before = new List<PanelViewModel>(start.Current);
+        var after = new List<PanelViewModel>(start.Tabs.Count - start.Current - 1);
+        for (int i = 0; i < start.Tabs.Count; i++)
+        {
+            if (i == start.Current)
+            {
+                continue;
+            }
+
+            PanelViewModel tab = shown.Twin();
+            tab.Defer(start.Tabs[i]);
+            (i < start.Current ? before : after).Add(tab);
+        }
+
+        side.Surround(before, after);
+    }
+
+    /// <summary>Puts <paramref name="tab"/> on screen on its side; if that side is the active one, it becomes the active panel.</summary>
+    private void Show(PanelTabs side, PanelViewModel tab)
+    {
+        bool active = ReferenceEquals(side.Current, Active);
+        PanelViewModel previous = side.Current;
+        side.Select(tab);
+        if (active)
+        {
+            previous.IsActive = false;
+            Active = tab;
+            tab.IsActive = true;
+            OnPropertyChanged(nameof(Inactive));
+        }
+        else
+        {
+            Activate(tab);
+        }
+    }
+
+    private void Follow(System.ComponentModel.PropertyChangedEventArgs change, string side)
+    {
+        if (change.PropertyName == nameof(PanelTabs.Current))
+        {
+            OnPropertyChanged(side);
+        }
+    }
 
     [RelayCommand]
     public Task Copy() => Operations.CopyAsync(Active, Inactive);
@@ -185,8 +372,11 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
     partial void OnShowHiddenChanged(bool value)
     {
-        Left.ShowHidden = value;
-        Right.ShowHidden = value;
+        foreach (PanelViewModel panel in AllPanels)
+        {
+            panel.ShowHidden = value;
+        }
+
         Settings.ChooseShowHidden(value);
     }
 

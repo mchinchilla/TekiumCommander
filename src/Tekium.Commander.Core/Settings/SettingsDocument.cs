@@ -18,4 +18,7 @@ internal sealed class SettingsDocument
     public UpdatesDocument? Updates { get; set; }
 
     public ToolbarDocument? Toolbar { get; set; }
+
+    /// <summary>An element: tabs of the wrong shape cost only the tabs.</summary>
+    public JsonElement? Tabs { get; set; }
 }

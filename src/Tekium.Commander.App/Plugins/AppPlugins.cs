@@ -71,8 +71,11 @@ internal sealed class AppPlugins(PluginHost host, params string[] directories)
             }
 
             Trace.TraceInformation("plugins: unloaded '{0}'", id);
-            await window.Left.LeaveUnservedAsync();
-            await window.Right.LeaveUnservedAsync();
+            // Every tab, on screen or not: one left inside an unloaded archive would hold its path (docs/adr/0041).
+            foreach (PanelViewModel panel in window.AllPanels.ToArray())
+            {
+                await panel.LeaveUnservedAsync();
+            }
         }
 
         return result;

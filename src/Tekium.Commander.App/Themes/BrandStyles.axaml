@@ -120,6 +120,31 @@
     <Setter Property="Background" Value="{StaticResource TcHairlineBrush}" />
   </Style>
 
+  <!-- A panel's tabs (docs/adr/0041): quiet chips; the one on screen in the accent. Never take the keyboard. -->
+  <Style Selector="ItemsControl.tabs">
+    <Setter Property="Margin" Value="0,0,0,4" />
+  </Style>
+  <Style Selector="Button.tab">
+    <Setter Property="Background" Value="{DynamicResource TcChipBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TcMutedBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,2" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="Margin" Value="2,0,2,2" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Focusable" Value="False" />
+  </Style>
+  <Style Selector="Button.tab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource TcChipHoverBrush}" />
+  </Style>
+  <Style Selector="Button.tab.current">
+    <Setter Property="Foreground" Value="{StaticResource TcAccentBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource TcAccentBrush}" />
+  </Style>
+  <Style Selector="Button.tab.current /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{StaticResource TcAccentBrush}" />
+  </Style>
+
   <!-- Raised strips (toolbar, progress): the panel layer, rounded. -->
   <Style Selector="Border.strip">
     <Setter Property="Background" Value="{DynamicResource TcPanelBrush}" />
