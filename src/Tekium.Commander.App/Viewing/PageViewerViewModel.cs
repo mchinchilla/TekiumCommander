@@ -202,6 +202,9 @@ internal sealed partial class PageViewerViewModel : ObservableObject, IOpenViewe
     /// <summary>Draws what is wanted, one page at a time, until nothing is.</summary>
     private async Task DrawAsync()
     {
+        // Never on the caller's stack: PageAt runs during the view's render, and a page that is drawn before the await
+        // below looks at it would then arrive, replace the bitmap being drawn and invalidate the view, mid-render.
+        await Task.Yield();
         while (_wanted.Count > 0 && _closing is null)
         {
             (int index, int width) = First(_wanted);
