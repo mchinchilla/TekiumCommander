@@ -11,6 +11,11 @@
     <ProjectReference Include="../../src/Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" Private="false" ExcludeAssets="runtime" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The package reading both Office viewers share, compiled into each: plugins share nothing at run time but the
+         contract (invariant 6). -->
+    <Compile Include="../Shared/Ooxml/*.cs" LinkBase="Ooxml" />
+  </ItemGroup>
+  <ItemGroup>
     <None Include="tekium-plugin.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

@@ -4,6 +4,7 @@ using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Abstractions.Viewing;
+using Tekium.Commander.Plugin.Ooxml;
 
 namespace Tekium.Commander.Plugin.DocxViewer;
 
@@ -173,11 +174,11 @@ internal sealed class DocxFileViewer : IFileViewer
 
         try
         {
-            using var package = new DocxPackage(content);
+            using var package = new OoxmlPackage(content);
             string? main = null;
             foreach (PartRelationship relationship in package.Relationships(string.Empty).Values)
             {
-                if (!relationship.External && relationship.Type.EndsWith(OoxmlNames.OfficeDocumentType, StringComparison.Ordinal))
+                if (!relationship.External && relationship.Type.EndsWith(PackageNames.OfficeDocumentType, StringComparison.Ordinal))
                 {
                     main = relationship.Target;
                     break;
@@ -193,7 +194,7 @@ internal sealed class DocxFileViewer : IFileViewer
             }
 
             Dictionary<string, PartRelationship> relationships = package.Relationships(main);
-            WordStyles styles = ReadPart(package, relationships, OoxmlNames.StylesType, WordStyles.Read) ?? WordStyles.None;
+            WordStyles styles = ReadPart(package, relationships, PackageNames.StylesType, WordStyles.Read) ?? WordStyles.None;
             WordNumbering numbering = ReadPart(package, relationships, OoxmlNames.NumberingType, WordNumbering.Read) ?? WordNumbering.None;
             using XmlReader? body = package.OpenXml(main);
             if (body is null)
@@ -220,7 +221,7 @@ internal sealed class DocxFileViewer : IFileViewer
         }
     }
 
-    private static T? ReadPart<T>(DocxPackage package, Dictionary<string, PartRelationship> relationships, string type, Func<XmlReader, T> read)
+    private static T? ReadPart<T>(OoxmlPackage package, Dictionary<string, PartRelationship> relationships, string type, Func<XmlReader, T> read)
         where T : class
     {
         foreach (PartRelationship relationship in relationships.Values)

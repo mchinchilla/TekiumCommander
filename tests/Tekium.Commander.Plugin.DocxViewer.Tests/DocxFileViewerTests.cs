@@ -5,6 +5,7 @@ using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.Testing;
 using Xunit;
+using Tekium.Commander.Plugin.Ooxml;
 
 namespace Tekium.Commander.Plugin.DocxViewer.Tests;
 
@@ -452,7 +453,7 @@ public sealed class DocxFileViewerTests
     [InlineData("/word/media/a%20b.png", "word/", "word/media/a b.png")]
     [InlineData("word/document.xml", "", "word/document.xml")]
     public void TargetsResolveAgainstTheirSource(string target, string folder, string expected) =>
-        Assert.Equal(expected, DocxPackage.Resolve(folder, target));
+        Assert.Equal(expected, OoxmlPackage.Resolve(folder, target));
 
     [Theory]
     [InlineData("width:451.3pt;height:300pt", "width", 451.3)]

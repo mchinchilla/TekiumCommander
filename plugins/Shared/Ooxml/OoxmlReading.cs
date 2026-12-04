@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Xml;
 
-namespace Tekium.Commander.Plugin.DocxViewer;
+namespace Tekium.Commander.Plugin.Ooxml;
 
 /// <summary>
 /// Walking a part with <see cref="XmlReader"/>. Every method that handles an element consumes it: it leaves the reader
@@ -89,14 +89,7 @@ internal static class OoxmlReading
         return several?.ToString() ?? single ?? string.Empty;
     }
 
-    /// <summary>Whether the element is in the main Word namespace, transitional or strict.</summary>
-    internal static bool IsWord(XmlReader reader) =>
-        reader.NamespaceURI is OoxmlNames.Word or OoxmlNames.WordStrict;
-
-    /// <summary>Whether the element is the Word element <paramref name="localName"/>.</summary>
-    internal static bool IsWord(XmlReader reader, string localName) => reader.LocalName == localName && IsWord(reader);
-
-    /// <summary>An attribute by its local name, whatever its namespace (Word writes <c>w:val</c>; some writers drop the prefix).</summary>
+    /// <summary>An attribute by its local name, whatever its namespace (Word writes <c>w:val</c>, a workbook <c>val</c>; some writers drop the prefix).</summary>
     internal static string? Attribute(XmlReader reader, string localName)
     {
         if (!reader.HasAttributes)
@@ -129,7 +122,7 @@ internal static class OoxmlReading
         string? value = null;
         while (reader.MoveToNextAttribute())
         {
-            if (reader.LocalName == localName && reader.NamespaceURI is OoxmlNames.Relationships or OoxmlNames.RelationshipsStrict)
+            if (reader.LocalName == localName && reader.NamespaceURI is PackageNames.Relationships or PackageNames.RelationshipsStrict)
             {
                 value = reader.Value;
                 break;

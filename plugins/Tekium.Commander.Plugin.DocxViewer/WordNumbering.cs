@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Xml;
+using Tekium.Commander.Plugin.Ooxml;
 
 namespace Tekium.Commander.Plugin.DocxViewer;
 
@@ -28,7 +29,7 @@ internal sealed class WordNumbering
         var numbering = new WordNumbering();
         while (reader.Read())
         {
-            if (reader.NodeType != XmlNodeType.Element || !OoxmlReading.IsWord(reader))
+            if (reader.NodeType != XmlNodeType.Element || !WordReading.IsWord(reader))
             {
                 continue;
             }
@@ -210,7 +211,7 @@ internal sealed class WordNumbering
         int depth = reader.Depth;
         while (OoxmlReading.NextChild(reader, depth))
         {
-            if (OoxmlReading.IsWord(reader, "lvl") && OoxmlReading.Integer(reader, "ilvl") is >= 0 and < Levels and int level)
+            if (WordReading.IsWord(reader, "lvl") && OoxmlReading.Integer(reader, "ilvl") is >= 0 and < Levels and int level)
             {
                 levels[level] = ReadLevel(reader, levels[level]);
             }
@@ -233,7 +234,7 @@ internal sealed class WordNumbering
         int depth = reader.Depth;
         while (OoxmlReading.NextChild(reader, depth))
         {
-            if (OoxmlReading.IsWord(reader))
+            if (WordReading.IsWord(reader))
             {
                 level = reader.LocalName switch
                 {
@@ -259,12 +260,12 @@ internal sealed class WordNumbering
             int depth = reader.Depth;
             while (OoxmlReading.NextChild(reader, depth))
             {
-                if (OoxmlReading.IsWord(reader, "abstractNumId"))
+                if (WordReading.IsWord(reader, "abstractNumId"))
                 {
                     abstractId = OoxmlReading.Integer(reader, "val") ?? -1;
                     OoxmlReading.Skip(reader);
                 }
-                else if (OoxmlReading.IsWord(reader, "lvlOverride") && OoxmlReading.Integer(reader, "ilvl") is >= 0 and < Levels and int level)
+                else if (WordReading.IsWord(reader, "lvlOverride") && OoxmlReading.Integer(reader, "ilvl") is >= 0 and < Levels and int level)
                 {
                     if (ReadStartOverride(reader) is int start)
                     {
@@ -293,7 +294,7 @@ internal sealed class WordNumbering
         int depth = reader.Depth;
         while (OoxmlReading.NextChild(reader, depth))
         {
-            if (OoxmlReading.IsWord(reader, "startOverride"))
+            if (WordReading.IsWord(reader, "startOverride"))
             {
                 start = OoxmlReading.Integer(reader, "val");
             }

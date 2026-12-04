@@ -42,7 +42,7 @@ dotnet tool restore >/dev/null
 dotnet publish "$host" -c Release -r "win-$arch" -o "$publish" -p:TekiumVersion="$version" ${feed[@]+"${feed[@]}"} -v quiet -nologo
 
 # What the app looks for next to itself (docs/adr/0025), and the license the font asks for (docs/adr/0027).
-for required in TekiumCommander.exe lang/es.po plugins/archives plugins/sftp plugins/text-viewer plugins/image-viewer plugins/pdf-viewer plugins/pdf-viewer/pdfium.dll plugins/docx-viewer licenses/OpenMono-OFL.txt licenses/PDFium.txt licenses/Velopack-MIT.txt; do
+for required in TekiumCommander.exe lang/es.po plugins/archives plugins/sftp plugins/text-viewer plugins/image-viewer plugins/pdf-viewer plugins/pdf-viewer/pdfium.dll plugins/docx-viewer plugins/xlsx-viewer licenses/OpenMono-OFL.txt licenses/PDFium.txt licenses/Velopack-MIT.txt; do
   if [[ ! -e "$publish/$required" ]]; then
     echo "build.sh: publish output lacks $required" >&2
     exit 1
@@ -90,7 +90,7 @@ if (( ${#apps[@]} < 3 )); then
 fi
 "${check_pe[@]}" "$setup" "${apps[@]}"
 for tree in portable full; do
-  for required in lang/es.po plugins/archives plugins/sftp plugins/text-viewer plugins/image-viewer plugins/pdf-viewer plugins/pdf-viewer/pdfium.dll plugins/docx-viewer licenses/OpenMono-OFL.txt licenses/PDFium.txt licenses/Velopack-MIT.txt; do
+  for required in lang/es.po plugins/archives plugins/sftp plugins/text-viewer plugins/image-viewer plugins/pdf-viewer plugins/pdf-viewer/pdfium.dll plugins/docx-viewer plugins/xlsx-viewer licenses/OpenMono-OFL.txt licenses/PDFium.txt licenses/Velopack-MIT.txt; do
     if [[ -z "$(find "$inside/$tree" -path "*/$required" | head -1)" ]]; then
       echo "build.sh: the $tree package lacks $required" >&2
       exit 1

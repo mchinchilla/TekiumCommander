@@ -1,5 +1,6 @@
 using System.Xml;
 using Tekium.Commander.Abstractions.Viewing;
+using Tekium.Commander.Plugin.Ooxml;
 
 namespace Tekium.Commander.Plugin.DocxViewer;
 
@@ -56,7 +57,7 @@ internal readonly record struct ParagraphProperties
         int depth = reader.Depth;
         while (OoxmlReading.NextChild(reader, depth))
         {
-            if (!OoxmlReading.IsWord(reader))
+            if (!WordReading.IsWord(reader))
             {
                 OoxmlReading.Skip(reader);
                 continue;
@@ -108,11 +109,11 @@ internal readonly record struct ParagraphProperties
         int depth = reader.Depth;
         while (OoxmlReading.NextChild(reader, depth))
         {
-            if (OoxmlReading.IsWord(reader, "numId"))
+            if (WordReading.IsWord(reader, "numId"))
             {
                 properties = properties with { NumberingId = OoxmlReading.Integer(reader, "val") };
             }
-            else if (OoxmlReading.IsWord(reader, "ilvl"))
+            else if (WordReading.IsWord(reader, "ilvl"))
             {
                 properties = properties with { ListLevel = OoxmlReading.Integer(reader, "val") };
             }

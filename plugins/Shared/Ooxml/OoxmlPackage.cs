@@ -1,13 +1,13 @@
 using System.IO.Compression;
 using System.Xml;
 
-namespace Tekium.Commander.Plugin.DocxViewer;
+namespace Tekium.Commander.Plugin.Ooxml;
 
 /// <summary>
-/// A Word document's package: a zip of parts tied by relationships (ECMA-376 part 2). Part names are matched without
+/// An Office Open XML package (a Word document, a workbook): a zip of parts tied by relationships (ECMA-376 part 2). Part names are matched without
 /// regard to case, as the format requires.
 /// </summary>
-internal sealed class DocxPackage : IDisposable
+internal sealed class OoxmlPackage : IDisposable
 {
     /// <summary>Past this an XML part is not read: the document's text would not fit in a viewer anyway.</summary>
     internal const long MaxPartBytes = 256L * 1024 * 1024;
@@ -16,7 +16,7 @@ internal sealed class DocxPackage : IDisposable
     private readonly Dictionary<string, ZipArchiveEntry> _entries = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="content">The whole file. Throws <see cref="InvalidDataException"/> when it is not a zip.</param>
-    public DocxPackage(byte[] content)
+    public OoxmlPackage(byte[] content)
     {
         _zip = new ZipArchive(new MemoryStream(content, writable: false), ZipArchiveMode.Read);
         foreach (ZipArchiveEntry entry in _zip.Entries)
@@ -109,6 +109,23 @@ internal sealed class DocxPackage : IDisposable
         }
 
         return XmlReader.Create(new CappedReadStream(entry.Open(), MaxPartBytes), OoxmlReading.Settings);
+    }
+
+    /// <summary>
+    /// A reader over an XML part of any declared size, and the stream under it: the caller reads what it can use and
+    /// stops before <see cref="MaxPartBytes"/> by watching how far the stream has got (a sheet of millions of cells
+    /// shows its first rows). Null when there is no such part.
+    /// </summary>
+    public XmlReader? OpenLargeXml(string partName, out CappedReadStream? stream)
+    {
+        stream = null;
+        if (!_entries.TryGetValue(partName, out ZipArchiveEntry? entry))
+        {
+            return null;
+        }
+
+        stream = new CappedReadStream(entry.Open(), MaxPartBytes);
+        return XmlReader.Create(stream, OoxmlReading.Settings);
     }
 
     /// <summary>A binary part whole (a picture); null when there is none, or it is larger than <paramref name="maxBytes"/>.</summary>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml;
 using Tekium.Commander.Abstractions.Viewing;
+using Tekium.Commander.Plugin.Ooxml;
 
 namespace Tekium.Commander.Plugin.DocxViewer;
 
@@ -13,7 +14,7 @@ namespace Tekium.Commander.Plugin.DocxViewer;
 /// and links are looked into; of an <c>mc:AlternateContent</c> only the first choice is read, or a text box would show
 /// twice; of a field only its result, never its instruction.
 /// </remarks>
-internal sealed class DocumentReader(DocxPackage package, WordStyles styles, WordNumbering numbering, Dictionary<string, PartRelationship> relationships)
+internal sealed class DocumentReader(OoxmlPackage package, WordStyles styles, WordNumbering numbering, Dictionary<string, PartRelationship> relationships)
 {
     /// <summary>A picture past this is shown as a placeholder.</summary>
     internal const long MaxPictureBytes = 32L * 1024 * 1024;
@@ -55,7 +56,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
         var blocks = new List<DocumentBlock>();
         while (reader.Read())
         {
-            if (reader.NodeType == XmlNodeType.Element && OoxmlReading.IsWord(reader, "body"))
+            if (reader.NodeType == XmlNodeType.Element && WordReading.IsWord(reader, "body"))
             {
                 BlockChildren(reader, blocks, 0);
             }
@@ -65,7 +66,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
     }
 
     private static bool IsAlternateContent(XmlReader reader) =>
-        reader.LocalName == "AlternateContent" && reader.NamespaceURI == OoxmlNames.MarkupCompatibility;
+        reader.LocalName == "AlternateContent" && reader.NamespaceURI == PackageNames.MarkupCompatibility;
 
     /// <summary>
     /// Moves into the first <c>mc:Choice</c> of the <c>mc:AlternateContent</c> the reader is on; false when it has none.
@@ -81,7 +82,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
 
         while (OoxmlReading.NextChild(reader, alternateDepth))
         {
-            if (reader.LocalName == "Choice" && reader.NamespaceURI == OoxmlNames.MarkupCompatibility)
+            if (reader.LocalName == "Choice" && reader.NamespaceURI == PackageNames.MarkupCompatibility)
             {
                 return true;
             }
@@ -153,7 +154,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
             return;
         }
 
-        if (!OoxmlReading.IsWord(reader))
+        if (!WordReading.IsWord(reader))
         {
             OoxmlReading.Skip(reader);
             return;
@@ -186,7 +187,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
             int depth = reader.Depth;
             while (OoxmlReading.NextChild(reader, depth))
             {
-                if (OoxmlReading.IsWord(reader, "pPr"))
+                if (WordReading.IsWord(reader, "pPr"))
                 {
                     // Always the first child: the runs after it start from its style.
                     direct = ParagraphProperties.Read(reader);
@@ -282,7 +283,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
             return;
         }
 
-        if (!OoxmlReading.IsWord(reader))
+        if (!WordReading.IsWord(reader))
         {
             OoxmlReading.Skip(reader);
             return;
@@ -316,7 +317,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
         int depth = reader.Depth;
         while (OoxmlReading.NextChild(reader, depth))
         {
-            if (OoxmlReading.IsWord(reader, "rPr"))
+            if (WordReading.IsWord(reader, "rPr"))
             {
                 // Always the first child: the character style, then the run's own formatting.
                 RunProperties direct = RunProperties.Read(reader);
@@ -352,7 +353,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
             return;
         }
 
-        if (!OoxmlReading.IsWord(reader))
+        if (!WordReading.IsWord(reader))
         {
             OoxmlReading.Skip(reader);
             return;
@@ -451,7 +452,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
         int depth = reader.Depth;
         while (reader.Read() && reader.Depth > depth)
         {
-            if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "t" && !OoxmlReading.IsWord(reader))
+            if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "t" && !WordReading.IsWord(reader))
             {
                 builder.Append(OoxmlReading.Text(reader), properties, link);
             }
@@ -485,7 +486,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
             {
                 AddPicture(OoxmlReading.RelationshipAttribute(reader, "embed"), width, height, anchored);
             }
-            else if (OoxmlReading.IsWord(reader, "txbxContent"))
+            else if (WordReading.IsWord(reader, "txbxContent"))
             {
                 BlockChildren(reader, anchored, tableDepth);
             }
@@ -519,7 +520,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
             {
                 AddPicture(OoxmlReading.RelationshipAttribute(reader, "id"), width, height, anchored);
             }
-            else if (OoxmlReading.IsWord(reader, "txbxContent"))
+            else if (WordReading.IsWord(reader, "txbxContent"))
             {
                 BlockChildren(reader, anchored, tableDepth);
             }
@@ -568,7 +569,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
         if (relationshipId is null
             || !relationships.TryGetValue(relationshipId, out PartRelationship relationship)
             || relationship.External
-            || !relationship.Type.EndsWith(OoxmlNames.ImageType, StringComparison.Ordinal))
+            || !relationship.Type.EndsWith(PackageNames.ImageType, StringComparison.Ordinal))
         {
             return;
         }
@@ -596,7 +597,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
         relationshipId is not null
         && relationships.TryGetValue(relationshipId, out PartRelationship relationship)
         && relationship.External
-        && relationship.Type.EndsWith(OoxmlNames.HyperlinkType, StringComparison.Ordinal)
+        && relationship.Type.EndsWith(PackageNames.HyperlinkType, StringComparison.Ordinal)
             ? relationship.Target
             : null;
 
@@ -645,7 +646,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
                 continue;
             }
 
-            if (!OoxmlReading.IsWord(reader))
+            if (!WordReading.IsWord(reader))
             {
                 OoxmlReading.Skip(reader);
                 continue;
@@ -684,7 +685,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
         int depth = reader.Depth;
         while (OoxmlReading.NextChild(reader, depth))
         {
-            if (OoxmlReading.IsWord(reader, "gridCol"))
+            if (WordReading.IsWord(reader, "gridCol"))
             {
                 widths.Add((OoxmlReading.Number(reader, "w") ?? 0) * PointsPerTwip);
             }
@@ -719,7 +720,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
                 continue;
             }
 
-            if (!OoxmlReading.IsWord(reader))
+            if (!WordReading.IsWord(reader))
             {
                 OoxmlReading.Skip(reader);
                 continue;
@@ -749,7 +750,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
             int depth = reader.Depth;
             while (OoxmlReading.NextChild(reader, depth))
             {
-                if (OoxmlReading.IsWord(reader, "tcPr"))
+                if (WordReading.IsWord(reader, "tcPr"))
                 {
                     span = CellSpan(reader);
                 }
@@ -774,7 +775,7 @@ internal sealed class DocumentReader(DocxPackage package, WordStyles styles, Wor
         int depth = reader.Depth;
         while (OoxmlReading.NextChild(reader, depth))
         {
-            if (OoxmlReading.IsWord(reader, "gridSpan"))
+            if (WordReading.IsWord(reader, "gridSpan"))
             {
                 span = Math.Clamp(OoxmlReading.Integer(reader, "val") ?? 1, 1, 63);
             }

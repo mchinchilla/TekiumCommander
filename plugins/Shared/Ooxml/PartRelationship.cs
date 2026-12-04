@@ -1,4 +1,4 @@
-namespace Tekium.Commander.Plugin.DocxViewer;
+namespace Tekium.Commander.Plugin.Ooxml;
 
 /// <summary>One relationship of a part: what it points to and how.</summary>
 /// <param name="Type">The relationship type, a URI; told apart by its last segment.</param>

@@ -1,4 +1,5 @@
 using System.Xml;
+using Tekium.Commander.Plugin.Ooxml;
 
 namespace Tekium.Commander.Plugin.DocxViewer;
 
@@ -34,7 +35,7 @@ internal sealed class WordStyles
         var styles = new WordStyles();
         while (reader.Read())
         {
-            if (reader.NodeType != XmlNodeType.Element || !OoxmlReading.IsWord(reader))
+            if (reader.NodeType != XmlNodeType.Element || !WordReading.IsWord(reader))
             {
                 continue;
             }
@@ -123,12 +124,12 @@ internal sealed class WordStyles
         int depth = reader.Depth;
         while (OoxmlReading.NextChild(reader, depth))
         {
-            if (OoxmlReading.IsWord(reader, "tblStyle"))
+            if (WordReading.IsWord(reader, "tblStyle"))
             {
                 styleId = OoxmlReading.Attribute(reader, "val");
                 OoxmlReading.Skip(reader);
             }
-            else if (OoxmlReading.IsWord(reader, "tblBorders") && !reader.IsEmptyElement)
+            else if (WordReading.IsWord(reader, "tblBorders") && !reader.IsEmptyElement)
             {
                 int bordersDepth = reader.Depth;
                 while (OoxmlReading.NextChild(reader, bordersDepth))
@@ -218,7 +219,7 @@ internal sealed class WordStyles
         int depth = reader.Depth;
         while (OoxmlReading.NextChild(reader, depth))
         {
-            if (OoxmlReading.IsWord(reader, "pPr"))
+            if (WordReading.IsWord(reader, "pPr"))
             {
                 paragraph = ParagraphProperties.Read(reader);
             }
@@ -242,7 +243,7 @@ internal sealed class WordStyles
         int depth = reader.Depth;
         while (OoxmlReading.NextChild(reader, depth))
         {
-            if (OoxmlReading.IsWord(reader, "rPr"))
+            if (WordReading.IsWord(reader, "rPr"))
             {
                 run = RunProperties.Read(reader);
             }
@@ -270,7 +271,7 @@ internal sealed class WordStyles
             int depth = reader.Depth;
             while (OoxmlReading.NextChild(reader, depth))
             {
-                if (!OoxmlReading.IsWord(reader))
+                if (!WordReading.IsWord(reader))
                 {
                     OoxmlReading.Skip(reader);
                     continue;

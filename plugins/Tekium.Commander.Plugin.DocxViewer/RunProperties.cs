@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml;
 using Tekium.Commander.Abstractions.Viewing;
+using Tekium.Commander.Plugin.Ooxml;
 
 namespace Tekium.Commander.Plugin.DocxViewer;
 
@@ -74,7 +75,7 @@ internal readonly record struct RunProperties
         int depth = reader.Depth;
         while (OoxmlReading.NextChild(reader, depth))
         {
-            if (!OoxmlReading.IsWord(reader))
+            if (!WordReading.IsWord(reader))
             {
                 OoxmlReading.Skip(reader);
                 continue;

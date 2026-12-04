@@ -1,0 +1,5 @@
+{
+  "id": "tekium.viewer.xlsx",
+  "assembly": "Tekium.Commander.Plugin.XlsxViewer.dll",
+  "module": "Tekium.Commander.Plugin.XlsxViewer.XlsxViewerModule"
+}

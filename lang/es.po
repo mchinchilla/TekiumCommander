@@ -933,3 +933,25 @@ msgstr "Página {0} de {1}"
 msgctxt "viewer.document.picture_not_shown"
 msgid "Picture that cannot be shown"
 msgstr "Imagen que no se puede mostrar"
+
+#. Workbook viewer: a cell that holds the boolean true, as spreadsheets write it in each language
+msgctxt "viewer.sheet.true"
+msgid "TRUE"
+msgstr "VERDADERO"
+
+#. Workbook viewer: a cell that holds the boolean false
+msgctxt "viewer.sheet.false"
+msgid "FALSE"
+msgstr "FALSO"
+
+#. Workbook viewer: the sheet had more cells than a viewer holds; {0} is how many rows are shown, from the first
+msgctxt "viewer.sheet.truncated"
+msgid "Only {0:N0} row is shown: the workbook has more cells than the viewer holds."
+msgid_plural "Only the first {0:N0} rows are shown: the workbook has more cells than the viewer holds."
+msgstr[0] "Solo se muestra {0:N0} fila: el libro tiene más celdas de las que caben en el visor."
+msgstr[1] "Solo se muestran las primeras {0:N0} filas: el libro tiene más celdas de las que caben en el visor."
+
+#. Workbook viewer: the cells ran out on earlier sheets, so this one was not read at all
+msgctxt "viewer.sheet.not_read"
+msgid "This sheet is not shown: the workbook has more cells than the viewer holds."
+msgstr "Esta hoja no se muestra: el libro tiene más celdas de las que caben en el visor."

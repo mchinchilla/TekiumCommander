@@ -1,0 +1,59 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:viewing="using:Tekium.Commander.App.Viewing"
+        xmlns:views="using:Tekium.Commander.App.Views"
+        x:Class="Tekium.Commander.App.Views.SheetViewerWindow"
+        x:DataType="viewing:SheetViewerViewModel"
+        x:CompileBindings="True"
+        Title="{Binding Name}"
+        Width="1100" Height="760" MinWidth="360" MinHeight="240"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource TcInkBrush}">
+  <!-- A workbook (docs/adr/0039 §5). Not modal: several can be open. Esc, F3 or F10 close it. The grid lays out in the
+       sheet's own direction; the tabs and the footer follow the interface's. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" BorderBrush="{StaticResource TcHairlineBrush}"
+            BorderThickness="0,1,0,0" Padding="12,6">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="18">
+        <TextBlock Name="AddressText" Text="{Binding Address}" FontFamily="{StaticResource TcMonoFont}" MinWidth="64" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Name="ValueText" Text="{Binding SelectedText}" TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="{Binding FormatName}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="3" Text="{Binding SizeText}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="4" Text="{Binding ZoomText}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" MinWidth="44" TextAlignment="End" />
+      </Grid>
+    </Border>
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" Padding="12,6" IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <PathIcon Data="{StaticResource TcWarningGlyph}" Width="14" Height="14" Foreground="{StaticResource TcWarningBrush}" />
+        <TextBlock Name="NoticeText" Text="{Binding Notice}" Foreground="{StaticResource TcWarningBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+    <ListBox Name="Tabs" DockPanel.Dock="Bottom" ItemsSource="{Binding SheetNames}" SelectedIndex="{Binding SelectedSheet}"
+             Background="{StaticResource TcPanelBrush}" Focusable="False" Padding="8,2"
+             ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+      <ListBox.ItemsPanel>
+        <ItemsPanelTemplate>
+          <StackPanel Orientation="Horizontal" Spacing="2" />
+        </ItemsPanelTemplate>
+      </ListBox.ItemsPanel>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="x:String">
+          <TextBlock Text="{Binding}" Padding="10,3" />
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <!-- Left to right whatever the interface's direction: the grid mirrors a right-to-left sheet itself. -->
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="*,Auto" FlowDirection="LeftToRight">
+      <views:SheetGridView Name="Grid" Source="{Binding}"
+                           MonospaceFontFamily="{StaticResource TcMonoFont}" SelectionBrush="{StaticResource TcAccentBrush}" />
+      <ScrollBar Grid.Column="1" Orientation="Vertical" AllowAutoHide="False"
+                 Maximum="{Binding #Grid.MaxVerticalOffset}" ViewportSize="{Binding #Grid.ViewportHeight}"
+                 SmallChange="20" LargeChange="{Binding #Grid.ViewportHeight}"
+                 Value="{Binding #Grid.VerticalOffset, Mode=TwoWay}" />
+      <ScrollBar Grid.Row="1" Orientation="Horizontal" AllowAutoHide="False"
+                 Maximum="{Binding #Grid.MaxHorizontalOffset}" ViewportSize="{Binding #Grid.ViewportWidth}"
+                 SmallChange="64" LargeChange="{Binding #Grid.ViewportWidth}"
+                 Value="{Binding #Grid.HorizontalOffset, Mode=TwoWay}" />
+    </Grid>
+  </DockPanel>
+</Window>

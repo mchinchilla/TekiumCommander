@@ -1,4 +1,4 @@
-namespace Tekium.Commander.Plugin.DocxViewer;
+namespace Tekium.Commander.Plugin.Ooxml;
 
 /// <summary>
 /// Reads a part of the package up to a limit, and ends there: a zip entry may inflate far beyond what it declares. The
