@@ -43,12 +43,14 @@ public sealed class ArchivesPluginTests : IDisposable
         Assert.False(catalog.TryGetArchiveScheme("a.zip", out _));
     }
 
-    [Fact]
-    public void APackedTarGzIsReadBackThroughTheLoadedPluginAndThePluginIsCollectedAfterUnloading()
+    [Theory]
+    [InlineData("a.tar.gz")]
+    [InlineData("a.tar.bz2")]   // compressed and read back on the plugin's own threads (docs/adr/0043)
+    public void APackedTarIsReadBackThroughTheLoadedPluginAndThePluginIsCollectedAfterUnloading(string name)
     {
         string source = Path.Combine(_folder, "guide.txt");
         File.WriteAllText(source, Text);
-        string archive = Path.Combine(_folder, "a.tar.gz");
+        string archive = Path.Combine(_folder, name);
         var catalog = new ModuleCatalog();
         catalog.Load(new LocalFileSystemModule());
         var host = new PluginHost(catalog);
@@ -62,7 +64,30 @@ public sealed class ArchivesPluginTests : IDisposable
 
         Assert.False(context.IsAlive, "the archives plugin's load context is still referenced after packing and unloading");
         Assert.Empty(catalog.Packers);
-        Assert.False(catalog.TryGetArchiveScheme("a.tar.gz", out _));
+        Assert.False(catalog.TryGetArchiveScheme(name, out _));
+    }
+
+    /// <summary>
+    /// Through the compression library (docs/adr/0043): each provider keeps a thread and an open archive between
+    /// reads, and leaves one of them halfway through a file; unloading must end and release all of it.
+    /// </summary>
+    [Fact]
+    public void A7zAndASolidRarAreReadThroughTheLoadedPluginAndThePluginIsCollectedAfterUnloading()
+    {
+        var catalog = new ModuleCatalog();
+        catalog.Load(new LocalFileSystemModule());
+        var host = new PluginHost(catalog);
+
+        WeakReference context = LoadReadLibraryArchivesAndUnload(host, catalog);
+        for (int i = 0; context.IsAlive && i < 20; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(context.IsAlive, "the archives plugin's load context is still referenced after reading 7z and RAR and unloading");
+        Assert.False(catalog.TryGetFileSystem("7z", out _));
+        Assert.False(catalog.TryGetFileSystem("rar", out _));
     }
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
@@ -93,7 +118,8 @@ public sealed class ArchivesPluginTests : IDisposable
     private static WeakReference LoadPackReadAndUnload(PluginHost host, ModuleCatalog catalog, string source, string archive)
     {
         Assert.Equal(new PluginLoaded("tekium.archives"), host.Load(Archives).Value);
-        Assert.True(catalog.TryGetPacker("a.tar.gz", out IArchivePacker? packer));
+        string name = Path.GetFileName(archive);
+        Assert.True(catalog.TryGetPacker(name, out IArchivePacker? packer));
         Assert.True(catalog.TryGetFileSystem(VfsPath.LocalScheme, out IFileSystemProvider? local));
         var disk = (IWritableFileSystemProvider)local;
 
@@ -108,13 +134,36 @@ public sealed class ArchivesPluginTests : IDisposable
         Assert.IsType<Committed>(output.CommitAsync(new EntrySnapshot(VfsPath.Local(archive), FileEntryKind.File, FileEntryAttributes.None, 0, DateTime.UtcNow.Ticks, null, null), CancellationToken.None).AsTask().GetAwaiter().GetResult().Value);
         output.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
-        Assert.True(catalog.TryGetArchiveScheme("a.tar.gz", out string? scheme));
-        Assert.True(catalog.TryGetFileSystem(scheme, out IFileSystemProvider? targz));
-        Assert.Equal(Text, ReadAll(targz, VfsPath.Inside(VfsPath.Local(archive), scheme) with { Path = "/guide.txt" }));
+        Assert.True(catalog.TryGetArchiveScheme(name, out string? scheme));
+        Assert.True(catalog.TryGetFileSystem(scheme, out IFileSystemProvider? reader));
+        Assert.Equal(Text, ReadAll(reader, VfsPath.Inside(VfsPath.Local(archive), scheme) with { Path = "/guide.txt" }));
         return Assert.IsType<PluginUnloading>(host.UnloadAsync("tekium.archives").GetAwaiter().GetResult().Value).Context;
     }
 
-    /// <summary>Like <see cref="Read"/>, waiting for reads that do not complete inline: inflating may not.</summary>
+    /// <summary>Out of line: nothing here may outlive the call.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference LoadReadLibraryArchivesAndUnload(PluginHost host, ModuleCatalog catalog)
+    {
+        Assert.Equal(new PluginLoaded("tekium.archives"), host.Load(Archives).Value);
+        foreach (string name in (string[])["7Zip.solid.7z", "Rar5.solid.rar"])
+        {
+            string archive = Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
+            Assert.True(catalog.TryGetArchiveScheme(name, out string? scheme));
+            Assert.True(catalog.TryGetFileSystem(scheme, out IFileSystemProvider? reader));
+            VfsPath root = VfsPath.Inside(VfsPath.Local(archive), scheme);
+
+            Assert.Equal(15498, ReadAll(reader, root with { Path = "/тест.txt" }).Length);
+
+            // Left open halfway: the session it holds is the module's to release.
+            IReadHandle half = Assert.IsType<Opened>(reader.OpenReadAsync(root with { Path = "/jpg/test.jpg" }, CancellationToken.None).AsTask().GetAwaiter().GetResult().Value).Handle;
+            Assert.IsType<BytesRead>(half.ReadAsync(new byte[1000], CancellationToken.None).AsTask().GetAwaiter().GetResult().Value);
+            half.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+
+        return Assert.IsType<PluginUnloading>(host.UnloadAsync("tekium.archives").GetAwaiter().GetResult().Value).Context;
+    }
+
+    /// <summary>Like <see cref="Read"/>, waiting for reads that do not complete inline: decoding may not.</summary>
     private static string ReadAll(IFileSystemProvider provider, VfsPath path)
     {
         IReadHandle handle = Assert.IsType<Opened>(provider.OpenReadAsync(path, CancellationToken.None).AsTask().GetAwaiter().GetResult().Value).Handle;

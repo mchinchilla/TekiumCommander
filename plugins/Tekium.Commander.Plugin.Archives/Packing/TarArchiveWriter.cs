@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.IO.Compression;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Abstractions.Packing;
@@ -7,7 +6,7 @@ using Tekium.Commander.Abstractions.Packing;
 namespace Tekium.Commander.Plugin.Archives.Packing;
 
 /// <summary>
-/// A tar being written, optionally through gzip (docs/adr/0042 §3). The standard library's TarWriter refuses a file
+/// A tar being written, optionally through a compressor (docs/adr/0042 §3, 0043 §6). The standard library's TarWriter refuses a file
 /// that cannot seek into an archive that cannot seek, which is every file packed onto a server: this one writes the size
 /// it is given in the header, copies exactly that many bytes, and fails the step otherwise.
 /// </summary>
@@ -19,10 +18,12 @@ internal sealed class TarArchiveWriter : IArchiveWriter
     private readonly Stream _target;
     private bool _finished;
 
-    public TarArchiveWriter(IWriteHandle output, bool gzip)
+    /// <param name="output">The archive.</param>
+    /// <param name="compress">Wraps the archive in the compressor, leaving it open; null for a plain tar.</param>
+    public TarArchiveWriter(IWriteHandle output, Func<Stream, Stream>? compress)
     {
         _output = new OutputStream(output);
-        _target = gzip ? new GZipStream(_output, CompressionLevel.Optimal, leaveOpen: true) : _output;
+        _target = compress is null ? _output : compress(_output);
     }
 
     public async ValueTask<PackResult> AddDirectoryAsync(PackEntry entry, CancellationToken cancellationToken)
@@ -94,7 +95,7 @@ internal sealed class TarArchiveWriter : IArchiveWriter
     {
         try
         {
-            // Two empty blocks end a tar; gzip's trailer, its CRC and length, follows when the compressor closes.
+            // Two empty blocks end a tar; the compressor's trailer, its CRC and length, follows when it closes.
             await _target.WriteAsync(new byte[2 * TarHeaderWriter.Block], cancellationToken).ConfigureAwait(false);
             _finished = true;
             if (!ReferenceEquals(_target, _output))

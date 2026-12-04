@@ -59,6 +59,8 @@
     <!-- Velopack's MIT notice travels with its library (docs/adr/0030); copied from its repository, the package has none. -->
     <None Include="../../packaging/licenses/Velopack-MIT.txt" Link="licenses/Velopack-MIT.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../packaging/licenses/PDFium.txt" Link="licenses/PDFium.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- SharpCompress, in the archives plugin (docs/adr/0043): its MIT notice, from its repository. -->
+    <None Include="../../packaging/licenses/SharpCompress-MIT.txt" Link="licenses/SharpCompress-MIT.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

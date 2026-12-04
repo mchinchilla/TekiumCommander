@@ -43,7 +43,7 @@ dotnet tool restore >/dev/null
 dotnet publish "$host" -c Release -r "osx-$arch" -o "$publish" -p:TekiumVersion="$version" ${feed[@]+"${feed[@]}"} -v quiet -nologo
 
 # What the app looks for next to itself (docs/adr/0025), and the licenses that travel with it (docs/adr/0027, 0030).
-for required in TekiumCommander lang/es.po plugins/archives plugins/sftp plugins/text-viewer plugins/image-viewer plugins/pdf-viewer plugins/pdf-viewer/libpdfium.dylib plugins/docx-viewer plugins/xlsx-viewer plugins/pptx-viewer licenses/OpenMono-OFL.txt licenses/PDFium.txt licenses/Velopack-MIT.txt; do
+for required in TekiumCommander lang/es.po plugins/archives plugins/archives/SharpCompress.dll plugins/sftp plugins/text-viewer plugins/image-viewer plugins/pdf-viewer plugins/pdf-viewer/libpdfium.dylib plugins/docx-viewer plugins/xlsx-viewer plugins/pptx-viewer licenses/OpenMono-OFL.txt licenses/PDFium.txt licenses/Velopack-MIT.txt licenses/SharpCompress-MIT.txt; do
   if [[ ! -e "$publish/$required" ]]; then
     echo "build.sh: publish output lacks $required" >&2
     exit 1
@@ -97,7 +97,7 @@ mkdir -p "$inside"
 ditto -x -k "$portable" "$inside"
 app="$inside/TekiumCommander.app"
 codesign --verify --deep --strict "$app"
-for required in TekiumCommander UpdateMac lang/es.po plugins/archives plugins/sftp plugins/text-viewer plugins/image-viewer plugins/pdf-viewer plugins/pdf-viewer/libpdfium.dylib plugins/docx-viewer plugins/xlsx-viewer plugins/pptx-viewer licenses/OpenMono-OFL.txt licenses/PDFium.txt licenses/Velopack-MIT.txt; do
+for required in TekiumCommander UpdateMac lang/es.po plugins/archives plugins/archives/SharpCompress.dll plugins/sftp plugins/text-viewer plugins/image-viewer plugins/pdf-viewer plugins/pdf-viewer/libpdfium.dylib plugins/docx-viewer plugins/xlsx-viewer plugins/pptx-viewer licenses/OpenMono-OFL.txt licenses/PDFium.txt licenses/Velopack-MIT.txt licenses/SharpCompress-MIT.txt; do
   if [[ ! -e "$app/Contents/MacOS/$required" ]]; then
     echo "build.sh: the app lacks Contents/MacOS/$required" >&2
     exit 1

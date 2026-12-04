@@ -3,13 +3,17 @@ using Tekium.Commander.Abstractions.Packing;
 
 namespace Tekium.Commander.Plugin.Archives.Packing;
 
-/// <summary>TAR, plain or compressed with gzip, through this plugin's own writer (docs/adr/0042 §3).</summary>
-/// <param name="gzip">Whether the tar is compressed with gzip.</param>
-internal sealed class TarPacker(bool gzip) : IArchivePacker
+/// <summary>
+/// TAR, plain or compressed, through this plugin's own writer (docs/adr/0042 §3, 0043 §6).
+/// </summary>
+/// <param name="suffix">The file name suffix it writes.</param>
+/// <param name="formatName">How the format is named.</param>
+/// <param name="compress">Wraps the archive in the compressor; null for a plain tar.</param>
+internal sealed class TarPacker(string suffix, string formatName, Func<Stream, Stream>? compress) : IArchivePacker
 {
-    public string Suffix => gzip ? ".tar.gz" : ".tar";
+    public string Suffix => suffix;
 
-    public string FormatName => gzip ? "TAR.GZ" : "TAR";
+    public string FormatName => formatName;
 
-    public IArchiveWriter Create(IWriteHandle output) => new TarArchiveWriter(output, gzip);
+    public IArchiveWriter Create(IWriteHandle output) => new TarArchiveWriter(output, compress);
 }

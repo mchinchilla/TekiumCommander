@@ -1,6 +1,6 @@
 using Tekium.Commander.Abstractions.Files;
 
-namespace Tekium.Commander.Plugin.Archives.Gzip;
+namespace Tekium.Commander.Plugin.Archives.Compressed;
 
 /// <summary>
 /// The compressed archive as the forward-only <see cref="Stream"/> a decompressor reads. The handle it reads through can

@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Tekium.Commander.Operations.Tests;
 
-/// <summary>Pack, unpack and test (docs/adr/0042), on the local disk with the archives plugin's formats.</summary>
+/// <summary>Pack, unpack and test (docs/adr/0042, 0043), on the local disk with the archives plugin's formats.</summary>
 public sealed class PackTests : IAsyncDisposable
 {
     private static readonly DateTime Written = new(2022, 6, 7, 8, 9, 10, DateTimeKind.Utc);
@@ -39,6 +39,7 @@ public sealed class PackTests : IAsyncDisposable
     [InlineData("pack.zip")]
     [InlineData("pack.tar")]
     [InlineData("pack.tar.gz")]
+    [InlineData("pack.tar.bz2")]
     public async Task WhatIsPackedUnpacksIntoAFolderNamedAfterTheArchive(string name)
     {
         VfsPath archive = Local("out/" + name);
@@ -216,6 +217,7 @@ public sealed class PackTests : IAsyncDisposable
     [InlineData("t.zip")]
     [InlineData("t.tar")]
     [InlineData("t.tar.gz")]
+    [InlineData("t.tar.bz2")]
     public async Task ASoundArchiveTestsClean(string name)
     {
         await _engine.RunAsync(new PackRequest([Local("src/docs"), Local("src/run.sh")], Local(name)));
@@ -231,6 +233,7 @@ public sealed class PackTests : IAsyncDisposable
     [Theory]
     [InlineData("t.zip")]
     [InlineData("t.tar.gz")]
+    [InlineData("t.tar.bz2")]
     public async Task ADamagedArchiveFailsItsTest(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -244,6 +247,30 @@ public sealed class PackTests : IAsyncDisposable
 
         Assert.NotEmpty(tested.Failed);
         Assert.All(tested.Failed, failed => Assert.IsType<Unreadable>(failed.Error.Value));
+    }
+
+    /// <summary>Read only, through the compression library: every file comes out whole, and the test checks each CRC.</summary>
+    [Theory]
+    [InlineData("7Zip.solid.7z")]
+    [InlineData("Rar5.solid.rar")]
+    [InlineData("Rar.solid.rar")]
+    public async Task A7zOrRarUnpacksAndTestsClean(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", name), _folder.Combine(name));
+        string folder = Path.GetFileNameWithoutExtension(name);
+
+        OperationReport unpacked = await _engine.RunAsync(new UnpackRequest([Local(name)], Local("out"), FolderPerArchive: true));
+        OperationReport tested = await _engine.RunAsync(new TestRequest([Local(name)]));
+
+        Assert.Equal(OperationEnd.Completed, unpacked.End);
+        Assert.Empty(unpacked.Failed);
+        Assert.Equal(15498, new FileInfo(_folder.Combine($"out/{folder}/тест.txt")).Length);
+        Assert.Equal(45056, new FileInfo(_folder.Combine($"out/{folder}/exe/test.exe")).Length);
+        Assert.Equal(40372, new FileInfo(_folder.Combine($"out/{folder}/jpg/test.jpg")).Length);
+        Assert.Equal(OperationEnd.Completed, tested.End);
+        Assert.Empty(tested.Failed);
+        Assert.Equal(3, tested.Done);
     }
 
     [Fact]

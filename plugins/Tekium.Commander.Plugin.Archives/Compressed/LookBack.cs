@@ -1,4 +1,4 @@
-namespace Tekium.Commander.Plugin.Archives.Gzip;
+namespace Tekium.Commander.Plugin.Archives.Compressed;
 
 /// <summary>
 /// The last bytes a decompressor produced, so a read a little behind it (the tar index re-reading a header across the

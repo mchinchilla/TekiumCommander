@@ -10,6 +10,10 @@
     <ProjectReference Include="../../src/Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" Private="false" ExcludeAssets="runtime" />
   </ItemGroup>
   <ItemGroup>
+    <!-- 7z, RAR, bzip2 and xz (docs/adr/0043): copied next to the plugin, loaded into its own context. -->
+    <PackageReference Include="SharpCompress" />
+  </ItemGroup>
+  <ItemGroup>
     <None Include="tekium-plugin.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

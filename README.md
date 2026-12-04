@@ -32,8 +32,9 @@ A folder with 100,000 entries appears on screen in about a tenth of a second.
   your history.
 - **One operations queue.** Copy, move, delete and create folders, with progress, cancellation, conflict resolution
   and undo. Bulk copies with conflicts never lose a file.
-- **Archives as folders.** Press Enter on a `.zip`, `.tar` or `.tar.gz` to browse it like a directory. Pack the
-  selection into one with Alt+F5, unpack with Alt+F9, and test archives for damage with Alt+Shift+F9.
+- **Archives as folders.** Press Enter on a `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tar.bz2` or `.tar.xz` to browse
+  it like a directory. Pack the selection into a zip, tar, tar.gz or tar.bz2 with Alt+F5, unpack with Alt+F9, and
+  test archives for damage with Alt+Shift+F9.
 - **Remote over SFTP.** SSH agent support and host-key verification. Copying many small files runs up to 16
   transfers at a time, so on high-latency links it beats the OpenSSH client.
 - **Viewers.** F3 shows any text file, whatever its name, images (PNG, JPEG, GIF, BMP, WebP, ICO) upright and

@@ -32,8 +32,8 @@ entradas aparece en pantalla en una décima de segundo.
   e historial para ir atrás y adelante.
 - **Una sola cola de operaciones.** Copiar, mover, borrar y crear carpetas, con progreso, cancelación, resolución de
   conflictos y deshacer. Una copia masiva con conflictos nunca pierde un archivo.
-- **Archivos comprimidos como carpetas.** Con Enter sobre un `.zip`, un `.tar` o un `.tar.gz` se recorre como un
-  directorio. Alt+F5 empaqueta la selección, Alt+F9 desempaqueta y Alt+Shift+F9 prueba si un archivo está dañado.
+- **Archivos comprimidos como carpetas.** Con Enter sobre un `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tar.bz2` o
+  `.tar.xz` se recorre como un directorio. Alt+F5 empaqueta la selección en zip, tar, tar.gz o tar.bz2, Alt+F9 desempaqueta y Alt+Shift+F9 prueba si un archivo está dañado.
 - **Remoto por SFTP.** Con agente SSH y verificación de claves de host. Al copiar muchos archivos pequeños hace hasta 16
   transferencias a la vez, así que en enlaces con mucha latencia supera al cliente de OpenSSH.
 - **Visores.** F3 muestra cualquier archivo de texto, se llame como se llame, imágenes (PNG, JPEG, GIF, BMP, WebP, ICO)

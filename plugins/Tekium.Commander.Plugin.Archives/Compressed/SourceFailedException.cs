@@ -1,12 +1,12 @@
 using System.Diagnostics.CodeAnalysis;
 using Tekium.Commander.Abstractions.Files;
 
-namespace Tekium.Commander.Plugin.Archives.Gzip;
+namespace Tekium.Commander.Plugin.Archives.Compressed;
 
 /// <summary>
-/// A read of the compressed archive that did not return bytes, carried through <see cref="System.IO.Compression.GZipStream"/>,
-/// whose API is a <see cref="Stream"/>: thrown by <see cref="SourceStream"/> and caught by <see cref="Inflater"/>, which
-/// turns it back into the result it carries (invariant 3). Never leaves the plugin.
+/// A read of the archive that did not return bytes, carried through a decompressor or the compression library, whose
+/// API is a <see cref="Stream"/>: thrown by <see cref="SourceStream"/> and <see cref="Blocking.BlockingSource"/>, and
+/// turned back into the result it carries where the decompressor is called (invariant 3). Never leaves the plugin.
 /// </summary>
 [SuppressMessage(
     "Design",

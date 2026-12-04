@@ -17,4 +17,9 @@
     <!-- The contract suite against a real OpenSSH server (docs/adr/0023). -->
     <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.Sftp/Tekium.Commander.Plugin.Sftp.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- 7z and solid RAR archives from the archives plugin's tests (docs/adr/0043), unpacked and tested by the engine. -->
+    <None Include="../Tekium.Commander.Plugin.Archives.Tests/Fixtures/7Zip.solid.7z;../Tekium.Commander.Plugin.Archives.Tests/Fixtures/Rar5.solid.rar;../Tekium.Commander.Plugin.Archives.Tests/Fixtures/Rar.solid.rar"
+          Link="Fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

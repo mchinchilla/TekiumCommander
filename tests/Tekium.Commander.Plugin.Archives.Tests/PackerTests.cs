@@ -7,7 +7,7 @@ using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Abstractions.Packing;
 using Tekium.Commander.FileSystem;
-using Tekium.Commander.Plugin.Archives.Gzip;
+using Tekium.Commander.Plugin.Archives.Compressed;
 using Tekium.Commander.Plugin.Archives.Packing;
 using Tekium.Commander.Plugin.Archives.Tar;
 using Tekium.Commander.Plugin.Archives.Zip;
@@ -16,7 +16,7 @@ using Xunit;
 namespace Tekium.Commander.Plugin.Archives.Tests;
 
 /// <summary>
-/// Packing into zip, tar and tar.gz (docs/adr/0042): what is written reads back, with this plugin's readers and with
+/// Packing into zip, tar, tar.gz and tar.bz2 (docs/adr/0042, 0043): what is written reads back, with this plugin's readers and with
 /// the reference ones; and a step that fails leaves the archive abandoned, never half-right.
 /// </summary>
 [Collection(ProcessAllocations.Name)]
@@ -33,7 +33,7 @@ public sealed class PackerTests : IDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    public static TheoryData<string> Formats => [".zip", ".tar", ".tar.gz"];
+    public static TheoryData<string> Formats => [".zip", ".tar", ".tar.gz", ".tar.bz2"];
 
     [Theory]
     [MemberData(nameof(Formats))]
@@ -82,7 +82,12 @@ public sealed class PackerTests : IDisposable
         else
         {
             await using FileStream file = File.OpenRead(archive);
-            await using Stream tar = suffix == ".tar" ? file : new GZipStream(file, CompressionMode.Decompress);
+            await using Stream tar = suffix switch
+            {
+                ".tar" => file,
+                ".tar.gz" => new GZipStream(file, CompressionMode.Decompress),
+                _ => new SharpCompress.Compressors.BZip2.BZip2Stream(file, SharpCompress.Compressors.CompressionMode.Decompress, decompressConcatenated: true),
+            };
             await using var reader = new TarReader(tar);
             while (await reader.GetNextEntryAsync(copyData: true, Token) is { } entry)
             {
@@ -112,6 +117,8 @@ public sealed class PackerTests : IDisposable
     [InlineData(".tar", 6)]
     [InlineData(".tar.gz", 4)]
     [InlineData(".tar.gz", 6)]
+    [InlineData(".tar.bz2", 4)]
+    [InlineData(".tar.bz2", 6)]
     public async Task AFileThatIsNotTheSizeItWasAddedWithFailsItsStep(string suffix, int actual)
     {
         IArchivePacker packer = Packer(suffix);
@@ -133,8 +140,9 @@ public sealed class PackerTests : IDisposable
         PackResult failed;
         await using (IArchiveWriter writer = Packer(suffix).Create(output))
         {
-            await using var content = new BytesContent(Random(200_000));
-            failed = await writer.AddFileAsync(new PackEntry("x.bin", 200_000, 0, null), content, Token);
+            // Past one bzip2 block (900 KB of input): bzip2 writes nothing before a block is full.
+            await using var content = new BytesContent(Random(2_000_000));
+            failed = await writer.AddFileAsync(new PackEntry("x.bin", 2_000_000, 0, null), content, Token);
         }
 
         Assert.IsType<NoSpace>(Assert.IsType<OutputNotWritten>(failed.Value).Result.Value);
@@ -145,6 +153,9 @@ public sealed class PackerTests : IDisposable
     [InlineData(".tar.gz", 20)]      // in the gzip header's fixed fields: no longer gzip
     [InlineData(".tar.gz", -6)]      // in the trailer's CRC: every byte inflates, the check fails
     [InlineData(".tar.gz", 400)]     // inside the deflate data
+    [InlineData(".tar.bz2", 2)]      // the bzip2 magic's block size
+    [InlineData(".tar.bz2", 400)]    // inside the first block
+    [InlineData(".tar.bz2", -3)]     // in the stream's combined CRC
     public async Task OneDamagedByteMakesACompressedTarUnreadable(string suffix, int at)
     {
         string archive = await PackAsync(suffix, Sample(Random(50_000)));
@@ -158,20 +169,24 @@ public sealed class PackerTests : IDisposable
         Assert.Equal(UnreadableReason.Damaged, Assert.IsType<Unreadable>(listed.Value).Reason);
     }
 
-    [Fact]
-    public async Task ATruncatedCompressedTarIsUnreadable()
+    [Theory]
+    [InlineData(".tar.gz")]
+    [InlineData(".tar.bz2")]
+    public async Task ATruncatedCompressedTarIsUnreadable(string suffix)
     {
-        string archive = await PackAsync(".tar.gz", Sample(Random(50_000)));
+        string archive = await PackAsync(suffix, Sample(Random(50_000)));
         byte[] bytes = await File.ReadAllBytesAsync(archive, Token);
         await File.WriteAllBytesAsync(archive, bytes[..(bytes.Length - 30)], Token);
 
-        ListResult listed = await Reader(".tar.gz").ListAsync(At(".tar.gz", archive, "/"), Token);
+        ListResult listed = await Reader(suffix).ListAsync(At(suffix, archive, "/"), Token);
 
         Assert.Equal(UnreadableReason.Damaged, Assert.IsType<Unreadable>(listed.Value).Reason);
     }
 
-    [Fact]
-    public async Task ReadingEveryEntryInArchiveOrderInflatesTheArchiveOnceAfterIndexingIt()
+    [Theory]
+    [InlineData(".tar.gz")]
+    [InlineData(".tar.bz2")]
+    public async Task ReadingEveryEntryInArchiveOrderDecodesTheArchiveOnceAfterIndexingIt(string suffix)
     {
         var entries = new List<(PackEntry, byte[]?)>();
         for (int i = 0; i < 40; i++)
@@ -180,12 +195,12 @@ public sealed class PackerTests : IDisposable
             entries.Add((new PackEntry($"f{i:00}.bin", content.Length, Written.Ticks, null), content));
         }
 
-        string archive = await PackAsync(".tar.gz", entries);
-        var reader = new GzipTarFileSystem(new ArchiveLookup(_local));
+        string archive = await PackAsync(suffix, entries);
+        var reader = (CompressedTarFileSystem)Reader(suffix);
         await using (reader)
         {
             await ListAsync(reader, archive, "/");
-            long indexed = reader.Inflated;
+            long indexed = reader.Decoded;
 
             foreach ((PackEntry entry, byte[]? content) in entries)
             {
@@ -194,17 +209,19 @@ public sealed class PackerTests : IDisposable
 
             long tarLength = entries.Sum(e => 512 + ((e.Item1.Size + 511) / 512 * 512)) + 1024;
             Assert.InRange(indexed, tarLength, tarLength + 10_240);   // tar's own padding at most
-            Assert.InRange(reader.Inflated - indexed, 0, tarLength);
+            Assert.InRange(reader.Decoded - indexed, 0, tarLength);
         }
     }
 
-    [Fact]
-    public async Task ReadingBackwardInflatesAgainFromTheStartAndStillReadsRight()
+    [Theory]
+    [InlineData(".tar.gz")]
+    [InlineData(".tar.bz2")]
+    public async Task ReadingBackwardDecodesAgainFromTheStartAndStillReadsRight(string suffix)
     {
         byte[] first = Random(150_000);
         byte[] second = Random(150_000);
-        string archive = await PackAsync(".tar.gz", [(new PackEntry("1.bin", first.Length, 0, null), first), (new PackEntry("2.bin", second.Length, 0, null), second)]);
-        var reader = new GzipTarFileSystem(new ArchiveLookup(_local));
+        string archive = await PackAsync(suffix, [(new PackEntry("1.bin", first.Length, 0, null), first), (new PackEntry("2.bin", second.Length, 0, null), second)]);
+        var reader = (CompressedTarFileSystem)Reader(suffix);
         await using (reader)
         {
             Assert.Equal(second, await ReadAsync(reader, archive, "/2.bin"));
@@ -304,6 +321,16 @@ public sealed class PackerTests : IDisposable
                 Assert.Equal(0, await RunAsync("gzip", "-t", archive));
             }
 
+            if (suffix == ".tar.bz2")
+            {
+                Assert.SkipUnless(await RunsAsync("bzip2", "--help"), "bzip2 is not installed");
+                Assert.Equal(0, await RunAsync("bzip2", "-t", archive));
+
+                // Decompressed by bzip2 itself: not every tar (Windows' own) has bzip2 built in.
+                Assert.Equal(0, await RunAsync("bzip2", "-dk", archive));
+                archive = archive[..^".bz2".Length];
+            }
+
             Assert.Equal(0, await RunAsync("tar", "-xf", archive, "-C", into));
         }
 
@@ -359,8 +386,9 @@ public sealed class PackerTests : IDisposable
     private static IArchivePacker Packer(string suffix) => suffix switch
     {
         ".zip" => new ZipPacker(),
-        ".tar" => new TarPacker(gzip: false),
-        _ => new TarPacker(gzip: true),
+        ".tar" => new TarPacker(".tar", "TAR", null),
+        ".tar.gz" => new TarPacker(".tar.gz", "TAR.GZ", output => new GZipStream(output, CompressionLevel.Optimal, leaveOpen: true)),
+        _ => new TarPacker(".tar.bz2", "TAR.BZ2", output => new Bzip2Output(output)),
     };
 
     private static byte[] Random(int length)
@@ -382,7 +410,16 @@ public sealed class PackerTests : IDisposable
     {
         ".zip" => ZipFileSystem.SchemeName,
         ".tar" => TarFileSystem.SchemeName,
-        _ => GzipTarFileSystem.SchemeName,
+        ".tar.gz" => CompressedTarFileSystem.GzipScheme,
+        _ => CompressedTarFileSystem.Bzip2Scheme,
+    };
+
+    private static string SuffixOf(IFileSystemProvider reader) => reader.Scheme switch
+    {
+        ZipFileSystem.SchemeName => ".zip",
+        TarFileSystem.SchemeName => ".tar",
+        CompressedTarFileSystem.GzipScheme => ".tar.gz",
+        _ => ".tar.bz2",
     };
 
     private static VfsPath At(string suffix, string archive, string inner) =>
@@ -390,7 +427,7 @@ public sealed class PackerTests : IDisposable
 
     private static async Task<string[]> ListAsync(IFileSystemProvider reader, string archive, string inner)
     {
-        string suffix = reader.Scheme switch { ZipFileSystem.SchemeName => ".zip", TarFileSystem.SchemeName => ".tar", _ => ".tar.gz" };
+        string suffix = SuffixOf(reader);
         ListResult result = await reader.ListAsync(At(suffix, archive, inner), Token);
         using DirectoryListing listing = Assert.IsType<Listed>(result.Value).Listing;
         return [.. Enumerable.Range(0, listing.Count).Select(i => $"{listing.GetName(i)}:{listing[i].Kind}:{listing[i].Size}").Order(StringComparer.Ordinal)];
@@ -398,13 +435,13 @@ public sealed class PackerTests : IDisposable
 
     private static async Task<EntrySnapshot> StatAsync(IFileSystemProvider reader, string archive, string inner)
     {
-        string suffix = reader.Scheme switch { ZipFileSystem.SchemeName => ".zip", TarFileSystem.SchemeName => ".tar", _ => ".tar.gz" };
+        string suffix = SuffixOf(reader);
         return Assert.IsType<Found>((await reader.StatAsync(At(suffix, archive, inner), Token)).Value).Entry;
     }
 
     private static async Task<byte[]> ReadAsync(IFileSystemProvider reader, string archive, string inner)
     {
-        string suffix = reader.Scheme switch { ZipFileSystem.SchemeName => ".zip", TarFileSystem.SchemeName => ".tar", _ => ".tar.gz" };
+        string suffix = SuffixOf(reader);
         await using IReadHandle handle = Assert.IsType<Opened>((await reader.OpenReadAsync(At(suffix, archive, inner), Token)).Value).Handle;
         using var content = new MemoryStream();
         byte[] buffer = new byte[10_000];
@@ -420,7 +457,8 @@ public sealed class PackerTests : IDisposable
     {
         ".zip" => new ZipFileSystem(new ArchiveLookup(_local)),
         ".tar" => new TarFileSystem(new ArchiveLookup(_local)),
-        _ => new GzipTarFileSystem(new ArchiveLookup(_local)),
+        ".tar.gz" => new CompressedTarFileSystem(new ArchiveLookup(_local), CompressedTarFileSystem.GzipScheme, () => new GzipDecoder()),
+        _ => new CompressedTarFileSystem(new ArchiveLookup(_local), CompressedTarFileSystem.Bzip2Scheme, ArchivesModule.NewBzip2Decoder),
     };
 
     private async Task<string> PackAsync(string suffix, IReadOnlyList<(PackEntry Entry, byte[]? Content)> entries)

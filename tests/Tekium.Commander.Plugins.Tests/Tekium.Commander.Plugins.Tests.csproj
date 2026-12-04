@@ -23,6 +23,11 @@
     <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.PdfViewer/Tekium.Commander.Plugin.PdfViewer.csproj"
                       ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- A 7z and a solid RAR, read through the loaded plugin: its library and the thread it runs on must unload too. -->
+    <None Include="../Tekium.Commander.Plugin.Archives.Tests/Fixtures/7Zip.solid.7z;../Tekium.Commander.Plugin.Archives.Tests/Fixtures/Rar5.solid.rar"
+          Link="Fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <!-- Lay the plugins out as the app would find them: plugins/<name>/ next to the executable. -->
   <Target Name="CopyTestPlugins" AfterTargets="Build">
     <ItemGroup>
