@@ -1,6 +1,7 @@
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Listing;
+using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.App.Panels;
 using Tekium.Commander.Core.Modules;
 using Tekium.Commander.Core.Paths;
@@ -9,18 +10,18 @@ using Tekium.Commander.Core.Viewing;
 namespace Tekium.Commander.App.Viewing;
 
 /// <summary>
-/// F3 (docs/adr/0035): opens a file in the viewer that recognizes it best, and keeps the viewers open so that a plugin
-/// being unloaded first closes the ones it made (§7). UI thread only.
+/// F3 (docs/adr/0035, 0036): opens a file in the viewer that recognizes it best, and keeps the viewers open so that a
+/// plugin being unloaded first closes the ones that depend on it (§7). UI thread only.
 /// </summary>
 /// <param name="catalog">The providers and the viewers.</param>
 /// <param name="format">Sizes, and the strings the problems are told in.</param>
 internal sealed class ViewersViewModel(ModuleCatalog catalog, RowFormat format)
 {
     private readonly FileViewing _viewing = new(catalog);
-    private readonly List<TextViewerViewModel> _open = [];
+    private readonly List<IOpenViewer> _open = [];
 
     /// <summary>The viewers open now.</summary>
-    public IReadOnlyList<TextViewerViewModel> Open => _open;
+    public IReadOnlyList<IOpenViewer> Open => _open;
 
     /// <summary>Opens <paramref name="path"/>; the caller shows the viewer it returns and closes it through it.</summary>
     /// <param name="path">A file.</param>
@@ -45,13 +46,32 @@ internal sealed class ViewersViewModel(ModuleCatalog catalog, RowFormat format)
         };
     }
 
-    private ViewerReady Show(ViewOpened opened, VfsPath path)
+    private ViewerOpening Show(ViewOpened opened, VfsPath path)
     {
         string name = VfsPaths.TryGetParent(path, out _, out string? child) && child is not null ? child : path.Path;
-        var viewer = new TextViewerViewModel(opened.Text.Document, name, VfsPaths.Display(path), opened.ModuleIds, format, closed => _open.Remove(closed));
+        string location = VfsPaths.Display(path);
+        // The viewer goes to the window with the result, and the window closes it.
+#pragma warning disable CA2000
+        return opened.Content switch
+        {
+            TextView text => ShowText(new TextViewerViewModel(text.Document, name, location, opened.ModuleIds, format, closed => _open.Remove(closed))),
+            ImageView image => ShowImage(new ImageViewerViewModel(image.Document, name, location, opened.ModuleIds, format, closed => _open.Remove(closed))),
+        };
+#pragma warning restore CA2000
+    }
+
+    private TextViewerReady ShowText(TextViewerViewModel viewer)
+    {
         _open.Add(viewer);
         viewer.Start();
-        return new ViewerReady(viewer);
+        return new TextViewerReady(viewer);
+    }
+
+    private ImageViewerReady ShowImage(ImageViewerViewModel viewer)
+    {
+        _open.Add(viewer);
+        viewer.Start();
+        return new ImageViewerReady(viewer);
     }
 
     /// <summary>
@@ -61,7 +81,7 @@ internal sealed class ViewersViewModel(ModuleCatalog catalog, RowFormat format)
     public async Task CloseFromAsync(string moduleId)
     {
         var closing = new List<Task>();
-        foreach (TextViewerViewModel viewer in _open.ToArray())
+        foreach (IOpenViewer viewer in _open.ToArray())
         {
             if (viewer.DependsOn(moduleId))
             {

@@ -95,7 +95,7 @@ public sealed class ViewerWindowTests : IDisposable
     {
         using WindowHarness harness = await OpenAsync();
         ViewerOpening opening = await harness.ViewModel.Viewers!.OpenAsync(VfsPath.Local(Path.Combine(_folder, "notes.cs")));
-        TextViewerViewModel viewer = Assert.IsType<ViewerReady>(opening.Value).Viewer;
+        TextViewerViewModel viewer = Assert.IsType<TextViewerReady>(opening.Value).Viewer;
         var window = new ViewerWindow(viewer);
         window.Show(harness.Window);
         await WindowHarness.Until(() => viewer.LineAt(0) is not null);
@@ -106,7 +106,7 @@ public sealed class ViewerWindowTests : IDisposable
         Assert.True(viewer.Closed.IsCompleted);
         Assert.False(window.IsVisible);
         Assert.Empty(harness.ViewModel.Viewers.Open);
-        Assert.Empty(harness.Catalog.Viewers);
+        Assert.DoesNotContain(harness.Catalog.Viewers, registered => registered.ModuleId == "tekium.viewer.text");
         window = null!;
         viewer = null!;
         opening = default;
@@ -133,7 +133,7 @@ public sealed class ViewerWindowTests : IDisposable
         using WindowHarness harness = await OpenAsync();
 
         ViewerOpening opening = await harness.ViewModel.Viewers!.OpenAsync(VfsPath.Local(Path.Combine(_folder, "big.log")));
-        TextViewerViewModel viewer = Assert.IsType<ViewerReady>(opening.Value).Viewer;
+        TextViewerViewModel viewer = Assert.IsType<TextViewerReady>(opening.Value).Viewer;
 
         // Indexing runs off the UI thread: the window is back before the file is counted.
         Assert.False(viewer.IsComplete);
@@ -150,7 +150,7 @@ public sealed class ViewerWindowTests : IDisposable
         harness.Catalog.TryGetArchiveScheme("a.zip", out string? scheme);
         VfsPath inside = new VfsPath(scheme!, "/inside.txt") with { Container = new VfsContainer(VfsPath.Local(Path.Combine(_folder, "a.zip"))) };
         ViewerOpening opening = await harness.ViewModel.Viewers!.OpenAsync(inside);
-        TextViewerViewModel viewer = Assert.IsType<ViewerReady>(opening.Value).Viewer;
+        TextViewerViewModel viewer = Assert.IsType<TextViewerReady>(opening.Value).Viewer;
         await WindowHarness.Until(() => viewer.LineAt(4000) is not null);
         Assert.Equal("línea 4001  fin", viewer.LineAt(4000));
 
@@ -177,7 +177,7 @@ public sealed class ViewerWindowTests : IDisposable
     {
         var harness = new WindowHarness(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), VfsPath.Local(_folder), plugins: Plugins);
         await harness.ShowAsync();
-        await WindowHarness.Until(() => harness.Catalog.Viewers.Count > 0);
+        await WindowHarness.Until(() => harness.Catalog.Viewers.Count == 2);   // text and image
         await harness.ViewModel.Left.Completed;
         return harness;
     }

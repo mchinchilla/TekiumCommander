@@ -35,7 +35,11 @@ A folder with 100,000 entries appears on screen in about a tenth of a second.
 - **Archives as folders.** Press Enter on a `.zip` or `.tar` to browse it like a directory.
 - **Remote over SFTP.** SSH agent support and host-key verification. Copying many small files runs up to 16
   transfers at a time, so on high-latency links it beats the OpenSSH client.
-- **Plugins.** Archive and SFTP support are plugins. They load after the first frame and can be unloaded cleanly.
+- **Viewers.** F3 shows any text file, whatever its name, and images (PNG, JPEG, GIF, BMP, WebP, ICO) upright and
+  fitted to the window. Large files show their first screen without being read whole, on disk, inside an archive or
+  over SFTP.
+- **Plugins.** Archive and SFTP support and the viewers are plugins. They load after the first frame and can be
+  unloaded cleanly.
 - **Made for every language.** Catalogs are plain gettext `.po` files. Plurals follow CLDR rules, the language
   switches without restarting, layouts are ready for right-to-left scripts, and adding a language needs no
   recompilation. English and Spanish are included.
@@ -102,7 +106,7 @@ Host ─── composition root (Jab) — the only project that knows concrete a
  ├─ FileSystem   local adapter: native bulk listing, trash, RandomAccess copies
  ├─ Plugins      collectible AssemblyLoadContext host
  └─ Abstractions the shared contract: IFileSystemProvider, results as unions
-plugins/ ─ Archives (ZIP, TAR) · SFTP
+plugins/ ─ Archives (ZIP, TAR) · SFTP · Text viewer · Image viewer
 ```
 
 A few rules hold everywhere and are enforced by analyzers and architecture tests:

@@ -8,7 +8,7 @@ caso sea un cambio incompatible**: un plugin compilado contra la versión anteri
 conoce el caso nuevo.
 
 ## Decisión
-- `ContractVersion.Major`/`Minor` en `Abstractions`. Hoy `0.8` (0.2: `ListNamesAsync`, ADR 0012; 0.3: `StatAsync`, `OpenReadAsync` y las interfaces opcionales de escritura y papelera, ADR 0013; 0.4: rutas dentro de archivos comprimidos, `Unreadable`, formatos por sufijo, búsqueda de proveedores y lectura con acceso aleatorio, ADR 0016; 0.5: sistemas remotos, ADR 0022; 0.6: `SecretQuestion.Retry`, ADR 0023; 0.7: transferencias en paralelo, ADR 0024; 0.8: visores, ADR 0035).
+- `ContractVersion.Major`/`Minor` en `Abstractions`. Hoy `0.9` (0.2: `ListNamesAsync`, ADR 0012; 0.3: `StatAsync`, `OpenReadAsync` y las interfaces opcionales de escritura y papelera, ADR 0013; 0.4: rutas dentro de archivos comprimidos, `Unreadable`, formatos por sufijo, búsqueda de proveedores y lectura con acceso aleatorio, ADR 0016; 0.5: sistemas remotos, ADR 0022; 0.6: `SecretQuestion.Retry`, ADR 0023; 0.7: transferencias en paralelo, ADR 0024; 0.8: visores, ADR 0035; 0.9: imágenes, ADR 0036).
 - `Major` sube ante cualquier cambio incompatible, **incluido un caso nuevo en una union pública**. `Minor` sube ante
   adiciones compatibles (un miembro nuevo en un registro, un tipo nuevo).
 - ~~En M4, el manifiesto de cada plugin declara la versión de contrato contra la que compiló.~~ Corregido por

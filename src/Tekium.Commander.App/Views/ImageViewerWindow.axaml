@@ -1,0 +1,36 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:viewing="using:Tekium.Commander.App.Viewing"
+        xmlns:views="using:Tekium.Commander.App.Views"
+        x:Class="Tekium.Commander.App.Views.ImageViewerWindow"
+        x:DataType="viewing:ImageViewerViewModel"
+        x:CompileBindings="True"
+        Title="{Binding Name}"
+        Width="980" Height="720" MinWidth="360" MinHeight="240"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource TcInkBrush}">
+  <!-- An image (docs/adr/0036 §4). Not modal: several can be open. Esc, F3 or F10 close it. The picture is never
+       mirrored: it is the file's content; the footer around it follows the interface's direction. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" BorderBrush="{StaticResource TcHairlineBrush}"
+            BorderThickness="0,1,0,0" Padding="12,6">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="18">
+        <TextBlock Text="{Binding Location}" FontFamily="{StaticResource TcMonoFont}" Foreground="{StaticResource TcMutedBrush}"
+                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding EncodingName}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="{Binding DimensionsText}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="3" Text="{Binding SizeText}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="4" Text="{Binding ZoomText}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" MinWidth="44" TextAlignment="End" />
+      </Grid>
+    </Border>
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" Padding="12,6" IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <PathIcon Data="{StaticResource TcWarningGlyph}" Width="14" Height="14" Foreground="{StaticResource TcWarningBrush}" />
+        <TextBlock Text="{Binding Problem}" Foreground="{StaticResource TcWarningBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+    <views:ImageSurface Name="Surface" FlowDirection="LeftToRight" Margin="12"
+                        Source="{Binding Image}" Orientation="{Binding Orientation}"
+                        StoredWidth="{Binding StoredWidth}" StoredHeight="{Binding StoredHeight}" />
+  </DockPanel>
+</Window>

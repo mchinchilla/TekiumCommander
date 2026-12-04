@@ -908,3 +908,18 @@ msgid "{0} line so far"
 msgid_plural "{0} lines so far"
 msgstr[0] "{0} línea por ahora"
 msgstr[1] "{0} líneas por ahora"
+
+#. Image viewer footer: the image's size in pixels, {0} wide by {1} high
+msgctxt "viewer.image.dimensions"
+msgid "{0} × {1}"
+msgstr "{0} × {1}"
+
+#. Image viewer footer: the zoom, {0} a fraction formatted as a percentage
+msgctxt "viewer.image.zoom"
+msgid "{0:P0}"
+msgstr "{0:P0}"
+
+#. Image viewer: the image is too large to decode; {0} is its size, as in viewer.image.dimensions
+msgctxt "viewer.image.too_large"
+msgid "This image is too large to show: {0} pixels."
+msgstr "Esta imagen es demasiado grande para mostrarla: {0} píxeles."

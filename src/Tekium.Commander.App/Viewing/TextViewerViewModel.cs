@@ -12,7 +12,7 @@ namespace Tekium.Commander.App.Viewing;
 /// room; the file is indexed in the background so the scroll bar grows while the first screen already shows. Every
 /// await resumes on the UI thread, so the state needs no lock.
 /// </summary>
-internal sealed partial class TextViewerViewModel : ObservableObject, IAsyncDisposable
+internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewer, IAsyncDisposable
 {
     /// <summary>Lines read at a time.</summary>
     internal const int BlockSize = 128;
@@ -38,6 +38,7 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IAsyncDisp
     private readonly Queue<int> _blockOrder = new();
     private readonly HashSet<int> _loading = [];
     private readonly List<Task> _running = [];
+    private readonly TaskCompletionSource _closedSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? _closing;
 
     public TextViewerViewModel(ITextDocument document, string name, string location, IReadOnlyList<string> moduleIds, RowFormat format, Action<TextViewerViewModel> closed)
@@ -108,8 +109,8 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IAsyncDisp
     [ObservableProperty]
     public partial int MaxLineLength { get; private set; }
 
-    /// <summary>Done once the document is disposed.</summary>
-    public Task Closed => _closing ?? Task.CompletedTask;
+    /// <summary>Done once the document is disposed; pending until then.</summary>
+    public Task Closed => _closedSource.Task;
 
     /// <summary>Starts indexing in the background.</summary>
     public void Start() => Track(IndexAsync());
@@ -164,6 +165,7 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IAsyncDisp
         _stop.Dispose();
         _blocks.Clear();
         _closed(this);
+        _closedSource.SetResult();
     }
 
     /// <summary>Keeps <paramref name="task"/> until it ends, so closing waits for it. It may end on any thread.</summary>

@@ -106,6 +106,7 @@ internal sealed class FileViewing(ModuleCatalog catalog)
         return view switch
         {
             TextView text => new ViewOpened(text, Holders(chosen.ModuleId, path)),
+            ImageView image => new ViewOpened(image, Holders(chosen.ModuleId, path)),
             NotFound notFound => notFound,
             NotAFile notAFile => notAFile,
             Denied denied => denied,

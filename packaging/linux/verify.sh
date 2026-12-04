@@ -31,7 +31,7 @@ docker run --rm --name "tekium-linux-contents-$arch" -v "$appimage:/app.AppImage
   echo 'desktop entry:'; grep -E '^(Name|Exec|Icon|Categories)=' *.desktop | sed 's/^/  /'
   echo \"icon: \$(ls *.png)\"
   app=\"\$(dirname \"\$(find . -name TekiumCommander -type f -perm -u+x | head -1)\")\"
-  for f in lang/es.po plugins/archives plugins/sftp plugins/text-viewer licenses/OpenMono-OFL.txt licenses/Velopack-MIT.txt; do
+  for f in lang/es.po plugins/archives plugins/sftp plugins/text-viewer plugins/image-viewer licenses/OpenMono-OFL.txt licenses/Velopack-MIT.txt; do
     [[ -e \"\$app/\$f\" ]] || { echo \"verify.sh: the AppImage lacks \$f\" >&2; exit 1; }
   done
   echo 'contents: lang, plugins, licenses'"

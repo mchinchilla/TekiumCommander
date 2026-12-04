@@ -1,0 +1,5 @@
+{
+  "id": "tekium.viewer.image",
+  "assembly": "Tekium.Commander.Plugin.ImageViewer.dll",
+  "module": "Tekium.Commander.Plugin.ImageViewer.ImageViewerModule"
+}

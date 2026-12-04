@@ -22,6 +22,8 @@
                       ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.TextViewer/Tekium.Commander.Plugin.TextViewer.csproj"
                       ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.ImageViewer/Tekium.Commander.Plugin.ImageViewer.csproj"
+                      ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
   <!-- The same plugin also laid out as the app finds it, plugins/archives/, for the window to load on its own. -->
   <Target Name="CopyArchivesPlugin" AfterTargets="Build">
@@ -41,6 +43,11 @@
       <ViewerArchivesOutput Include="../../plugins/Tekium.Commander.Plugin.Archives/bin/$(Configuration)/$(TargetFramework)/*" />
     </ItemGroup>
     <Copy SourceFiles="@(ViewerArchivesOutput)" DestinationFolder="$(OutDir)viewer-plugins/archives/" SkipUnchangedFiles="true" />
+    <!-- And the image viewer (docs/adr/0036). -->
+    <ItemGroup>
+      <ImageViewerOutput Include="../../plugins/Tekium.Commander.Plugin.ImageViewer/bin/$(Configuration)/$(TargetFramework)/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ImageViewerOutput)" DestinationFolder="$(OutDir)viewer-plugins/image-viewer/" SkipUnchangedFiles="true" />
   </Target>
   <!-- The SFTP plugin in a folder of its own, for the window tests against the OpenSSH test server. -->
   <Target Name="CopySftpPlugin" AfterTargets="Build">

@@ -296,10 +296,15 @@ internal sealed partial class MainWindow : Window
 
         switch (await viewers.OpenAsync(file))
         {
-            case ViewerReady ready:
-                var window = new ViewerWindow(ready.Viewer) { FlowDirection = FlowDirection };
-                WindowLook.CopyShape(this, window);
-                window.Show(this);
+            case TextViewerReady text:
+                var textWindow = new ViewerWindow(text.Viewer) { FlowDirection = FlowDirection };
+                WindowLook.CopyShape(this, textWindow);
+                textWindow.Show(this);
+                break;
+            case ImageViewerReady image:
+                var imageWindow = new ImageViewerWindow(image.Viewer) { FlowDirection = FlowDirection };
+                WindowLook.CopyShape(this, imageWindow);
+                imageWindow.Show(this);
                 break;
             case ViewerProblem problem:
                 await _prompts.ShowViewProblemAsync(problem.Message);
