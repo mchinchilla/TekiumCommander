@@ -77,6 +77,7 @@
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.TextViewer/Tekium.Commander.Plugin.TextViewer.csproj" Folder="text-viewer" />
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.ImageViewer/Tekium.Commander.Plugin.ImageViewer.csproj" Folder="image-viewer" />
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.PdfViewer/Tekium.Commander.Plugin.PdfViewer.csproj" Folder="pdf-viewer" />
+    <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.DocxViewer/Tekium.Commander.Plugin.DocxViewer.csproj" Folder="docx-viewer" />
     <ProjectReference Include="@(TekiumPlugin)" ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
 

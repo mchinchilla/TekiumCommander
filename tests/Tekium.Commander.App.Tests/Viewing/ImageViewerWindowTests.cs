@@ -227,7 +227,7 @@ public sealed class ImageViewerWindowTests : IDisposable
     {
         var harness = new WindowHarness(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), VfsPath.Local(_folder), plugins: Plugins);
         await harness.ShowAsync();
-        await WindowHarness.Until(() => harness.Catalog.Viewers.Count == 3);   // text, image and PDF
+        await WindowHarness.Until(() => harness.Catalog.Viewers.Count == ViewerPlugins.Count);
         await harness.ViewModel.Left.Completed;
         return harness;
     }

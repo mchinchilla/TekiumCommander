@@ -930,3 +930,8 @@ msgstr ""
 msgctxt "viewer.pages.position"
 msgid "Page {0} of {1}"
 msgstr ""
+
+#. Document viewer: in place of a picture the viewer cannot decode (EMF, WMF, a damaged image)
+msgctxt "viewer.document.picture_not_shown"
+msgid "Picture that cannot be shown"
+msgstr ""

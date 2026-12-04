@@ -1,0 +1,5 @@
+{
+  "id": "tekium.viewer.docx",
+  "assembly": "Tekium.Commander.Plugin.DocxViewer.dll",
+  "module": "Tekium.Commander.Plugin.DocxViewer.DocxViewerModule"
+}

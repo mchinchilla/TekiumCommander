@@ -306,6 +306,11 @@ internal sealed partial class MainWindow : Window
                 WindowLook.CopyShape(this, pagesWindow);
                 pagesWindow.Show(this);
                 break;
+            case RichTextViewerReady rich:
+                var richWindow = new RichTextViewerWindow(rich.Viewer) { FlowDirection = FlowDirection };
+                WindowLook.CopyShape(this, richWindow);
+                richWindow.Show(this);
+                break;
             case ImageViewerReady image:
                 var imageWindow = new ImageViewerWindow(image.Viewer) { FlowDirection = FlowDirection };
                 WindowLook.CopyShape(this, imageWindow);

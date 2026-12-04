@@ -928,3 +928,8 @@ msgstr "Esta imagen es demasiado grande para mostrarla: {0} píxeles."
 msgctxt "viewer.pages.position"
 msgid "Page {0} of {1}"
 msgstr "Página {0} de {1}"
+
+#. Document viewer: in place of a picture the viewer cannot decode (EMF, WMF, a damaged image)
+msgctxt "viewer.document.picture_not_shown"
+msgid "Picture that cannot be shown"
+msgstr "Imagen que no se puede mostrar"

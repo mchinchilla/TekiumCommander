@@ -26,6 +26,8 @@
                       ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.PdfViewer/Tekium.Commander.Plugin.PdfViewer.csproj"
                       ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.DocxViewer/Tekium.Commander.Plugin.DocxViewer.csproj"
+                      ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
   <!-- The same plugin also laid out as the app finds it, plugins/archives/, for the window to load on its own. -->
   <Target Name="CopyArchivesPlugin" AfterTargets="Build">
@@ -55,6 +57,11 @@
       <PdfViewerOutput Include="../../plugins/Tekium.Commander.Plugin.PdfViewer/bin/$(Configuration)/$(TargetFramework)/**/*" />
     </ItemGroup>
     <Copy SourceFiles="@(PdfViewerOutput)" DestinationFiles="@(PdfViewerOutput->'$(OutDir)viewer-plugins/pdf-viewer/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <!-- And the Word viewer (docs/adr/0038). -->
+    <ItemGroup>
+      <DocxViewerOutput Include="../../plugins/Tekium.Commander.Plugin.DocxViewer/bin/$(Configuration)/$(TargetFramework)/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(DocxViewerOutput)" DestinationFolder="$(OutDir)viewer-plugins/docx-viewer/" SkipUnchangedFiles="true" />
   </Target>
   <!-- The SFTP plugin in a folder of its own, for the window tests against the OpenSSH test server. -->
   <Target Name="CopySftpPlugin" AfterTargets="Build">

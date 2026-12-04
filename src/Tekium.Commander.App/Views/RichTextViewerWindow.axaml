@@ -1,0 +1,42 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:viewing="using:Tekium.Commander.App.Viewing"
+        xmlns:views="using:Tekium.Commander.App.Views"
+        x:Class="Tekium.Commander.App.Views.RichTextViewerWindow"
+        x:DataType="viewing:RichTextViewerViewModel"
+        x:CompileBindings="True"
+        Title="{Binding Name}"
+        Width="900" Height="900" MinWidth="360" MinHeight="240"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource TcInkBrush}">
+  <!-- Formatted text, reflowed to the window (docs/adr/0038 §4). Not modal: several can be open. Esc, F3 or F10 close
+       it. The document sits on a sheet of paper; each paragraph keeps its own direction, the footer follows the
+       interface's. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" BorderBrush="{StaticResource TcHairlineBrush}"
+            BorderThickness="0,1,0,0" Padding="12,6">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="18">
+        <TextBlock Text="{Binding Location}" FontFamily="{StaticResource TcMonoFont}" Foreground="{StaticResource TcMutedBrush}"
+                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding FormatName}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="{Binding SizeText}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="3" Text="{Binding ZoomText}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" MinWidth="44" TextAlignment="End" />
+      </Grid>
+    </Border>
+    <ScrollViewer Name="Scroller" Focusable="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Visible"
+                  AllowAutoHide="False">
+      <ItemsControl Name="Sheet" ItemsSource="{Binding Items}" Background="White" FlowDirection="LeftToRight" Margin="12">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <VirtualizingStackPanel />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="viewing:DocumentItem">
+            <views:DocumentBlockView Item="{Binding}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

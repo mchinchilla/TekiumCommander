@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- F3 for Word documents (docs/adr/0038): reads the package and hands the app formatted text to lay out. No
+       dependencies but the BCL's zip and XML readers. A plugin: built into its own folder, loaded into a collectible
+       context, never referenced by the app. -->
+  <PropertyGroup>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The contract comes from the host, never copied next to the plugin (invariant 6). -->
+    <ProjectReference Include="../../src/Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="tekium-plugin.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tekium.Commander.Plugin.DocxViewer.Tests" />
+  </ItemGroup>
+</Project>

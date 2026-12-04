@@ -51,4 +51,25 @@ internal static class ImageDecoding
         }
 #pragma warning restore CA2000
     }
+
+    /// <summary>
+    /// Decodes <paramref name="content"/> to <paramref name="width"/> pixels across, keeping its proportions: a picture
+    /// in a document is shown at the size the document gives it, never at the size it was stored.
+    /// </summary>
+    public static ImageDecodeResult DecodeToWidth(ReadOnlyMemory<byte> content, int width)
+    {
+        using var stream = new MemoryStream(content.ToArray(), writable: false);
+        // The bitmap goes to the caller with the result.
+#pragma warning disable CA2000
+        try
+        {
+            return new DecodedImage(Bitmap.DecodeToWidth(stream, width, BitmapInterpolationMode.HighQuality));
+        }
+        catch (ArgumentException)
+        {
+            // As in Decode: the codec's only way of saying it made nothing of the bytes.
+            return new ImageUndecodable();
+        }
+#pragma warning restore CA2000
+    }
 }
