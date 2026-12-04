@@ -9,6 +9,7 @@ using Tekium.Commander.App.Operations;
 using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.Startup;
 using Tekium.Commander.App.ViewModels;
+using Tekium.Commander.App.Viewing;
 using Tekium.Commander.Core.Modules;
 using Tekium.Commander.Core.Settings;
 
@@ -48,6 +49,7 @@ internal sealed partial class MainWindow : Window
         LeftPanel.Activated += (_, _) => viewModel.Activate(viewModel.Left);
         RightPanel.Activated += (_, _) => viewModel.Activate(viewModel.Right);
         QuitButton.Click += (_, _) => Close();
+        ViewButton.Click += async (_, _) => await ViewAsync();
         SettingsButton.Click += async (_, _) => await OpenSettingsAsync();
         ApplyLook(viewModel.Settings.Appearance, initial: true);
         // The toolbar itself after the first frame (OnOpened): here only the menu's wording.
@@ -274,6 +276,40 @@ internal sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// F3: the file under the cursor in the viewer that recognizes it, in a window of its own; or why it cannot be shown
+    /// (docs/adr/0035). On a folder or "..", nothing.
+    /// </summary>
+    private async Task ViewAsync()
+    {
+        if (_viewModel?.Viewers is not { } viewers || _prompts is null)
+        {
+            return;
+        }
+
+        PanelViewModel active = _viewModel.Active;
+        active.EndTypeAhead();
+        if (active.CursorFile() is not { } file)
+        {
+            return;
+        }
+
+        switch (await viewers.OpenAsync(file))
+        {
+            case ViewerReady ready:
+                var window = new ViewerWindow(ready.Viewer) { FlowDirection = FlowDirection };
+                WindowLook.CopyShape(this, window);
+                window.Show(this);
+                break;
+            case ViewerProblem problem:
+                await _prompts.ShowViewProblemAsync(problem.Message);
+                ActiveView.FocusRows();
+                break;
+            case ViewerNothing:
+                break;
+        }
+    }
+
     /// <summary>Settings over the window; the cursor row has the keyboard again once it closes.</summary>
     private async Task OpenSettingsAsync()
     {
@@ -397,6 +433,11 @@ internal sealed partial class MainWindow : Window
             case Key.Space when !inTextBox && e.KeyModifiers == KeyModifiers.None && !active.IsTypingAhead:
                 e.Handled = true;
                 active.ToggleMarkAndMove(0);
+                break;
+            // The file under the cursor in its viewer (docs/adr/0035).
+            case Key.F3 when !inTextBox && e.KeyModifiers == KeyModifiers.None:
+                e.Handled = true;
+                await ViewAsync();
                 break;
             // Operations (docs/adr/0013). Each asks first, so none acts on a key typed in a text box.
             case Key.F5 when !inTextBox && e.KeyModifiers == KeyModifiers.None:

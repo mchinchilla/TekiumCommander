@@ -884,3 +884,27 @@ msgstr "Mostrar etiquetas"
 msgctxt "settings.toolbar.buttons"
 msgid "Buttons:"
 msgstr "Botones:"
+
+#. F3 on a file no installed viewer recognizes (a binary file, or a format whose viewer is missing)
+msgctxt "viewer.no_viewer"
+msgid "No installed viewer can show this file."
+msgstr "Ningún visor instalado puede mostrar este archivo."
+
+#. Title of the dialog saying why F3 cannot show a file
+msgctxt "viewer.problem.title"
+msgid "Cannot view the file"
+msgstr "No se puede ver el archivo"
+
+#. Viewer footer: lines in the file, once all are counted
+msgctxt "viewer.status.lines"
+msgid "{0} line"
+msgid_plural "{0} lines"
+msgstr[0] "{0} línea"
+msgstr[1] "{0} líneas"
+
+#. Viewer footer while a large file is still being counted: lines found so far
+msgctxt "viewer.status.counting"
+msgid "{0} line so far"
+msgid_plural "{0} lines so far"
+msgstr[0] "{0} línea por ahora"
+msgstr[1] "{0} líneas por ahora"

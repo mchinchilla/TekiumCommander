@@ -40,7 +40,7 @@ dotnet tool restore >/dev/null
 dotnet publish "$host" -c Release -r "linux-$arch" -o "$publish" -p:TekiumVersion="$version" ${feed[@]+"${feed[@]}"} -v quiet -nologo
 
 # What the app looks for next to itself (docs/adr/0025), and the licenses that travel with it (docs/adr/0027, 0030).
-for required in TekiumCommander lang/es.po plugins/archives plugins/sftp licenses/OpenMono-OFL.txt licenses/Velopack-MIT.txt; do
+for required in TekiumCommander lang/es.po plugins/archives plugins/sftp plugins/text-viewer licenses/OpenMono-OFL.txt licenses/Velopack-MIT.txt; do
   if [[ ! -e "$publish/$required" ]]; then
     echo "build.sh: publish output lacks $required" >&2
     exit 1

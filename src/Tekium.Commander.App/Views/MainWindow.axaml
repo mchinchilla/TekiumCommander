@@ -45,9 +45,9 @@
       </Grid>
     </Border>
 
-    <!-- Function keys: F5-F8 run the operations (docs/adr/0013); F3 and F4 stay disabled until the viewer and editor plugins. -->
+    <!-- Function keys: F3 views (docs/adr/0035), F5-F8 run the operations (docs/adr/0013); F4 stays disabled until the editor. -->
     <UniformGrid DockPanel.Dock="Bottom" Rows="1" Margin="4,6">
-      <Button Classes="fkey" IsEnabled="False" Focusable="False">
+      <Button Classes="fkey" Name="ViewButton" Focusable="False">
         <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F3" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysView}" /></StackPanel>
       </Button>
       <Button Classes="fkey" IsEnabled="False" Focusable="False">

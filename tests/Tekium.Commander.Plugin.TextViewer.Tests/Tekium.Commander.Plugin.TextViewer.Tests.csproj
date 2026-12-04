@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The text viewer plugin, referenced directly: these test its logic. Loading it as a plugin is tested in
+       Tekium.Commander.Plugins.Tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" />
+    <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.TextViewer/Tekium.Commander.Plugin.TextViewer.csproj" />
+  </ItemGroup>
+</Project>

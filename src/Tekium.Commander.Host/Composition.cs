@@ -7,6 +7,7 @@ using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.Settings;
 using Tekium.Commander.App.Updates;
 using Tekium.Commander.App.ViewModels;
+using Tekium.Commander.App.Viewing;
 using Tekium.Commander.Core.Localization;
 using Tekium.Commander.Core.Modules;
 using Tekium.Commander.Core.Settings;
@@ -36,6 +37,7 @@ namespace Tekium.Commander.Host;
 [Singleton(typeof(SettingsViewModel), Factory = nameof(CreateSettings))]
 [Singleton(typeof(IAppUpdater), Factory = nameof(CreateUpdater))]
 [Singleton(typeof(UpdatesViewModel), Factory = nameof(CreateUpdates))]
+[Singleton(typeof(ViewersViewModel))]
 [Singleton(typeof(MainWindowViewModel))]
 internal sealed partial class Composition
 {

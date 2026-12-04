@@ -73,6 +73,7 @@
   <ItemGroup>
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.Archives/Tekium.Commander.Plugin.Archives.csproj" Folder="archives" />
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.Sftp/Tekium.Commander.Plugin.Sftp.csproj" Folder="sftp" />
+    <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.TextViewer/Tekium.Commander.Plugin.TextViewer.csproj" Folder="text-viewer" />
     <ProjectReference Include="@(TekiumPlugin)" ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
 

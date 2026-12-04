@@ -20,6 +20,8 @@
     <!-- Built first, never referenced: loaded only by the window, in its own context. -->
     <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.Sftp/Tekium.Commander.Plugin.Sftp.csproj"
                       ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.TextViewer/Tekium.Commander.Plugin.TextViewer.csproj"
+                      ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
   <!-- The same plugin also laid out as the app finds it, plugins/archives/, for the window to load on its own. -->
   <Target Name="CopyArchivesPlugin" AfterTargets="Build">
@@ -27,6 +29,18 @@
       <ArchivesOutput Include="../../plugins/Tekium.Commander.Plugin.Archives/bin/$(Configuration)/$(TargetFramework)/*" />
     </ItemGroup>
     <Copy SourceFiles="@(ArchivesOutput)" DestinationFolder="$(OutDir)plugins/archives/" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- The text viewer plugin in a folder of its own, for F3 on the real window (docs/adr/0035). -->
+  <Target Name="CopyTextViewerPlugin" AfterTargets="Build">
+    <ItemGroup>
+      <TextViewerOutput Include="../../plugins/Tekium.Commander.Plugin.TextViewer/bin/$(Configuration)/$(TargetFramework)/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(TextViewerOutput)" DestinationFolder="$(OutDir)viewer-plugins/text-viewer/" SkipUnchangedFiles="true" />
+    <!-- With the archives plugin beside it: a file viewed inside a zip holds both. -->
+    <ItemGroup>
+      <ViewerArchivesOutput Include="../../plugins/Tekium.Commander.Plugin.Archives/bin/$(Configuration)/$(TargetFramework)/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ViewerArchivesOutput)" DestinationFolder="$(OutDir)viewer-plugins/archives/" SkipUnchangedFiles="true" />
   </Target>
   <!-- The SFTP plugin in a folder of its own, for the window tests against the OpenSSH test server. -->
   <Target Name="CopySftpPlugin" AfterTargets="Build">

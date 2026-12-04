@@ -10,6 +10,7 @@ using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.Startup;
 using Tekium.Commander.App.Tests.Localization;
 using Tekium.Commander.App.ViewModels;
+using Tekium.Commander.App.Viewing;
 using Tekium.Commander.App.Views;
 using Tekium.Commander.Core.Modules;
 using Tekium.Commander.Core.Settings;
@@ -68,7 +69,8 @@ internal sealed class WindowHarness : IDisposable
         Queue = new OperationQueue(catalog, TimeProvider.System);
         Operations = new OperationsViewModel(Queue, catalog, format.Strings);
         ViewModel = new MainWindowViewModel(_left, _right, Operations, format, languages ?? RepositoryCatalogs.Open(),
-            new SettingsViewModel(format.Strings, null, settings ?? AppSettings.Default))
+            new SettingsViewModel(format.Strings, null, settings ?? AppSettings.Default),
+            viewers: new ViewersViewModel(catalog, format))
         {
             SystemLanguage = system ?? CultureInfo.CurrentUICulture,
         };

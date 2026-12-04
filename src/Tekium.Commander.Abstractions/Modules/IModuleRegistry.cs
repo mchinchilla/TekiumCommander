@@ -1,5 +1,6 @@
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Prompts;
+using Tekium.Commander.Abstractions.Viewing;
 
 namespace Tekium.Commander.Abstractions.Modules;
 
@@ -29,6 +30,13 @@ public interface IModuleRegistry
     /// <returns>Whether the scheme was free as a remote scheme.</returns>
     /// <exception cref="ArgumentException">No scheme, or the port is not 1 to 65535.</exception>
     RegistrationResult AddRemoteScheme(RemoteScheme scheme);
+
+    /// <summary>
+    /// Offers a viewer for F3 (docs/adr/0035). Viewers coexist: for each file the most confident one opens it, so there
+    /// is nothing to clash over (contract 0.8).
+    /// </summary>
+    /// <param name="viewer">The viewer.</param>
+    void AddViewer(IFileViewer viewer);
 
     /// <summary>
     /// Asks the user what only they can answer: trusting a server's key, a password or a passphrase. Safe to keep for

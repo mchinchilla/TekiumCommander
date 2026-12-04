@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
+using Tekium.Commander.App.Viewing;
 using Tekium.Commander.Core.Localization;
 
 namespace Tekium.Commander.App.ViewModels;
@@ -16,9 +17,10 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private readonly LanguageCatalogs _catalogs;
     private bool _showingSaved;
 
-    public MainWindowViewModel(PanelViewModel left, PanelViewModel right, OperationsViewModel operations, RowFormat format, LanguageCatalogs catalogs, SettingsViewModel settings, UpdatesViewModel? updates = null)
+    public MainWindowViewModel(PanelViewModel left, PanelViewModel right, OperationsViewModel operations, RowFormat format, LanguageCatalogs catalogs, SettingsViewModel settings, UpdatesViewModel? updates = null, ViewersViewModel? viewers = null)
     {
         Settings = settings;
+        Viewers = viewers;
         Updates = updates;
         if (updates is not null)
         {
@@ -40,6 +42,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         FlowDirection = DirectionOf(strings.Language);
         ShowHidden = settings.ShowHidden;   // before the left panel starts listing in Main; saving the same value writes nothing
     }
+
+    /// <summary>F3 and the viewer windows open (docs/adr/0035); none in tests that do not need it.</summary>
+    public ViewersViewModel? Viewers { get; }
 
     /// <summary>The app updating itself (docs/adr/0032); none in tests that do not need it.</summary>
     public UpdatesViewModel? Updates { get; }

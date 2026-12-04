@@ -1,6 +1,7 @@
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Modules;
 using Tekium.Commander.Abstractions.Prompts;
+using Tekium.Commander.Abstractions.Viewing;
 using Xunit;
 
 namespace Tekium.Commander.Plugin.Archives.Tests;
@@ -58,6 +59,8 @@ public sealed class ArchivesModuleTests
         }
 
         public RegistrationResult AddRemoteScheme(RemoteScheme scheme) => throw new InvalidOperationException("The archives module serves no remote scheme.");
+
+        public void AddViewer(IFileViewer viewer) => throw new InvalidOperationException("The archives module offers no viewer.");
 
         public IUserPrompts Prompts { get; } = new NoPrompts();
 

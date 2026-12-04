@@ -1,0 +1,5 @@
+{
+  "id": "tekium.viewer.text",
+  "assembly": "Tekium.Commander.Plugin.TextViewer.dll",
+  "module": "Tekium.Commander.Plugin.TextViewer.TextViewerModule"
+}

@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Modules;
 using Tekium.Commander.Abstractions.Prompts;
+using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.Core.Paths;
 
 namespace Tekium.Commander.Core.Modules;
@@ -21,7 +22,7 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
 {
     private readonly Lock _gate = new();
     private volatile Snapshot _snapshot = new(
-        new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), []);
+        new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), [], []);
 
     /// <summary>A catalog whose modules keep nothing on disk and whose questions are declined until a window attaches.</summary>
     public ModuleCatalog()
@@ -36,6 +37,9 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
 
     /// <summary>Ids of the loaded modules, in load order.</summary>
     public IReadOnlyList<string> ModuleIds => _snapshot.ModuleIds;
+
+    /// <summary>The viewers offered for F3, in registration order (docs/adr/0035).</summary>
+    public IReadOnlyList<RegisteredViewer> Viewers => _snapshot.Viewers;
 
     /// <summary>Lets <paramref name="module"/> register its contributions.</summary>
     /// <param name="module">The module to load.</param>
@@ -69,6 +73,7 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
                 Without(current.FileSystems, moduleId),
                 Without(current.Formats, moduleId),
                 Without(current.Remotes, moduleId),
+                Array.FindAll(current.Viewers, viewer => viewer.ModuleId != moduleId),
                 [.. current.ModuleIds[..index], .. current.ModuleIds[(index + 1)..]]);
             return true;
         }
@@ -87,6 +92,22 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
         }
 
         provider = null;
+        return false;
+    }
+
+    /// <summary>The module whose provider serves <paramref name="scheme"/>, if any.</summary>
+    /// <param name="scheme">Scheme, case-insensitive.</param>
+    /// <param name="moduleId">The module when found.</param>
+    /// <returns>Whether a provider serves the scheme.</returns>
+    public bool TryGetOwner(string scheme, [NotNullWhen(true)] out string? moduleId)
+    {
+        if (_snapshot.FileSystems.TryGetValue(scheme, out Owned<IFileSystemProvider> registration))
+        {
+            moduleId = registration.OwnerModuleId;
+            return true;
+        }
+
+        moduleId = null;
         return false;
     }
 
@@ -186,6 +207,16 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
         }
     }
 
+    private void AddViewer(string moduleId, IFileViewer viewer)
+    {
+        ArgumentNullException.ThrowIfNull(viewer);
+        lock (_gate)
+        {
+            Snapshot current = _snapshot;
+            _snapshot = current with { Viewers = [.. current.Viewers, new RegisteredViewer(viewer, moduleId)] };
+        }
+    }
+
     private static Dictionary<string, Owned<T>> With<T>(Dictionary<string, Owned<T>> source, string key, Owned<T> value) =>
         new(source, StringComparer.OrdinalIgnoreCase) { [key] = value };
 
@@ -208,6 +239,7 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
         Dictionary<string, Owned<IFileSystemProvider>> FileSystems,
         Dictionary<string, Owned<string>> Formats,
         Dictionary<string, Owned<int>> Remotes,
+        RegisteredViewer[] Viewers,
         string[] ModuleIds);
 
     private readonly record struct Owned<T>(T Value, string OwnerModuleId);
@@ -222,6 +254,8 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
         public RegistrationResult AddArchiveFormat(ArchiveFormat format) => catalog.AddArchiveFormat(moduleId, format);
 
         public RegistrationResult AddRemoteScheme(RemoteScheme scheme) => catalog.AddRemoteScheme(moduleId, scheme);
+
+        public void AddViewer(IFileViewer viewer) => catalog.AddViewer(moduleId, viewer);
 
         public IUserPrompts Prompts => catalog.Prompts;
 

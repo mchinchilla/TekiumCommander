@@ -309,6 +309,12 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             : [];
     }
 
+    /// <summary>What F3 shows: the file under the cursor, marks aside; null on "..", a folder or an empty panel (docs/adr/0035).</summary>
+    public VfsPath? CursorFile() =>
+        (uint)SelectedIndex < (uint)Rows.Count && Rows[SelectedIndex] is { IsParent: false, IsDirectory: false } row
+            ? VfsPaths.Child(_path, row.Name)
+            : null;
+
     /// <summary>
     /// Lists the current folder again, after an operation changed it: no history entry, marks kept where their
     /// entries remain, cursor on <paramref name="focus"/> or else on the same name, or else at the same position.

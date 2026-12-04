@@ -104,7 +104,8 @@ Para medir la primera visita: `find /System /Library /usr /Applications -xdev >/
 
 ## Fuera de alcance
 
-Editor de texto, visor de imágenes, terminal integrada, sincronización de carpetas: después de M6, como plugins, no en el núcleo.
+Editor de texto, terminal integrada, sincronización de carpetas: después de M6, como plugins, no en el núcleo.
+Los visores se adelantaron por pedido del usuario (ADR 0035): cada formato es un plugin que entrega un modelo y la app lo dibuja.
 
 **Búsqueda indexada: no implementar hasta M7.** `IFileIndex` existe como puerto desde el inicio y nada más.
 Hasta M7 la búsqueda es recorrido directo. Cuando llegue M7, el motor se elige midiendo contra SQLite FTS5, no por

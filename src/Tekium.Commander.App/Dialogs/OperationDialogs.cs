@@ -107,6 +107,10 @@ internal sealed class OperationDialogs(RowFormat format)
             Lines = lines,
         };
 
+    /// <summary>F3 on a file that cannot be viewed (docs/adr/0035): why, and OK.</summary>
+    public DialogViewModel ViewProblem(string message) =>
+        new(Strings.ViewerProblemTitle, message, [new DialogChoice(Accept, Strings.DialogOk) { IsDefault = true, IsCancel = true }]);
+
     public DialogViewModel QuitWhileBusy() =>
         new(
             Strings.DialogQuitBusyTitle,

@@ -39,6 +39,9 @@ internal sealed class WindowPrompts(Window owner, RowFormat format) : IOperation
 
     public Task ShowReportAsync(IReadOnlyList<string> lines) => ShowAsync(_dialogs.Report(lines));
 
+    /// <summary>Why F3 cannot show a file (docs/adr/0035).</summary>
+    public Task ShowViewProblemAsync(string message) => ShowAsync(_dialogs.ViewProblem(message));
+
     public async Task<bool> ConfirmQuitWhileBusyAsync() =>
         (await ShowAsync(_dialogs.QuitWhileBusy())).Choice == OperationDialogs.Accept;
 
