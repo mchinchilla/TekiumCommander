@@ -36,7 +36,8 @@ internal sealed partial class ToolbarButtonOption : ObservableObject
         }
     }
 
-    /// <summary>The button's name, as the toolbar and Settings show it. Operations reuse the function keys' words.</summary>
+    /// <summary>The button's name, as the toolbar and Settings show it. Operations reuse the function keys' words,
+    /// packing and unpacking their dialogs' titles.</summary>
     public static string LabelOf(ToolbarButtons button, Strings strings) => button switch
     {
         ToolbarButtons.Back => strings.ToolbarButtonBack,
@@ -47,6 +48,9 @@ internal sealed partial class ToolbarButtonOption : ObservableObject
         ToolbarButtons.Move => strings.FkeysMove,
         ToolbarButtons.NewFolder => strings.FkeysNewFolder,
         ToolbarButtons.Delete => strings.FkeysDelete,
+        ToolbarButtons.Pack => strings.DialogPackTitle,
+        ToolbarButtons.Unpack => strings.DialogUnpackTitle,
+        ToolbarButtons.TestArchives => strings.ToolbarButtonTestArchives,
         ToolbarButtons.Undo => strings.ToolbarButtonUndo,
         _ => throw new ArgumentOutOfRangeException(nameof(button), button, "Not a single toolbar button."),
     };

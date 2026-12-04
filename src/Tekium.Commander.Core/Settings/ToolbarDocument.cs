@@ -11,4 +11,10 @@ internal sealed class ToolbarDocument
 
     /// <summary>Button names in their fixed order; an unknown name is skipped.</summary>
     public JsonElement Buttons { get; set; }
+
+    /// <summary>
+    /// Every button the version that wrote the file had (docs/adr/0044): one missing here is newer than the list, and
+    /// shows until turned off. Absent, the nine of docs/adr/0033.
+    /// </summary>
+    public JsonElement Offered { get; set; }
 }

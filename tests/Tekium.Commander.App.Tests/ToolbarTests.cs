@@ -33,7 +33,7 @@ public sealed class ToolbarTests
             .Select(c => c is Button b ? b.Name! : "|").ToArray()));
 
         Assert.Equal(
-            ["ToolBack", "ToolForward", "ToolUp", "ToolRefresh", "|", "ToolCopy", "ToolMove", "ToolNewFolder", "ToolDelete", "|", "ToolUndo"],
+            ["ToolBack", "ToolForward", "ToolUp", "ToolRefresh", "|", "ToolCopy", "ToolMove", "ToolNewFolder", "ToolDelete", "|", "ToolPack", "ToolUnpack", "ToolTestArchives", "|", "ToolUndo"],
             items);
     }
 
@@ -81,7 +81,7 @@ public sealed class ToolbarTests
             return (count, Toolbar(harness).Children.Count);
         });
 
-        Assert.Equal(11, shown);
+        Assert.Equal(15, shown);
         Assert.Equal(0, hidden);
     }
 
@@ -152,6 +152,68 @@ public sealed class ToolbarTests
         Assert.True(rowsFocused);
     }
 
+    /// <summary>
+    /// The archive buttons run what Alt+F5, Alt+F9 and Alt+Shift+F9 run. On a plain file, with no archive module here,
+    /// each answers in a dialog: no packer, not an archive.
+    /// </summary>
+    [Theory]
+    [InlineData("ToolPack")]
+    [InlineData("ToolUnpack")]
+    [InlineData("ToolTestArchives")]
+    public async Task AClickedArchiveButtonRunsItsCommand(string name)
+    {
+        var fs = new Tekium.Commander.Testing.MemoryFileSystem();
+        fs.AddDirectory("/here");
+        fs.AddFile("/here/a.txt", "a");
+
+        bool asked = await KeyboardTests.Session().Dispatch(
+            async () =>
+            {
+                using var harness = new WindowHarness(fs, fs.Path("/here"), Shown);
+                await harness.ShowAsync();
+                Window window = harness.Window;
+                window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);   // off "..", onto a.txt
+                window.KeyReleaseQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+                Click(harness, name);
+                await WindowHarness.Until(() => window.OwnedWindows.Count == 1 && window.OwnedWindows[0].IsVisible);
+                window.OwnedWindows[0].Close();
+                await WindowHarness.Until(() => window.OwnedWindows.Count == 0);
+                return true;
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.True(asked);
+    }
+
+    /// <summary>Short of room the labels go, last first, and the tooltips keep the names; with room again they come back.</summary>
+    [Fact]
+    public async Task ANarrowWindowDropsTheLabelsAndNeverCoversTheOptions()
+    {
+        (bool narrowLabels, double toolbarEnd, double optionsStart, bool wideLabels) = await InWindow(Shown, async harness =>
+        {
+            Window window = harness.Window;
+            Func<string> state = () => $"window {window.Bounds.Width}, strip {window.FindControl<Control>("TopGrid")!.Bounds.Width}, "
+                + $"options {window.FindControl<Control>("ViewOptions")!.Bounds.Width}, toolbar {Toolbar(harness).Bounds.Width}, "
+                + $"labels {Labels(harness).Count()} shown {Labels(harness).Count(l => l.IsVisible)}";
+            window.Width = 760;
+            await WindowHarness.Until(() => Labels(harness).All(l => !l.IsVisible), state);
+            Control options = window.FindControl<Control>("ViewOptions")!;
+            // Not even the icons fit at this width: what is past the panel's end is clipped (ClipToBounds), not drawn.
+            StackPanel toolbar = Toolbar(harness);
+            double end = toolbar.ClipToBounds ? toolbar.TranslatePoint(new Point(toolbar.Bounds.Width, 0), window)!.Value.X : double.MaxValue;
+            double start = options.TranslatePoint(default, window)!.Value.X;
+            bool narrow = Labels(harness).Any(l => l.IsVisible);
+            window.Width = 1600;
+            await WindowHarness.Until(() => Labels(harness).All(l => l.IsVisible), state);
+            return (narrow, end, start, Labels(harness).All(l => l.IsVisible));
+        });
+
+        Assert.False(narrowLabels);
+        Assert.True(toolbarEnd <= optionsStart, $"toolbar ends at {toolbarEnd}, options start at {optionsStart}");
+        Assert.True(wideLabels);
+    }
+
     [Fact]
     public async Task UndoIsGreyedUntilThereIsSomethingToUndo()
     {
@@ -214,6 +276,8 @@ public sealed class ToolbarTests
     }
 
     private static StackPanel Toolbar(WindowHarness harness) => harness.Window.FindControl<StackPanel>("ToolbarPanel")!;
+
+    private static IEnumerable<TextBlock> Labels(WindowHarness harness) => Toolbar(harness).GetVisualDescendants().OfType<TextBlock>();
 
     private static Border Strip(WindowHarness harness) => harness.Window.FindControl<Border>("TopStrip")!;
 

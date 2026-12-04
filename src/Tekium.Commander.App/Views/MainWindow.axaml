@@ -24,10 +24,11 @@
         </ContextMenu>
       </Border.ContextMenu>
       <!-- The toolbar's buttons at the start, built from code only while it is shown (docs/adr/0033); the view
-           options at the end. Columns, not docking: RTL mirrors them. -->
-      <Grid ColumnDefinitions="Auto,*,Auto">
-      <StackPanel Name="ToolbarPanel" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" />
-      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12">
+           options at the end. Columns, not docking: RTL mirrors them. Short of room the buttons drop their labels, and
+           past that they are clipped, never drawn over the options (docs/adr/0044). -->
+      <Grid Name="TopGrid" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Name="ToolbarPanel" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" ClipToBounds="True" />
+      <StackPanel Name="ViewOptions" Grid.Column="1" Orientation="Horizontal" Spacing="12">
         <CheckBox Content="{Binding Strings.ToolbarShowHidden}" IsChecked="{Binding ShowHidden}" Focusable="False" />
         <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" MinWidth="140"
                   ToolTip.Tip="{Binding Strings.ToolbarLanguage}" Focusable="False">

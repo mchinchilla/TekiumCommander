@@ -1,6 +1,6 @@
 # 0033 — Barra de herramientas configurable, oculta por defecto
 
-**Estado:** aceptada · 2026-12-03 · M6
+**Estado:** aceptada · 2026-12-03 · M6 · ampliada por [0044](0044-empaquetadores-en-la-barra.md) (tres botones más, `offered`, etiquetas que se quitan sin espacio)
 
 ## Contexto
 

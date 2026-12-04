@@ -15,7 +15,8 @@ public sealed class ToolbarSettingsCodecTests
         Assert.True(defaults.Labels);
         Assert.Equal(
             ToolbarButtons.Back | ToolbarButtons.Forward | ToolbarButtons.Up | ToolbarButtons.Refresh
-                | ToolbarButtons.Copy | ToolbarButtons.Move | ToolbarButtons.NewFolder | ToolbarButtons.Delete | ToolbarButtons.Undo,
+                | ToolbarButtons.Copy | ToolbarButtons.Move | ToolbarButtons.NewFolder | ToolbarButtons.Delete
+                | ToolbarButtons.Pack | ToolbarButtons.Unpack | ToolbarButtons.TestArchives | ToolbarButtons.Undo,
             defaults.Buttons);
         Assert.Equal(defaults, Read("{}").Toolbar);
     }
@@ -28,10 +29,12 @@ public sealed class ToolbarSettingsCodecTests
         string json = SettingsCodec.Write(AppSettings.Default with { Toolbar = toolbar });
 
         Assert.Equal(toolbar, Read(json).Toolbar);
-        Assert.Contains("\"buttons\": [", json, StringComparison.Ordinal);
-        Assert.Contains("\"copy\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"undo\"", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"move\"", json, StringComparison.Ordinal);
+        int start = json.IndexOf("\"buttons\": [", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        string buttons = json[start..json.IndexOf(']', start, StringComparison.Ordinal)];
+        Assert.Contains("\"copy\"", buttons, StringComparison.Ordinal);
+        Assert.Contains("\"undo\"", buttons, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"move\"", buttons, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -41,22 +44,54 @@ public sealed class ToolbarSettingsCodecTests
 
         int back = json.IndexOf("\"back\"", StringComparison.Ordinal);
         int newFolder = json.IndexOf("\"newFolder\"", StringComparison.Ordinal);
+        int pack = json.IndexOf("\"pack\"", StringComparison.Ordinal);
+        int test = json.IndexOf("\"testArchives\"", StringComparison.Ordinal);
         int undo = json.IndexOf("\"undo\"", StringComparison.Ordinal);
-        Assert.True(back >= 0 && back < newFolder && newFolder < undo);
+        Assert.True(back >= 0 && back < newFolder && newFolder < pack && pack < test && test < undo);
+    }
+
+    [Fact]
+    public void AListWrittenBeforeTheArchiveButtonsGainsThem()
+    {
+        // settings.json from before docs/adr/0044: no "offered", so the list chose among the first nine only.
+        ToolbarSettings read = Read("""{ "toolbar": { "buttons": ["copy", "undo"] } }""").Toolbar;
+
+        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Pack | ToolbarButtons.Unpack | ToolbarButtons.TestArchives | ToolbarButtons.Undo, read.Buttons);
+    }
+
+    [Fact]
+    public void AButtonTurnedOffAfterItWasOfferedStaysOff()
+    {
+        var toolbar = new ToolbarSettings(Visible: true, Labels: true, ToolbarButtons.Copy | ToolbarButtons.Unpack);
+
+        string json = SettingsCodec.Write(AppSettings.Default with { Toolbar = toolbar });
+
+        Assert.Contains("\"offered\": [", json, StringComparison.Ordinal);
+        Assert.Equal(toolbar, Read(json).Toolbar);
+    }
+
+    [Fact]
+    public void OnlyTheButtonsNotYetOfferedAreAdded()
+    {
+        // A version that offered pack but not the other two: pack stays off, unpack and test arrive.
+        const string offered = """["back", "forward", "up", "refresh", "copy", "move", "newFolder", "delete", "pack", "undo"]""";
+        ToolbarSettings read = Read($$"""{ "toolbar": { "buttons": ["copy"], "offered": {{offered}} } }""").Toolbar;
+
+        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Unpack | ToolbarButtons.TestArchives, read.Buttons);
     }
 
     [Fact]
     public void UnknownNamesAreSkippedAndTheRestKept()
     {
         // A newer version's button, a typo, a number: only that entry goes.
-        ToolbarSettings read = Read("""{ "toolbar": { "buttons": ["copy", "teleport", 3, "DELETE", null] } }""").Toolbar;
+        ToolbarSettings read = Read($$"""{ "toolbar": { "buttons": ["copy", "teleport", 3, "DELETE", null], "offered": {{Offered}} } }""").Toolbar;
 
         Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Delete, read.Buttons);
     }
 
     [Fact]
     public void AnEmptyListShowsNoButtons() =>
-        Assert.Equal(ToolbarButtons.None, Read("""{ "toolbar": { "buttons": [] } }""").Toolbar.Buttons);
+        Assert.Equal(ToolbarButtons.None, Read($$"""{ "toolbar": { "buttons": [], "offered": {{Offered}} } }""").Toolbar.Buttons);
 
     [Fact]
     public void ButtonsThatAreNotAListTakeTheDefault() =>
@@ -76,6 +111,10 @@ public sealed class ToolbarSettingsCodecTests
     [Fact]
     public void AVisibleThatIsNotABooleanTakesTheDefault() =>
         Assert.Equal(ToolbarSettings.Default.Visible, Read("""{ "toolbar": { "visible": "yes" } }""").Toolbar.Visible);
+
+    /// <summary>Every button this version has, as it writes them: nothing is newer than the list.</summary>
+    private const string Offered =
+        """["back", "forward", "up", "refresh", "copy", "move", "newFolder", "delete", "pack", "unpack", "testArchives", "undo"]""";
 
     private static AppSettings Read(string json) => Assert.IsType<AppSettings>(SettingsCodec.Parse(json).Value);
 }

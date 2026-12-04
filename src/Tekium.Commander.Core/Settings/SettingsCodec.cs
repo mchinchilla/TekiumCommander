@@ -72,6 +72,7 @@ internal static class SettingsCodec
                 Visible = JsonSerializer.SerializeToElement(settings.Toolbar.Visible, SettingsJson.Default.Boolean),
                 Labels = JsonSerializer.SerializeToElement(settings.Toolbar.Labels, SettingsJson.Default.Boolean),
                 Buttons = JsonSerializer.SerializeToElement(NamesOf(settings.Toolbar.Buttons), SettingsJson.Default.StringArray),
+                Offered = JsonSerializer.SerializeToElement(NamesOf(ToolbarSettings.All), SettingsJson.Default.StringArray),
             },
         };
         if (TabsCodec.Write(settings.LeftTabs, settings.RightTabs) is { } tabs)
@@ -136,8 +137,16 @@ internal static class SettingsCodec
         (ToolbarButtons.Move, "move"),
         (ToolbarButtons.NewFolder, "newFolder"),
         (ToolbarButtons.Delete, "delete"),
+        (ToolbarButtons.Pack, "pack"),
+        (ToolbarButtons.Unpack, "unpack"),
+        (ToolbarButtons.TestArchives, "testArchives"),
         (ToolbarButtons.Undo, "undo"),
     ];
+
+    /// <summary>What a file without "offered" could choose among: the buttons of docs/adr/0033.</summary>
+    private const ToolbarButtons FirstOffered = ToolbarButtons.Back | ToolbarButtons.Forward | ToolbarButtons.Up
+        | ToolbarButtons.Refresh | ToolbarButtons.Copy | ToolbarButtons.Move | ToolbarButtons.NewFolder | ToolbarButtons.Delete
+        | ToolbarButtons.Undo;
 
     private static ToolbarSettings ToolbarOf(ToolbarDocument? document)
     {
@@ -150,8 +159,12 @@ internal static class SettingsCodec
         return new ToolbarSettings(
             BooleanOf(document.Visible) ?? defaults.Visible,
             BooleanOf(document.Labels) ?? defaults.Labels,
-            document.Buttons.ValueKind == JsonValueKind.Array ? ButtonsOf(document.Buttons) : defaults.Buttons);
+            document.Buttons.ValueKind == JsonValueKind.Array ? ButtonsOf(document.Buttons) | NotYetOffered(document.Offered) : defaults.Buttons);
     }
+
+    /// <summary>Buttons newer than the file: its list never had the chance to leave them out, so they show.</summary>
+    private static ToolbarButtons NotYetOffered(JsonElement offered) =>
+        ToolbarSettings.All & ~(offered.ValueKind == JsonValueKind.Array ? ButtonsOf(offered) : FirstOffered);
 
     private static ToolbarButtons ButtonsOf(JsonElement names)
     {

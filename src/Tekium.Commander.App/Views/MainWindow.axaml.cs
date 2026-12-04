@@ -29,6 +29,9 @@ internal sealed partial class MainWindow : Window
     private readonly WindowPrompts? _prompts;
     private bool _closeConfirmed;
     private bool _closeAsked;
+    private readonly List<TextBlock> _toolbarLabels = [];
+    private double _toolbarFullWidth;
+    private double[] _toolbarLabelWidths = [];
 
     /// <summary>Required by the XAML compiler and the previewer. The app always uses the injected constructor.</summary>
     public MainWindow() => InitializeComponent();
@@ -102,6 +105,7 @@ internal sealed partial class MainWindow : Window
         await FirstRenderProbe.FirstFrameAsync(this, _options, _viewModel.Left, _viewModel.Strings);
         // Shown, it cost ~9 ms of the first frame; now it fills a strip that already has its height (docs/adr/0033).
         BuildToolbar();
+        TopGrid.LayoutUpdated += (_, _) => FitToolbar();
         // A names-first look is still completing: reads of one directory serialize in the kernel, so the right panel
         // would only queue behind it and slow it down (docs/adr/0012).
         await _viewModel.Left.Completed;
@@ -178,7 +182,7 @@ internal sealed partial class MainWindow : Window
 
     /// <summary>
     /// The toolbar as Settings has it (docs/adr/0033). Hidden, nothing is built: no control, no glyph, no cost. Shown,
-    /// its buttons in their fixed order, a hairline between navigation, operations and undo. Buttons never take the
+    /// its buttons in their fixed order, a hairline between navigation, operations, archives and undo. Buttons never take the
     /// keyboard: after a click it stays on the rows, as with the function keys.
     /// </summary>
     private void BuildToolbar()
@@ -191,6 +195,8 @@ internal sealed partial class MainWindow : Window
         ToolbarSettings toolbar = _viewModel.Settings.Toolbar;
         ToolbarToggleItem.Header = toolbar.Visible ? _viewModel.Strings.ToolbarMenuHide : _viewModel.Strings.ToolbarMenuShow;
         ToolbarPanel.Children.Clear();
+        _toolbarLabels.Clear();
+        _toolbarFullWidth = 0;
         ToolbarPanel.IsVisible = toolbar.Visible && toolbar.Buttons != ToolbarButtons.None;
         if (!ToolbarPanel.IsVisible)
         {
@@ -210,7 +216,69 @@ internal sealed partial class MainWindow : Window
             (ToolbarButtons.NewFolder, "TcNewFolderGlyph", _viewModel.NewFolderCommand, "F7"),
             (ToolbarButtons.Delete, "TcDeleteGlyph", _viewModel.DeleteCommand, "F8"),
         ]);
+        AddGroup(toolbar, [
+            (ToolbarButtons.Pack, "TcPackGlyph", _viewModel.PackCommand, mac ? "⌥F5" : "Alt+F5"),
+            (ToolbarButtons.Unpack, "TcUnpackGlyph", _viewModel.UnpackCommand, mac ? "⌥F9" : "Alt+F9"),
+            (ToolbarButtons.TestArchives, "TcTestArchivesGlyph", _viewModel.TestArchivesCommand, mac ? "⌥⇧F9" : "Alt+Shift+F9"),
+        ]);
         AddGroup(toolbar, [(ToolbarButtons.Undo, "TcUndoGlyph", _viewModel.UndoCommand, mac ? "⌘Z" : "Ctrl+Z")]);
+    }
+
+    /// <summary>
+    /// After each layout pass: labels go from the last button back until the toolbar fits beside the view options, and
+    /// come back with the room (docs/adr/0044). Widths are taken once per build, while every label shows; the tooltips
+    /// keep every name.
+    /// </summary>
+    private void FitToolbar()
+    {
+        int count = _toolbarLabels.Count;
+        if (count == 0)
+        {
+            return;
+        }
+
+        if (_toolbarFullWidth == 0)
+        {
+            foreach (TextBlock label in _toolbarLabels)
+            {
+                if (!label.IsVisible || label.DesiredSize.Width == 0)
+                {
+                    return;   // not measured yet
+                }
+            }
+
+            double width = ToolbarPanel.Spacing * (ToolbarPanel.Children.Count - 1);
+            foreach (Control child in ToolbarPanel.Children)
+            {
+                width += child.DesiredSize.Width;
+            }
+
+            _toolbarFullWidth = width;
+            _toolbarLabelWidths = new double[count];
+            for (int i = 0; i < count; i++)
+            {
+                // The text and the gap before it, from the icon.
+                _toolbarLabelWidths[i] = _toolbarLabels[i].DesiredSize.Width + ((StackPanel)_toolbarLabels[i].Parent!).Spacing;
+            }
+        }
+
+        double room = TopGrid.Bounds.Width - ViewOptions.Bounds.Width - TopGrid.ColumnSpacing;
+        double needed = _toolbarFullWidth;
+        int shown = count;
+        while (shown > 0 && needed > room)
+        {
+            shown--;
+            needed -= _toolbarLabelWidths[shown];
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            bool visible = i < shown;
+            if (_toolbarLabels[i].IsVisible != visible)
+            {
+                _toolbarLabels[i].IsVisible = visible;
+            }
+        }
     }
 
     private void AddGroup(ToolbarSettings toolbar, (ToolbarButtons Button, string Glyph, IAsyncRelayCommand Command, string Shortcut)[] group)
@@ -240,7 +308,9 @@ internal sealed partial class MainWindow : Window
         content.Children.Add(new PathIcon { Data = (Avalonia.Media.Geometry)this.FindResource(glyph)! });
         if (labels)
         {
-            content.Children.Add(new TextBlock { Text = label, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+            var text = new TextBlock { Text = label, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+            content.Children.Add(text);
+            _toolbarLabels.Add(text);
         }
 
         var tool = new Button { Classes = { "tool" }, Content = content, Name = "Tool" + button };

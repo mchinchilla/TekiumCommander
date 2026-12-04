@@ -845,6 +845,11 @@ msgctxt "toolbar.button.undo"
 msgid "Undo"
 msgstr "Deshacer"
 
+#. Toolbar button: reads the selected archives whole to find damage (Alt+Shift+F9)
+msgctxt "toolbar.button.test_archives"
+msgid "Test"
+msgstr "Probar"
+
 #. Toolbar tooltip. {0}: what the button does; {1}: its keyboard shortcut, never translated
 msgctxt "toolbar.tip"
 msgid "{0} ({1})"
