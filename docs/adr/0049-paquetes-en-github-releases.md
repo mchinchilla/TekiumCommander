@@ -107,6 +107,18 @@ extendidos.
   - Una copia más vieja no encuentra la cadena de deltas y baja el full de N, que está en el mismo Release.
 - Los paquetes armados a mano sin `TEKIUM_FEED_URL` siguen sin buscar actualizaciones.
 
+### 6. Cuántas descargas (`packaging/downloads.sh`)
+
+- GitHub cuenta las descargas de cada archivo de un Release. El script las suma por Release y por uso:
+  - **apps:** instaladores y portables;
+  - **updates-delta / updates-full:** los paquetes de actualización;
+  - **checks:** los `releases.<canal>.json`, que cada app abierta pide como máximo una vez al día.
+- Son descargas, no personas.
+- **Descuenta las del propio workflow.** Cada corrida, también las de prueba, baja de cada canal el feed y el full del
+  Release que era el último en ese momento. El script cuenta las corridas que hubo mientras cada Release fue el último
+  y resta esa cantidad de los full y de los feeds de cada canal.
+- Las búsquedas solo crecen en el Release más reciente, porque `latest/download` apunta a él.
+
 ## Alternativas descartadas
 
 - **Borrar los `._` del zip de `vpk`:** rompe el sello. Las firmas vivían ahí.

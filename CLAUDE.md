@@ -73,6 +73,7 @@ dotnet publish src/Tekium.Commander.Host -c Release     # R2R composite, NO AOT
 packaging/macos/build.sh [arm64|x64]                    # .app firmado ad hoc, .zip y .pkg con Velopack (ADR 0034, 0049)
 packaging/macos/universal.sh                            # tras build.sh arm64 y x64: un .pkg que instala la de cada Mac (ADR 0049)
 git tag v$(packaging/version.sh) && git push origin v$(packaging/version.sh)   # GitHub genera todos los paquetes y publica el Release (ADR 0049)
+packaging/downloads.sh                                  # descargas por Release: apps, actualizaciones (delta/full) y búsquedas, sin las del workflow
 packaging/windows/build.sh [x64|arm64]                  # Setup.exe + portable con Velopack, desde cualquier SO (ADR 0030)
 packaging/linux/build.sh [x64|arm64]                    # AppImage con Velopack, en un contenedor Docker (ADR 0031)
 packaging/linux/verify.sh [x64|arm64]                   # revisa su contenido; lo ejecuta con X virtual si Docker corre esa arquitectura
