@@ -25,15 +25,47 @@ TekiumCommander sigue el modelo clásico de dos paneles: una carpeta a cada lado
 se puede hacer sin el ratón. Está escrito en .NET 11 y Avalonia, y se juzga por su velocidad: una carpeta con 100 000
 entradas aparece en pantalla en una décima de segundo.
 
+**[Descargar](https://github.com/mchinchilla/TekiumCommander/releases/latest)** ·
+**[Guía de uso](https://github.com/mchinchilla/TekiumCommander/wiki/Inicio)** ·
+[Atajos de teclado](https://github.com/mchinchilla/TekiumCommander/wiki/Atajos-de-teclado)
+
+## Descargar
+
+Descarga la última versión desde la [página de Releases](https://github.com/mchinchilla/TekiumCommander/releases/latest).
+Cada versión trae:
+
+| Sistema | Archivos |
+|---|---|
+| macOS 14 o posterior | Un instalador `.pkg` universal, que instala automáticamente la versión para Apple Silicon o para Intel; además, un `.zip` (la aplicación, para arrastrarla a cualquier carpeta) y un `.pkg` para Apple Silicon |
+| Windows | `Setup.exe` (instala por usuario, sin permisos de administrador) y un `.zip` portable, para x64 y Arm64 |
+| Linux | Un `.AppImage` para x64 y arm64 |
+
+Las versiones las arma GitHub Actions cada vez que se sube una etiqueta de versión (`v*`). Las copias instaladas se
+actualizan solas desde las Releases de GitHub: buscan como mucho una vez al día, descargan en segundo plano e instalan
+al reiniciar o al salir. La búsqueda se puede apagar en Configuración.
+
+**Primera apertura en macOS.** Los paquetes están firmados ad hoc, sin notarizar, así que macOS bloquea la aplicación
+la primera vez. Ábrela, cierra el aviso y ve a **Ajustes del Sistema › Privacidad y seguridad** y pulsa **Abrir
+igualmente**. O, en la Terminal: `xattr -dr com.apple.quarantine /Applications/TekiumCommander.app`.
+
+**En Windows** los paquetes todavía no tienen firma de código: si SmartScreen detiene el instalador, elige **Más
+información › Ejecutar de todas formas**.
+
+Las instrucciones paso a paso para cada sistema están en la página
+[Instalación](https://github.com/mchinchilla/TekiumCommander/wiki/Instalacion) de la wiki.
+
 ## Lo esencial
 
-- **Dos paneles, teclado primero.** Tab cambia de panel, y cada panel tiene pestañas que se recuerdan entre sesiones. F5–F8 copian, mueven, crean y borran. Se marcan archivos con
-  Insert, Espacio o Mayús+flechas. Al escribir un nombre, el cursor salta a ese archivo. También hay filtro de la vista
-  e historial para ir atrás y adelante.
+- **Dos paneles, teclado primero.** Tab cambia de panel, y cada panel tiene pestañas que se recuerdan entre sesiones.
+  F5–F8 copian, mueven, crean y borran. Se marcan archivos con Insert, Espacio o Mayús+flechas. Al escribir un nombre,
+  el cursor salta a ese archivo. También hay filtro de la vista e historial para ir atrás y adelante. Enter abre un
+  archivo con su aplicación de siempre.
 - **Una sola cola de operaciones.** Copiar, mover, borrar y crear carpetas, con progreso, cancelación, resolución de
   conflictos y deshacer. Una copia masiva con conflictos nunca pierde un archivo.
 - **Archivos comprimidos como carpetas.** Con Enter sobre un `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tar.bz2` o
-  `.tar.xz` se recorre como un directorio. Alt+F5 empaqueta la selección en zip, tar, tar.gz o tar.bz2, Alt+F9 desempaqueta y Alt+Shift+F9 prueba si un archivo está dañado.
+  `.tar.xz` se recorre como un directorio. Alt+F5 empaqueta la selección en zip, tar, tar.gz o tar.bz2, Alt+F9
+  desempaqueta y Alt+Mayús+F9 prueba si un archivo está dañado. En macOS, al empaquetar se pueden dejar fuera los
+  `.DS_Store`, `__MACOSX` y archivos `._`.
 - **Remoto por SFTP.** Con agente SSH y verificación de claves de host. Al copiar muchos archivos pequeños hace hasta 16
   transferencias a la vez, así que en enlaces con mucha latencia supera al cliente de OpenSSH.
 - **Visores.** F3 muestra cualquier archivo de texto, se llame como se llame, imágenes (PNG, JPEG, GIF, BMP, WebP, ICO)
@@ -47,9 +79,43 @@ entradas aparece en pantalla en una décima de segundo.
 - **Hecho para cualquier idioma.** Los catálogos son archivos gettext `.po`. Los plurales siguen las reglas de CLDR, el
   idioma cambia sin reiniciar, las vistas están listas para escrituras de derecha a izquierda y agregar un idioma no
   requiere recompilar. Incluye inglés y español.
-- **Aspecto moderno y sobrio.** Material sólido, translúcido o desenfocado, esquinas y densidad de filas ajustables, y
-  una fuente monoespaciada para rutas y tamaños.
-- **Se actualiza solo.** Instaladores para cada sistema con actualizaciones en segundo plano, hechos con Velopack.
+- **Aspecto moderno y sobrio.** Material sólido, translúcido o desenfocado, esquinas y densidad de filas ajustables,
+  una barra de herramientas opcional y una fuente monoespaciada para rutas y tamaños.
+- **Se actualiza solo.** Instaladores para cada sistema con actualizaciones en segundo plano desde las Releases de
+  GitHub, hechos con Velopack.
+
+## Documentación
+
+La **[guía de uso](https://github.com/mchinchilla/TekiumCommander/wiki/Inicio)** (en español e inglés) explica cómo
+instalar la aplicación y usar cada función: los paneles, las pestañas, las operaciones con archivos, los archivos
+comprimidos, los visores, los servidores SFTP, la configuración, los idiomas y preguntas frecuentes.
+
+## Teclado
+
+Lo básico. En macOS, ⌘ reemplaza a Ctrl y Alt es la tecla ⌥ Opción. La
+[lista completa](https://github.com/mchinchilla/TekiumCommander/wiki/Atajos-de-teclado), con los visores, está en la
+wiki.
+
+| Tecla | Acción |
+|---|---|
+| Tab | Cambiar de panel |
+| Enter | Abrir una carpeta o un archivo comprimido; los demás archivos se abren con su aplicación |
+| Retroceso | Subir un nivel |
+| Alt+← · Alt+→ | Atrás · Adelante |
+| Insert / Espacio / Mayús+↑↓ | Marcar entradas |
+| *Escribir un nombre* | Saltar a la entrada que coincide |
+| F3 | Ver el archivo bajo el cursor |
+| F5 · F6 | Copiar · Mover |
+| F7 · F8 | Nueva carpeta · Enviar a la papelera |
+| Mayús+F8 | Borrar definitivamente |
+| Ctrl/⌘+Z | Deshacer |
+| Alt+F5 · Alt+F9 | Empaquetar · Desempaquetar |
+| Alt+Mayús+F9 | Probar archivos comprimidos |
+| Ctrl/⌘+R | Recargar |
+| Ctrl/⌘+T · Ctrl/⌘+W | Pestaña nueva · Cerrar pestaña |
+| Ctrl+Tab · Ctrl+Mayús+Tab | Pestaña siguiente · anterior |
+| Ctrl/⌘+, | Configuración |
+| F10 | Salir |
 
 ## Rendimiento
 
@@ -66,15 +132,17 @@ regresión hace fallar la corrida.
 
 Las condiciones y el método de cada medición están en [PLAN.md §4](PLAN.md).
 
-## Primeros pasos
+## Compilar desde el código
 
-Requiere el [SDK de .NET 11](https://dotnet.microsoft.com/download) (la versión está fijada en `global.json`).
+Para compilarla y ejecutarla tú mismo necesitas el [SDK de .NET 11](https://dotnet.microsoft.com/download) (la versión está fijada en `global.json`).
 
 ```bash
 git clone https://github.com/mchinchilla/TekiumCommander.git
 cd TekiumCommander
 dotnet run --project src/Tekium.Commander.Host            # opcionalmente seguido de una ruta
 ```
+
+Una copia ejecutada o publicada así no se actualiza sola; solo lo hacen los paquetes publicados.
 
 | Tarea | Comando |
 |---|---|
@@ -86,25 +154,6 @@ dotnet run --project src/Tekium.Commander.Host            # opcionalmente seguid
 | Empaquetar para Windows (instalador y portable) | `packaging/windows/build.sh [x64\|arm64]` |
 | Empaquetar para Linux (AppImage) | `packaging/linux/build.sh [x64\|arm64]` |
 
-## Teclado
-
-| Tecla | Acción |
-|---|---|
-| Tab | Cambiar de panel |
-| Enter | Abrir una carpeta o un archivo comprimido |
-| Retroceso | Subir un nivel |
-| Insert / Espacio / Mayús+↑↓ | Marcar entradas |
-| *Escribir un nombre* | Saltar a la entrada que coincide |
-| F3 | Ver el archivo bajo el cursor |
-| F5 · F6 | Copiar · Mover |
-| F7 · F8 | Nueva carpeta · Borrar |
-| Alt+F5 · Alt+F9 | Empaquetar · Desempaquetar |
-| Alt+Shift+F9 | Probar archivos comprimidos |
-| Ctrl/⌘+R | Recargar |
-| Ctrl/⌘+T · Ctrl/⌘+W | Pestaña nueva · Cerrar pestaña |
-| Ctrl+Tab · Ctrl+Mayús+Tab | Pestaña siguiente · anterior |
-| F10 | Salir |
-
 ## Arquitectura
 
 ```
@@ -115,7 +164,7 @@ Host ─── raíz de composición (Jab): el único proyecto que conoce adapta
  ├─ FileSystem   adaptador local: listado nativo por bloques, papelera, copias con RandomAccess
  ├─ Plugins      host de AssemblyLoadContext colectible
  └─ Abstractions el contrato compartido: IFileSystemProvider, resultados como unions
-plugins/ ─ Archivos comprimidos (ZIP, TAR) · SFTP · Visor de texto · Visor de imágenes · Visor de PDF · Visor de Word · Visor de hojas de cálculo · Visor de presentaciones
+plugins/ ─ Archivos comprimidos (ZIP, TAR, 7z, RAR) · SFTP · Visor de texto · Visor de imágenes · Visor de PDF · Visor de Word · Visor de hojas de cálculo · Visor de presentaciones
 ```
 
 Hay reglas que se cumplen en todo el código, y las verifican analizadores y pruebas de arquitectura:
@@ -143,6 +192,7 @@ Cada decisión de arquitectura queda escrita, con su razón, en [`docs/adr`](doc
 
 Los issues y pull requests son bienvenidos. Antes de proponer un cambio de arquitectura, lee [PLAN.md](PLAN.md) y los
 ADR. Los presupuestos de rendimiento nunca se suben para que el build pase: una regresión se investiga. Para agregar un
-idioma basta con crear `lang/<cultura>.po`, sin tocar código.
+idioma basta con crear `lang/<cultura>.po`, sin tocar código (ver
+[Idiomas](https://github.com/mchinchilla/TekiumCommander/wiki/Idiomas) en la wiki).
 
 <p align="center"><sub>Parte de la familia de productos Tekium.</sub></p>

@@ -25,16 +25,44 @@ TekiumCommander follows the classic two-panel model: one folder on each side, th
 and you can do everything without the mouse. It is written in .NET 11 and Avalonia, and it is judged by how fast it is.
 A folder with 100,000 entries appears on screen in about a tenth of a second.
 
+**[Download](https://github.com/mchinchilla/TekiumCommander/releases/latest)** ·
+**[User guide](https://github.com/mchinchilla/TekiumCommander/wiki)** ·
+[Keyboard shortcuts](https://github.com/mchinchilla/TekiumCommander/wiki/Keyboard-Shortcuts)
+
+## Download
+
+Get the latest version from the [Releases page](https://github.com/mchinchilla/TekiumCommander/releases/latest).
+Each release contains:
+
+| System | Files |
+|---|---|
+| macOS 14 or later | A universal `.pkg` installer, which installs the Apple Silicon or the Intel build automatically; plus a `.zip` (the app, to drag anywhere) and a `.pkg` for Apple Silicon |
+| Windows | `Setup.exe` (installs per user, no administrator rights) and a portable `.zip`, for x64 and Arm64 |
+| Linux | An `.AppImage` for x64 and arm64 |
+
+Releases are built by GitHub Actions whenever a version tag (`v*`) is pushed. Installed copies update themselves from
+GitHub Releases: they check at most once a day, download in the background and install when you restart or quit. The
+check can be turned off in Settings.
+
+**First launch on macOS.** The builds are signed ad hoc, not notarized, so macOS blocks the app the first time. Open
+it, dismiss the warning, then go to **System Settings › Privacy & Security** and click **Open Anyway**. Or, in the
+Terminal: `xattr -dr com.apple.quarantine /Applications/TekiumCommander.app`.
+
+**Windows** builds are not code-signed yet: if SmartScreen stops the installer, choose **More info › Run anyway**.
+
+Step-by-step instructions for each system are in the wiki's
+[Installation](https://github.com/mchinchilla/TekiumCommander/wiki/Installation) page.
+
 ## Highlights
 
-- **Two panels, keyboard first.** Switch panels with Tab; each panel has tabs, remembered between sessions. Copy, move, create and delete with F5–F8. Mark files with
-  Insert, Space or Shift+arrows. Start typing a name to jump to it, filter the view, and go back and forward through
-  your history.
+- **Two panels, keyboard first.** Switch panels with Tab; each panel has tabs, remembered between sessions. Copy, move,
+  create and delete with F5–F8. Mark files with Insert, Space or Shift+arrows. Start typing a name to jump to it,
+  filter the view, and go back and forward through your history. Enter opens a file in its usual application.
 - **One operations queue.** Copy, move, delete and create folders, with progress, cancellation, conflict resolution
   and undo. Bulk copies with conflicts never lose a file.
 - **Archives as folders.** Press Enter on a `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tar.bz2` or `.tar.xz` to browse
   it like a directory. Pack the selection into a zip, tar, tar.gz or tar.bz2 with Alt+F5, unpack with Alt+F9, and
-  test archives for damage with Alt+Shift+F9.
+  test archives for damage with Alt+Shift+F9. On macOS, packing can leave out `.DS_Store`, `__MACOSX` and `._` files.
 - **Remote over SFTP.** SSH agent support and host-key verification. Copying many small files runs up to 16
   transfers at a time, so on high-latency links it beats the OpenSSH client.
 - **Viewers.** F3 shows any text file, whatever its name, images (PNG, JPEG, GIF, BMP, WebP, ICO) upright and
@@ -47,9 +75,41 @@ A folder with 100,000 entries appears on screen in about a tenth of a second.
 - **Made for every language.** Catalogs are plain gettext `.po` files. Plurals follow CLDR rules, the language
   switches without restarting, layouts are ready for right-to-left scripts, and adding a language needs no
   recompilation. English and Spanish are included.
-- **Quiet, modern look.** Solid, translucent or blurred materials, adjustable corners and row density, and a
-  monospaced face for paths and sizes.
-- **Self-updating.** Installers for each platform with background updates, built with Velopack.
+- **Quiet, modern look.** Solid, translucent or blurred materials, adjustable corners and row density, an optional
+  toolbar, and a monospaced face for paths and sizes.
+- **Self-updating.** Installers for each platform with background updates from GitHub Releases, built with Velopack.
+
+## Documentation
+
+The **[user guide](https://github.com/mchinchilla/TekiumCommander/wiki)** (in English and Spanish) explains how to
+install the app and use every feature: the panels, tabs, file operations, archives, viewers, SFTP servers, settings,
+languages, and a FAQ.
+
+## Keyboard
+
+The essentials. On macOS, ⌘ replaces Ctrl and Alt is the ⌥ Option key. The
+[full list](https://github.com/mchinchilla/TekiumCommander/wiki/Keyboard-Shortcuts), viewers included, is in the wiki.
+
+| Key | Action |
+|---|---|
+| Tab | Switch panel |
+| Enter | Open a folder or archive; other files open in their application |
+| Backspace | Go up one level |
+| Alt+← · Alt+→ | Back · Forward |
+| Insert / Space / Shift+↑↓ | Mark entries |
+| *Type a name* | Jump to the matching entry |
+| F3 | View the file under the cursor |
+| F5 · F6 | Copy · Move |
+| F7 · F8 | New folder · Move to trash |
+| Shift+F8 | Delete permanently |
+| Ctrl/⌘+Z | Undo |
+| Alt+F5 · Alt+F9 | Pack · Unpack |
+| Alt+Shift+F9 | Test archives |
+| Ctrl/⌘+R | Reload |
+| Ctrl/⌘+T · Ctrl/⌘+W | New tab · Close tab |
+| Ctrl+Tab · Ctrl+Shift+Tab | Next tab · Previous tab |
+| Ctrl/⌘+, | Settings |
+| F10 | Quit |
 
 ## Performance
 
@@ -65,15 +125,17 @@ Speed is measured, not assumed. Each budget below is an assertion in the benchma
 
 Conditions and methodology are in [PLAN.md §4](PLAN.md).
 
-## Getting started
+## Building from source
 
-Requires the [.NET 11 SDK](https://dotnet.microsoft.com/download) (pinned in `global.json`).
+To build and run it yourself, you need the [.NET 11 SDK](https://dotnet.microsoft.com/download) (pinned in `global.json`).
 
 ```bash
 git clone https://github.com/mchinchilla/TekiumCommander.git
 cd TekiumCommander
 dotnet run --project src/Tekium.Commander.Host            # optionally followed by a path
 ```
+
+A copy run or published this way does not update itself; only the release packages do.
 
 | Task | Command |
 |---|---|
@@ -85,25 +147,6 @@ dotnet run --project src/Tekium.Commander.Host            # optionally followed 
 | Package for Windows (Setup + portable) | `packaging/windows/build.sh [x64\|arm64]` |
 | Package for Linux (AppImage) | `packaging/linux/build.sh [x64\|arm64]` |
 
-## Keyboard
-
-| Key | Action |
-|---|---|
-| Tab | Switch panel |
-| Enter | Open a folder or archive |
-| Backspace | Go up one level |
-| Insert / Space / Shift+↑↓ | Mark entries |
-| *Type a name* | Jump to the matching entry |
-| F3 | View the file under the cursor |
-| F5 · F6 | Copy · Move |
-| F7 · F8 | New folder · Delete |
-| Alt+F5 · Alt+F9 | Pack · Unpack |
-| Alt+Shift+F9 | Test archives |
-| Ctrl/⌘+R | Reload |
-| Ctrl/⌘+T · Ctrl/⌘+W | New tab · Close tab |
-| Ctrl+Tab · Ctrl+Shift+Tab | Next tab · Previous tab |
-| F10 | Quit |
-
 ## Architecture
 
 ```
@@ -114,7 +157,7 @@ Host ─── composition root (Jab) — the only project that knows concrete a
  ├─ FileSystem   local adapter: native bulk listing, trash, RandomAccess copies
  ├─ Plugins      collectible AssemblyLoadContext host
  └─ Abstractions the shared contract: IFileSystemProvider, results as unions
-plugins/ ─ Archives (ZIP, TAR) · SFTP · Text viewer · Image viewer · PDF viewer · Word viewer · Workbook viewer · Presentation viewer
+plugins/ ─ Archives (ZIP, TAR, 7z, RAR) · SFTP · Text viewer · Image viewer · PDF viewer · Word viewer · Workbook viewer · Presentation viewer
 ```
 
 A few rules hold everywhere and are enforced by analyzers and architecture tests:
@@ -142,6 +185,7 @@ Every architectural decision is written down with its reasoning in [`docs/adr`](
 
 Issues and pull requests are welcome. Before you propose a change to the architecture, read [PLAN.md](PLAN.md) and
 the ADRs. Performance budgets are never raised to make a build pass: a regression gets investigated. To add a
-language, add `lang/<culture>.po`; no code changes are needed.
+language, add `lang/<culture>.po`; no code changes are needed (see
+[Languages](https://github.com/mchinchilla/TekiumCommander/wiki/Languages) in the wiki).
 
 <p align="center"><sub>Part of the Tekium product family.</sub></p>
