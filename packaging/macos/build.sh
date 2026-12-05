@@ -109,6 +109,8 @@ bundled="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/
 
 # Copied as they are: zip again with plain zip and the signatures kept in extended attributes are lost.
 name="TekiumCommander-$version-macos-$arch"
+# Only the latest build of each architecture stays: an older one beside it is easy to hand out by mistake.
+rm -f "$packages"/TekiumCommander-*-macos-"$arch".zip "$packages"/TekiumCommander-*-macos-"$arch".pkg
 cp "$portable" "$packages/$name.zip"
 cp "$setup" "$packages/$name.pkg"
 echo "build.sh: $packages/$name.zip ($(du -h "$packages/$name.zip" | cut -f1 | tr -d ' '))"

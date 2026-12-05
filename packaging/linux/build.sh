@@ -70,6 +70,8 @@ docker run --rm --name "tekium-linux-pack-$arch" -v "$repo:/repo" -w /tmp "tekiu
 
 appimage="$(ls "$releases"/*.AppImage)"
 name="TekiumCommander-$version-linux-$arch.AppImage"
+# Only the latest build of each architecture stays: an older one beside it is easy to hand out by mistake.
+rm -f "$packages"/TekiumCommander-*-linux-"$arch".AppImage
 cp "$appimage" "$packages/$name"
 chmod +x "$packages/$name"
 echo "build.sh: $packages/$name ($(du -h "$packages/$name" | cut -f1 | tr -d ' '))"
