@@ -9,6 +9,7 @@ using Tekium.Commander.App.Operations;
 using Tekium.Commander.App.Panels;
 using Tekium.Commander.Core.Listing;
 using Tekium.Commander.Core.Modules;
+using Tekium.Commander.Core.Packing;
 using Tekium.Commander.Core.Paths;
 using Tekium.Commander.Core.Transfers;
 using Tekium.Commander.Operations;
@@ -38,6 +39,9 @@ internal sealed partial class OperationsViewModel : ObservableObject
 
     /// <summary>What modules ask the user (a server key, a password); the window attaches to answer.</summary>
     public PromptRelay ModulePrompts => _catalog.Prompts;
+
+    /// <summary>What a pack leaves out as it starts (docs/adr/0047); Settings provides it. Nothing until set.</summary>
+    public Func<PackExclusions> ExcludeFromPacks { get; set; } = static () => PackExclusions.None;
 
     /// <summary>Set by the window once it exists; tests script it. Without it nothing that needs an answer runs.</summary>
     public IOperationPrompts? Prompts { get; set; }
@@ -222,7 +226,7 @@ internal sealed partial class OperationsViewModel : ObservableObject
             }
         }
 
-        OperationReport? report = await RunAsync(new PackRequest(sources, archive), _strings.ProgressPack);
+        OperationReport? report = await RunAsync(new PackRequest(sources, archive, ExcludeFromPacks()), _strings.ProgressPack);
         if (report is null)
         {
             return;

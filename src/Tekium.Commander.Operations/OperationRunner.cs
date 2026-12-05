@@ -33,7 +33,7 @@ internal static class OperationRunner
             DeleteRequest delete => new DeleteWalker(context, delete.Permanent).RunAsync(delete.Items),
             CreateDirectoryRequest folder => CreateDirectoryAsync(context, folder),
             UndoRequest undo => new UndoPlayer(context).RunAsync(undo.Journal),
-            PackRequest pack => new PackWalker(context, catalog).RunAsync(pack.Sources, pack.Archive),
+            PackRequest pack => new PackWalker(context, catalog).RunAsync(pack.Sources, pack.Archive, pack.Exclude),
             UnpackRequest unpack => UnpackAsync(context, catalog, transfer, unpack),
             TestRequest test => new TestWalker(context, catalog).RunAsync(test.Archives),
         }).ConfigureAwait(false);

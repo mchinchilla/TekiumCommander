@@ -25,6 +25,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     public MainWindowViewModel(PanelViewModel left, PanelViewModel right, OperationsViewModel operations, RowFormat format, LanguageCatalogs catalogs, SettingsViewModel settings, UpdatesViewModel? updates = null, ViewersViewModel? viewers = null)
     {
         Settings = settings;
+        operations.ExcludeFromPacks = () => settings.PackExclusions;
         Viewers = viewers;
         Updates = updates;
         if (updates is not null)

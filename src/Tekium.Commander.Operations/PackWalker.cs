@@ -4,6 +4,7 @@ using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Abstractions.Packing;
 using Tekium.Commander.Core.Modules;
+using Tekium.Commander.Core.Packing;
 using Tekium.Commander.Core.Paths;
 using Tekium.Commander.Core.Transfers;
 
@@ -17,7 +18,8 @@ namespace Tekium.Commander.Operations;
 /// A file that cannot be opened is reported and left out; the archive goes on. Once a file's header is written there
 /// is no leaving it out: a read that fails, or a file that changed size, abandons the archive, as does a write that
 /// fails. Links are not packed yet, and reported. The archive itself, met inside a folder being packed, is left out
-/// silently: it is this operation's own file, not one of the user's.
+/// silently: it is this operation's own file, not one of the user's. So is the macOS metadata the request excludes
+/// (docs/adr/0047): the user asked for it to stay out, and it is not counted either.
 /// </para>
 /// </summary>
 internal sealed class PackWalker(OperationContext context, ModuleCatalog catalog)
@@ -26,6 +28,7 @@ internal sealed class PackWalker(OperationContext context, ModuleCatalog catalog
 
     private VfsPath _archive;
     private VfsPath _temporary;
+    private PackExclusions _exclude;
 
     /// <summary>
     /// The archive being written and the one it replaces, by identity: met inside a folder being packed, they are left
@@ -45,8 +48,9 @@ internal sealed class PackWalker(OperationContext context, ModuleCatalog catalog
         Stop,
     }
 
-    public async Task RunAsync(IReadOnlyList<VfsPath> sources, VfsPath archive)
+    public async Task RunAsync(IReadOnlyList<VfsPath> sources, VfsPath archive, PackExclusions exclude)
     {
+        _exclude = exclude;
         if (!VfsPaths.TryGetParent(archive, out VfsPath folder, out string? name) || name is null
             || !context.TryProvider(archive, out IFileSystemProvider? target) || target is not IWritableFileSystemProvider writable)
         {
@@ -72,7 +76,7 @@ internal sealed class PackWalker(OperationContext context, ModuleCatalog catalog
         context.BeginScan();
         foreach ((IFileSystemProvider provider, EntrySnapshot entry) in roots)
         {
-            await Walk.CountAsync(provider, entry, context).ConfigureAwait(false);
+            await Walk.CountAsync(provider, entry, context, _exclude).ConfigureAwait(false);
         }
 
         context.EndScan();
@@ -206,6 +210,11 @@ internal sealed class PackWalker(OperationContext context, ModuleCatalog catalog
 
     private async ValueTask<Added> AddAsync(IArchiveWriter writer, IFileSystemProvider provider, EntrySnapshot entry, string name)
     {
+        if (_exclude.Any && _exclude.Excludes(Walk.NameOf(entry.Path), entry.Kind))
+        {
+            return Added.Continue;   // metadata the user keeps out: neither packed nor reported
+        }
+
         context.Begin(entry.Path);
         if (entry.Path == _archive || entry.Path == _temporary)
         {
@@ -464,8 +473,13 @@ internal sealed class PackWalker(OperationContext context, ModuleCatalog catalog
         return roots;
     }
 
-    private static ItemError? Root(List<(IFileSystemProvider, EntrySnapshot)> roots, IFileSystemProvider provider, EntrySnapshot entry)
+    private ItemError? Root(List<(IFileSystemProvider, EntrySnapshot)> roots, IFileSystemProvider provider, EntrySnapshot entry)
     {
+        if (_exclude.Any && _exclude.Excludes(Walk.NameOf(entry.Path), entry.Kind))
+        {
+            return null;   // only metadata selected: with nothing else, no archive is made
+        }
+
         roots.Add((provider, entry));
         return null;
     }

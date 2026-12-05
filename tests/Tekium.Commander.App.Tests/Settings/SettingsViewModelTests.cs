@@ -2,6 +2,7 @@ using System.Globalization;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Settings;
 using Tekium.Commander.App.ViewModels;
+using Tekium.Commander.Core.Packing;
 using Tekium.Commander.Core.Settings;
 using Xunit;
 
@@ -133,6 +134,39 @@ public sealed class SettingsViewModelTests : IDisposable
     }
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    [Fact]
+    public void WhatPackingLeavesOutIsSavedAndReadNextTime()
+    {
+        SettingsViewModel settings = Load(offered: true);
+        Assert.Equal(PackExclusions.MacMetadata, settings.PackExclusions);
+
+        settings.PackSkipsDsStore = false;
+
+        Assert.Equal(new PackExclusions(DesktopServicesStore: false, AppleDouble: true), settings.PackExclusions);
+        SettingsViewModel again = Load(offered: true);
+        Assert.False(again.PackSkipsDsStore);
+        Assert.True(again.PackSkipsAppleDouble);
+    }
+
+    [Fact]
+    public void WherePackingIsNotOfferedNothingIsLeftOut()
+    {
+        SettingsViewModel settings = Load(offered: false);
+
+        Assert.True(settings.PackSkipsDsStore);   // the choice is kept, but not applied
+        Assert.Equal(PackExclusions.None, settings.PackExclusions);
+    }
+
+    [Fact]
+    public void PackingIsOfferedOnMacOSOnly() =>
+        Assert.Equal(OperatingSystem.IsMacOS(), Load().PackingOffered);
+
+    private SettingsViewModel Load(bool offered)
+    {
+        var file = new SettingsFile(FilePath);
+        return new SettingsViewModel(new Strings(CultureInfo.InvariantCulture), file, file.ReadOrDefaults()) { PackingOffered = offered };
+    }
 
     private SettingsViewModel Load()
     {

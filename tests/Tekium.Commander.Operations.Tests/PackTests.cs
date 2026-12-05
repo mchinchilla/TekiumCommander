@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
+using Tekium.Commander.Core.Packing;
 using Tekium.Commander.Core.Transfers;
 using Tekium.Commander.FileSystem;
 using Tekium.Commander.Plugin.Archives;
@@ -64,6 +65,58 @@ public sealed class PackTests : IAsyncDisposable
         {
             Assert.Equal((UnixFileMode)0b111_101_101, File.GetUnixFileMode(_folder.Combine("out/pack/run.sh")));
         }
+    }
+
+    /// <summary>The Finder's and AppleDouble files stay out without a word, and are not counted (docs/adr/0047).</summary>
+    [Theory]
+    [InlineData("m.zip")]
+    [InlineData("m.tar.gz")]
+    public async Task MacMetadataIsLeftOutSilently(string name)
+    {
+        AddMacMetadata();
+        OperationProgress last = default;
+        _engine.Observer.OnProgress = progress => last = progress;
+
+        OperationReport packed = await _engine.RunAsync(new PackRequest([Local("src/docs"), Local("src/.DS_Store")], Local("out/" + name), PackExclusions.MacMetadata));
+
+        Assert.Equal(OperationEnd.Completed, packed.End);
+        Assert.Empty(packed.Failed);
+        Assert.Empty(packed.Skipped);
+        Assert.Equal(2, packed.Done);
+        Assert.Equal(last.FilesTotal, last.FilesDone);
+        Assert.Equal(last.BytesTotal, last.BytesDone);
+        await _engine.RunAsync(new UnpackRequest([Local("out/" + name)], Local("out"), FolderPerArchive: true));
+        Assert.Equal(
+            ["docs", "docs/a.txt", "docs/empty", "docs/ñandú.txt"],
+            Directory.GetFileSystemEntries(_folder.Combine("out/m"), "*", SearchOption.AllDirectories)
+                .Select(path => Path.GetRelativePath(_folder.Combine("out/m"), path).Replace('\\', '/'))
+                .Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task WithoutExclusionsMacMetadataGoesIn()
+    {
+        AddMacMetadata();
+
+        OperationReport packed = await _engine.RunAsync(new PackRequest([Local("src/docs")], Local("out/m.zip")));
+
+        Assert.Equal(5, packed.Done);
+        await using ZipArchive zip = await ZipFile.OpenReadAsync(_folder.Combine("out/m.zip"), Token);
+        Assert.Contains(zip.Entries, e => e.FullName == "docs/.DS_Store");
+        Assert.Contains(zip.Entries, e => e.FullName == "docs/._a.txt");
+        Assert.Contains(zip.Entries, e => e.FullName == "docs/__MACOSX/docs/._a.txt");
+    }
+
+    [Fact]
+    public async Task OnlyMetadataSelectedMakesNoArchive()
+    {
+        AddMacMetadata();
+
+        OperationReport packed = await _engine.RunAsync(new PackRequest([Local("src/.DS_Store"), Local("src/docs/__MACOSX")], Local("out/m.zip"), PackExclusions.MacMetadata));
+
+        Assert.Equal(OperationEnd.Completed, packed.End);
+        Assert.Empty(packed.Failed);
+        Assert.Empty(Directory.GetFileSystemEntries(_folder.Combine("out")));
     }
 
     [Fact]
@@ -285,6 +338,16 @@ public sealed class PackTests : IAsyncDisposable
     {
         await _archives.DisposeAsync();
         _folder.Dispose();
+    }
+
+    /// <summary>What the Finder and Archive Utility leave: a view file, an AppleDouble file, and the folder of them.</summary>
+    private void AddMacMetadata()
+    {
+        File.WriteAllText(_folder.Combine("src/.DS_Store"), "finder");
+        File.WriteAllText(_folder.Combine("src/docs/.DS_Store"), "finder");
+        File.WriteAllText(_folder.Combine("src/docs/._a.txt"), "fork");
+        Directory.CreateDirectory(_folder.Combine("src/docs/__MACOSX/docs"));
+        File.WriteAllText(_folder.Combine("src/docs/__MACOSX/docs/._a.txt"), "fork");
     }
 
     private VfsPath Local(string relative) => VfsPath.Local(_folder.Combine(relative));

@@ -2,6 +2,7 @@ using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Listing;
+using Tekium.Commander.Core.Packing;
 
 namespace Tekium.Commander.Operations;
 
@@ -56,9 +57,17 @@ internal static class Walk
         }
     }
 
-    /// <summary>Counts files and bytes under an entry for progress totals. Unreadable folders count as what was read.</summary>
-    public static async ValueTask CountAsync(IFileSystemProvider provider, EntrySnapshot entry, OperationContext context)
+    /// <summary>
+    /// Counts files and bytes under an entry for progress totals. Unreadable folders count as what was read. What a
+    /// pack leaves out (docs/adr/0047) is not counted, so its progress still reaches the end.
+    /// </summary>
+    public static async ValueTask CountAsync(IFileSystemProvider provider, EntrySnapshot entry, OperationContext context, PackExclusions exclude = default)
     {
+        if (exclude.Any && exclude.Excludes(NameOf(entry.Path), entry.Kind))
+        {
+            return;
+        }
+
         if (entry.Kind != FileEntryKind.Directory)
         {
             context.Found(1, entry.Size);
@@ -78,7 +87,7 @@ internal static class Walk
                 return;
             }
 
-            await CountAsync(provider, child, context).ConfigureAwait(false);
+            await CountAsync(provider, child, context, exclude).ConfigureAwait(false);
         }
     }
 

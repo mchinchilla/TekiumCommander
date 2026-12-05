@@ -2,6 +2,7 @@ using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Settings;
+using Tekium.Commander.Core.Packing;
 using Tekium.Commander.Core.Settings;
 
 namespace Tekium.Commander.App.ViewModels;
@@ -150,11 +151,47 @@ internal sealed partial class SettingsViewModel : ObservableObject
     /// <summary>One check box per button, in the toolbar's order.</summary>
     public IReadOnlyList<ToolbarButtonOption> ToolbarOptions { get; }
 
+    /// <summary>
+    /// Whether Settings offers what packing leaves out (docs/adr/0047): macOS only, where the Finder leaves those files.
+    /// Settable for tests.
+    /// </summary>
+    public bool PackingOffered { get; init; } = OperatingSystem.IsMacOS();
+
+    /// <summary>What a pack leaves out: the choice where it is offered, nothing elsewhere.</summary>
+    public PackExclusions PackExclusions => PackingOffered ? _saved.Packing : PackExclusions.None;
+
+    /// <summary>The Settings check box for .DS_Store.</summary>
+    public bool PackSkipsDsStore
+    {
+        get => _saved.Packing.DesktopServicesStore;
+        set => ChoosePacking(_saved.Packing with { DesktopServicesStore = value });
+    }
+
+    /// <summary>The Settings check box for __MACOSX folders and ._ files.</summary>
+    public bool PackSkipsAppleDouble
+    {
+        get => _saved.Packing.AppleDouble;
+        set => ChoosePacking(_saved.Packing with { AppleDouble = value });
+    }
+
     /// <summary>Whether the app looks for updates by itself (docs/adr/0032).</summary>
     public bool CheckForUpdates => _saved.CheckForUpdates;
 
     /// <summary>Saves the Settings check box for automatic update checks.</summary>
     public void ChooseCheckForUpdates(bool check) => Save(_saved with { CheckForUpdates = check });
+
+    private void ChoosePacking(PackExclusions next)
+    {
+        if (next == _saved.Packing)
+        {
+            return;
+        }
+
+        Save(_saved with { Packing = next });
+        OnPropertyChanged(nameof(PackExclusions));
+        OnPropertyChanged(nameof(PackSkipsDsStore));
+        OnPropertyChanged(nameof(PackSkipsAppleDouble));
+    }
 
     private void ChooseToolbarButton(ToolbarButtons button, bool on) =>
         ChooseToolbar(_saved.Toolbar with { Buttons = on ? _saved.Toolbar.Buttons | button : _saved.Toolbar.Buttons & ~button });

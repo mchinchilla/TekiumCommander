@@ -1,3 +1,5 @@
+using Tekium.Commander.Core.Packing;
+
 namespace Tekium.Commander.Core.Settings;
 
 /// <summary>What the user chose, kept in the data folder's settings.json (docs/adr/0028, 0029).</summary>
@@ -25,6 +27,9 @@ internal sealed record AppSettings(AppearanceSettings Appearance)
 
     /// <summary>The right panel's tabs when the app last closed; null when none were saved (docs/adr/0041).</summary>
     public SavedTabs? RightTabs { get; init; }
+
+    /// <summary>What macOS metadata packing leaves out (docs/adr/0047); offered, and applied, on macOS only.</summary>
+    public PackExclusions Packing { get; init; } = PackExclusions.MacMetadata;
 
     /// <summary>Where the main window was when the app last closed; null opens it where it would the first time (docs/adr/0045).</summary>
     public WindowPlacement? Window { get; init; }

@@ -895,6 +895,21 @@ msgctxt "settings.toolbar.buttons"
 msgid "Buttons:"
 msgstr "Botones:"
 
+#. Settings row label for what packing leaves out; shown on macOS only
+msgctxt "settings.packing"
+msgid "Packing"
+msgstr "Empaquetar"
+
+#. Settings check box: .DS_Store is the Finder's per-folder file; keep the name as is
+msgctxt "settings.packing.ds_store"
+msgid "Leave out .DS_Store files"
+msgstr "Omitir los archivos .DS_Store"
+
+#. Settings check box: __MACOSX and ._ are macOS names; keep them as they are
+msgctxt "settings.packing.apple_double"
+msgid "Leave out __MACOSX folders and ._ files"
+msgstr "Omitir las carpetas __MACOSX y los archivos ._"
+
 #. F3 on a file no installed viewer recognizes (a binary file, or a format whose viewer is missing)
 msgctxt "viewer.no_viewer"
 msgid "No installed viewer can show this file."

@@ -106,6 +106,28 @@ public sealed class SettingsWindowTests
         Assert.Equal(0, owned);
     }
 
+    /// <summary>What packing leaves out is macOS metadata: elsewhere the section is not there (docs/adr/0047).</summary>
+    [Fact]
+    public async Task ThePackingSectionShowsOnMacOSOnly()
+    {
+        (bool shown, bool? dsStore) = await InWindow(null, async harness =>
+        {
+            Window window = harness.Window;
+            Press(window, PhysicalKey.Comma, RawInputModifiers.Control);
+            await WindowHarness.Until(() => window.OwnedWindows.Count == 1 && window.OwnedWindows[0].IsVisible);
+            Window settings = window.OwnedWindows[0];
+            bool visible = settings.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "PackingPanel").IsVisible;
+            bool? checkedBox = settings.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Name == "PackDsStoreBox").IsChecked;
+
+            Press(settings, PhysicalKey.Escape);
+            await WindowHarness.Until(() => window.OwnedWindows.Count == 0);
+            return (visible, checkedBox);
+        });
+
+        Assert.Equal(OperatingSystem.IsMacOS(), shown);
+        Assert.True(dsStore);
+    }
+
     [Fact]
     public async Task ItsTextsFollowALanguageSwitch()
     {

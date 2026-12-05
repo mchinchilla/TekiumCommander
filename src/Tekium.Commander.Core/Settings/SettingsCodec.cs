@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Tekium.Commander.Core.Packing;
 
 namespace Tekium.Commander.Core.Settings;
 
@@ -43,6 +44,9 @@ internal static class SettingsCodec
             CheckForUpdates = document.Updates?.Check.ValueKind != JsonValueKind.False,
             UpdateFeed = IsUpdateFeed(document.Updates?.Feed) ? document.Updates!.Feed : null,
             Toolbar = ToolbarOf(document.Toolbar),
+            Packing = new PackExclusions(
+                document.Packing?.SkipDsStore.ValueKind != JsonValueKind.False,
+                document.Packing?.SkipAppleDouble.ValueKind != JsonValueKind.False),
             LeftTabs = left,
             RightTabs = right,
             Window = WindowCodec.Read(document.Window ?? default),
@@ -74,6 +78,11 @@ internal static class SettingsCodec
                 Labels = JsonSerializer.SerializeToElement(settings.Toolbar.Labels, SettingsJson.Default.Boolean),
                 Buttons = JsonSerializer.SerializeToElement(NamesOf(settings.Toolbar.Buttons), SettingsJson.Default.StringArray),
                 Offered = JsonSerializer.SerializeToElement(NamesOf(ToolbarSettings.All), SettingsJson.Default.StringArray),
+            },
+            Packing = new PackingDocument
+            {
+                SkipDsStore = JsonSerializer.SerializeToElement(settings.Packing.DesktopServicesStore, SettingsJson.Default.Boolean),
+                SkipAppleDouble = JsonSerializer.SerializeToElement(settings.Packing.AppleDouble, SettingsJson.Default.Boolean),
             },
         };
         if (TabsCodec.Write(settings.LeftTabs, settings.RightTabs) is { } tabs)
