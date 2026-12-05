@@ -26,6 +26,12 @@ internal sealed partial class FilePanel : UserControl
         AddHandler(GotFocusEvent, OnAnyGotFocus, RoutingStrategies.Bubble);
     }
 
+    /// <summary>
+    /// Raised on a double click on a row: the window opens it as Enter would. Without a handler the panel opens folders
+    /// and archives itself.
+    /// </summary>
+    public event EventHandler? OpenRequested;
+
     /// <summary>Raised when any control inside the panel takes focus: the window makes this panel the active one.</summary>
     public event EventHandler? Activated;
 
@@ -184,7 +190,11 @@ internal sealed partial class FilePanel : UserControl
 
     private async void OnRowDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (_panel is not null)
+        if (OpenRequested is { } open)
+        {
+            open(this, EventArgs.Empty);
+        }
+        else if (_panel is not null)
         {
             await _panel.OpenSelectedAsync();
         }

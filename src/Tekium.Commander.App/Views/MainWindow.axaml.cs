@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using Tekium.Commander.App.Operations;
@@ -12,6 +13,7 @@ using Tekium.Commander.App.Startup;
 using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.App.Viewing;
 using Tekium.Commander.Core.Modules;
+using Tekium.Commander.Core.Paths;
 using Tekium.Commander.Core.Settings;
 
 namespace Tekium.Commander.App.Views;
@@ -35,7 +37,11 @@ internal sealed partial class MainWindow : Window
     private double[] _toolbarLabelWidths = [];
 
     /// <summary>Required by the XAML compiler and the previewer. The app always uses the injected constructor.</summary>
-    public MainWindow() => InitializeComponent();
+    public MainWindow()
+    {
+        InitializeComponent();
+        LaunchFile = LaunchWithSystemAsync;
+    }
 
     /// <param name="viewModel">The window's view model.</param>
     /// <param name="options">What the host decided at startup.</param>
@@ -53,6 +59,8 @@ internal sealed partial class MainWindow : Window
         AddHandler(TextInputEvent, OnTextInputTunnel, RoutingStrategies.Tunnel);
         LeftPanel.Activated += (_, _) => viewModel.Activate(viewModel.Left);
         RightPanel.Activated += (_, _) => viewModel.Activate(viewModel.Right);
+        LeftPanel.OpenRequested += async (_, _) => await OpenAsync(viewModel.Left);
+        RightPanel.OpenRequested += async (_, _) => await OpenAsync(viewModel.Right);
         // The saved tabs around the panels on screen, listing nothing (docs/adr/0041); kept again on closing.
         viewModel.RestoreTabs(options.Tabs);
         foreach (ItemsControl strip in (ReadOnlySpan<ItemsControl>)[LeftTabStrip, RightTabStrip])
@@ -468,6 +476,34 @@ internal sealed partial class MainWindow : Window
     /// F3: the file under the cursor in the viewer that recognizes it, in a window of its own; or why it cannot be shown
     /// (docs/adr/0035). On a folder or "..", nothing.
     /// </summary>
+    /// <summary>
+    /// Hands a local file to the application the system associates with it; false when the system could not. The
+    /// platform's launcher by default; tests replace it.
+    /// </summary>
+    internal Func<string, Task<bool>> LaunchFile { get; set; }
+
+    /// <summary>
+    /// Enter or a double click (docs/adr/0048): a local file that is not an archive opens in its application; anything
+    /// else the panel opens itself (a folder, "..", an archive).
+    /// </summary>
+    private async Task OpenAsync(PanelViewModel panel)
+    {
+        if (panel.LaunchableFile() is not { } file)
+        {
+            await panel.OpenSelectedAsync();
+            return;
+        }
+
+        panel.EndTypeAhead();
+        if (!await LaunchFile(file.Path) && _viewModel?.Operations.Prompts is { } prompts)
+        {
+            await prompts.ShowReportAsync([_viewModel.Strings.RefuseOpenFailed(VfsPaths.Display(file))]);
+            ActiveView.FocusRows();
+        }
+    }
+
+    private Task<bool> LaunchWithSystemAsync(string path) => Launcher.LaunchFileInfoAsync(new FileInfo(path));
+
     private async Task ViewAsync()
     {
         if (_viewModel?.Viewers is not { } viewers || _prompts is null)
@@ -630,7 +666,7 @@ internal sealed partial class MainWindow : Window
                 break;
             case Key.Enter when !inTextBox && e.KeyModifiers == KeyModifiers.None:
                 e.Handled = true;
-                await active.OpenSelectedAsync();
+                await OpenAsync(active);
                 break;
             // While typing ahead Backspace edits the typed text; otherwise it goes up (docs/adr/0026).
             case Key.Back when !inTextBox && e.KeyModifiers == KeyModifiers.None:

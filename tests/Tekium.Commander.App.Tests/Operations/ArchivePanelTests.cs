@@ -1,10 +1,14 @@
 using System.IO.Compression;
+using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Operations;
+using Tekium.Commander.App.Panels;
 using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.FileSystem;
 using Tekium.Commander.Plugin.Archives;
@@ -76,17 +80,94 @@ public sealed class ArchivePanelTests : IDisposable
         Assert.Equal(["..", "inside"], Names(left));
     });
 
+    /// <summary>A local file that is not an archive goes to the application the system associates with it (docs/adr/0048).</summary>
     [Fact]
-    public Task EnterOnAFileThatIsNotAnArchiveStaysPut() => UiThread.Run(async () =>
+    public Task EnterOnAFileThatIsNotAnArchiveOpensItInItsApplication() => UiThread.Run(async () =>
     {
         using WindowHarness harness = await OpenAsync();
+        var launched = new List<string>();
+        harness.Window.LaunchFile = path =>
+        {
+            launched.Add(path);
+            return Task.FromResult(true);
+        };
+        var prompts = new ScriptedPrompts();
+        harness.Operations.Prompts = prompts;
         PanelViewModel left = harness.ViewModel.Left;
 
         Select(left, "plain.txt");
         Press(harness.Window, PhysicalKey.Enter);
+        await WindowHarness.Until(() => launched.Count == 1);
         await left.Completed;
 
+        Assert.Equal([Path.Combine(_folder, "plain.txt")], launched);
         Assert.Equal(VfsPath.Local(_folder), left.Path);
+        Assert.Empty(prompts.Reports);
+    });
+
+    [Fact]
+    public Task DoubleClickingAFileOpensItInItsApplication() => UiThread.Run(async () =>
+    {
+        using WindowHarness harness = await OpenAsync();
+        var launched = new List<string>();
+        harness.Window.LaunchFile = path =>
+        {
+            launched.Add(path);
+            return Task.FromResult(true);
+        };
+        PanelViewModel left = harness.ViewModel.Left;
+        Select(left, "plain.txt");
+        ListBoxItem row = harness.Window.GetVisualDescendants()
+            .OfType<ListBoxItem>()
+            .First(item => item.DataContext is FileRow { Name: "plain.txt" });
+        Point centre = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), harness.Window) ?? default;
+
+        harness.Window.MouseDown(centre, MouseButton.Left);
+        harness.Window.MouseUp(centre, MouseButton.Left);
+        harness.Window.MouseDown(centre, MouseButton.Left);
+        harness.Window.MouseUp(centre, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        await WindowHarness.Until(() => launched.Count == 1);
+
+        Assert.Equal([Path.Combine(_folder, "plain.txt")], launched);
+    });
+
+    [Fact]
+    public Task AFileTheSystemCannotOpenIsReported() => UiThread.Run(async () =>
+    {
+        using WindowHarness harness = await OpenAsync();
+        harness.Window.LaunchFile = _ => Task.FromResult(false);
+        var prompts = new ScriptedPrompts();
+        harness.Operations.Prompts = prompts;
+        PanelViewModel left = harness.ViewModel.Left;
+        Strings strings = harness.ViewModel.Format.Strings;
+
+        Select(left, "plain.txt");
+        Press(harness.Window, PhysicalKey.Enter);
+        await WindowHarness.Until(() => prompts.Reports.Count == 1);
+
+        Assert.Equal([[strings.RefuseOpenFailed(Path.Combine(_folder, "plain.txt"))]], prompts.Reports);
+    });
+
+    [Fact]
+    public Task AFileInsideAnArchiveIsNotHandedToTheSystem() => UiThread.Run(async () =>
+    {
+        using WindowHarness harness = await OpenAsync();
+        var launched = new List<string>();
+        harness.Window.LaunchFile = path =>
+        {
+            launched.Add(path);
+            return Task.FromResult(true);
+        };
+        PanelViewModel left = harness.ViewModel.Left;
+        await left.LoadAsync(VfsPath.Inside(VfsPath.Local(_archive), "zip"));
+
+        Select(left, "readme.txt");
+        Press(harness.Window, PhysicalKey.Enter);
+        await left.Completed;
+
+        Assert.Empty(launched);
+        Assert.Equal("readme.txt", left.Rows[left.SelectedIndex].Name);
     });
 
     [Fact]

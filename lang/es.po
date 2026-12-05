@@ -1116,3 +1116,8 @@ msgstr "Prueba de archivos comprimidos"
 msgctxt "refuse.no_packers"
 msgid "No installed module can create archives."
 msgstr "Ningún módulo instalado puede crear archivos comprimidos."
+
+#. Enter or a double click on a file the system could not open: no application for it, or it failed to start. {0} is the file's path
+msgctxt "refuse.open_failed"
+msgid "The system could not open “{0}”: no application opens it, or the one that does failed."
+msgstr "El sistema no pudo abrir «{0}»: ninguna aplicación lo abre, o la que lo abre falló."

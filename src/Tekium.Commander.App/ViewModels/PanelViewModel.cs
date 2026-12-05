@@ -333,6 +333,19 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             : null;
 
     /// <summary>
+    /// The file under the cursor when Enter should hand it to the application the system associates with it
+    /// (docs/adr/0048): a file on the local disk, outside any archive, that no module opens as a folder. Null otherwise:
+    /// a folder, "..", an archive, or a file inside an archive or on a server, which the system cannot reach by path.
+    /// </summary>
+    public VfsPath? LaunchableFile() =>
+        CursorFile() is { } file
+        && string.Equals(file.Scheme, VfsPath.LocalScheme, StringComparison.OrdinalIgnoreCase)
+        && file.Container is null
+        && !_catalog.TryGetArchiveScheme(Rows[SelectedIndex].Name, out _)
+            ? file
+            : null;
+
+    /// <summary>
     /// Lists the current folder again, after an operation changed it: no history entry, marks kept where their
     /// entries remain, cursor on <paramref name="focus"/> or else on the same name, or else at the same position.
     /// </summary>
