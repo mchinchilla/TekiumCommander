@@ -104,7 +104,9 @@
   </ItemGroup>
 
   <!-- Plugins ship as folders under plugins/ (docs/adr/0015, 0018): built for ordering only, never referenced. Build
-       copies their output; publish takes that same output (IL, outside the composite: docs/adr/0018). -->
+       copies their output; publish takes that same output (IL, outside the composite: docs/adr/0018).
+       TekiumPlugin is hidden so the IDE does not list the csproj files as linked items under Host; the ProjectReference
+       copies that metadata, and an IDE hides a project everywhere when a reference marks it invisible, so it resets it. -->
   <ItemGroup>
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.Archives/Tekium.Commander.Plugin.Archives.csproj" Folder="archives" Visible="false" />
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.Sftp/Tekium.Commander.Plugin.Sftp.csproj" Folder="sftp" Visible="false" />
@@ -114,7 +116,7 @@
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.DocxViewer/Tekium.Commander.Plugin.DocxViewer.csproj" Folder="docx-viewer" Visible="false" />
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.XlsxViewer/Tekium.Commander.Plugin.XlsxViewer.csproj" Folder="xlsx-viewer" Visible="false" />
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.PptxViewer/Tekium.Commander.Plugin.PptxViewer.csproj" Folder="pptx-viewer" Visible="false" />
-    <ProjectReference Include="@(TekiumPlugin)" ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="@(TekiumPlugin)" Visible="true" ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
 
   <!-- One batch per plugin. -->
