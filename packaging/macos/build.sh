@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# macOS app with Velopack, one per architecture, signed ad hoc (docs/adr/0034). Run on a Mac.
+# macOS app with Velopack, one per architecture, signed ad hoc (docs/adr/0034, 0049). Run on a Mac.
 #   packaging/macos/build.sh [arm64|x64]      (default: this machine's)
 # Output: artifacts/packages/TekiumCommander-<version>-macos-<arch>.zip (the .app, to drag anywhere) and .pkg (the
 # installer), and the Velopack release (full package and feed files) in artifacts/macos/<arch>/releases.
@@ -34,7 +34,7 @@ if compgen -G "$releases/*-$version-osx-$arch-full.nupkg" >/dev/null; then
   echo "build.sh: $version is already in $releases: starting that folder over (older releases go)"
   rm -rf "$releases"
 fi
-rm -rf "$publish" "$work/inside" "$work/TekiumCommander.iconset"
+rm -rf "$publish" "$work/inside" "$work/TekiumCommander.iconset" "$work/TekiumCommander.app"
 mkdir -p "$packages" "$work"
 cd "$repo"
 dotnet tool restore >/dev/null
@@ -50,9 +50,22 @@ for required in TekiumCommander lang/es.po plugins/archives plugins/archives/Sha
   fi
 done
 
-# Info.plist (docs/adr/0025 §3) with this version; vpk builds the bundle around publish/ with it.
-sed "s/@VERSION@/$version/g" "$here/Info.plist" > "$work/Info.plist"
-plutil -lint -s "$work/Info.plist"
+# The bundle, built here and handed to vpk as it is (docs/adr/0049). Only the app host is in Contents/MacOS, with two
+# links the .NET host follows to its own folder: anything else there that is not code gets its signature in extended
+# attributes, which a zip carries as __MACOSX/._ entries and an update loses. In Resources, the seal covers all of it
+# in _CodeSignature/CodeResources.
+bundle="$work/TekiumCommander.app"
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+cp -Rp "$publish/." "$bundle/Contents/Resources/"
+mv "$bundle/Contents/Resources/TekiumCommander" "$bundle/Contents/MacOS/TekiumCommander"
+ln -s ../Resources/TekiumCommander.dll "$bundle/Contents/MacOS/TekiumCommander.dll"
+ln -s ../Resources/libhostfxr.dylib "$bundle/Contents/MacOS/libhostfxr.dylib"
+# Nothing the Finder or a volume left (docs/adr/0047): it would be sealed into the app, and shipped.
+find "$bundle" \( -name .DS_Store -o -name '._*' -o -name __MACOSX \) -prune -exec rm -rf {} +
+
+# Info.plist (docs/adr/0025 §3) with this version.
+sed "s/@VERSION@/$version/g" "$here/Info.plist" > "$bundle/Contents/Info.plist"
+plutil -lint -s "$bundle/Contents/Info.plist"
 
 # The icon, from the padded macOS series of assets/icons/png/macos (packaging/icons/render.sh).
 iconset="$work/TekiumCommander.iconset"
@@ -61,7 +74,7 @@ for size in 16 32 128 256 512; do
   cp "$repo/assets/icons/png/macos/icon-$size.png" "$iconset/icon_${size}x${size}.png"
   cp "$repo/assets/icons/png/macos/icon-$((size * 2)).png" "$iconset/icon_${size}x${size}@2x.png"
 done
-iconutil -c icns "$iconset" -o "$work/TekiumCommander.icns"
+iconutil -c icns "$iconset" -o "$bundle/Contents/Resources/TekiumCommander.icns"
 rm -rf "$iconset"
 
 # Deltas against the previous release need zstd; without it only the full package is made (docs/adr/0032).
@@ -75,12 +88,10 @@ fi
 dotnet vpk "[osx]" pack ${delta[@]+"${delta[@]}"} \
   --packId TekiumCommander \
   --packVersion "$version" \
-  --packDir "$publish" \
+  --packDir "$bundle" \
   --mainExe TekiumCommander \
   --packTitle TekiumCommander \
   --packAuthors Tekium \
-  --plist "$work/Info.plist" \
-  --icon "$work/TekiumCommander.icns" \
   --signAppIdentity - \
   --signEntitlements "$here/TekiumCommander.entitlements" \
   --runtime "osx-$arch" \
@@ -90,16 +101,21 @@ dotnet vpk "[osx]" pack ${delta[@]+"${delta[@]}"} \
 portable="$releases/TekiumCommander-osx-$arch-Portable.zip"
 setup="$releases/TekiumCommander-osx-$arch-Setup.pkg"
 
-# What the user unzips: sealed whole, with what the app looks for, at this version. ditto keeps the extended
-# attributes where codesign keeps the signatures of what is not code.
+# What the user unzips: sealed whole, with what the app looks for, at this version.
 inside="$work/inside"
 mkdir -p "$inside"
 ditto -x -k "$portable" "$inside"
 app="$inside/TekiumCommander.app"
 codesign --verify --deep --strict "$app"
-for required in TekiumCommander UpdateMac lang/es.po plugins/archives plugins/archives/SharpCompress.dll plugins/sftp plugins/text-viewer plugins/image-viewer plugins/pdf-viewer plugins/pdf-viewer/libpdfium.dylib plugins/docx-viewer plugins/xlsx-viewer plugins/pptx-viewer licenses/OpenMono-OFL.txt licenses/PDFium.txt licenses/Velopack-MIT.txt licenses/SharpCompress-MIT.txt; do
-  if [[ ! -e "$app/Contents/MacOS/$required" ]]; then
-    echo "build.sh: the app lacks Contents/MacOS/$required" >&2
+for required in MacOS/TekiumCommander MacOS/UpdateMac MacOS/TekiumCommander.dll MacOS/libhostfxr.dylib; do
+  if [[ ! -e "$app/Contents/$required" ]]; then
+    echo "build.sh: the app lacks Contents/$required" >&2
+    exit 1
+  fi
+done
+for required in TekiumCommander.dll libhostpolicy.dylib lang/es.po plugins/archives plugins/archives/SharpCompress.dll plugins/sftp plugins/text-viewer plugins/image-viewer plugins/pdf-viewer plugins/pdf-viewer/libpdfium.dylib plugins/docx-viewer plugins/xlsx-viewer plugins/pptx-viewer licenses/OpenMono-OFL.txt licenses/PDFium.txt licenses/Velopack-MIT.txt licenses/SharpCompress-MIT.txt; do
+  if [[ ! -e "$app/Contents/Resources/$required" ]]; then
+    echo "build.sh: the app lacks Contents/Resources/$required" >&2
     exit 1
   fi
 done
@@ -107,11 +123,37 @@ done
 bundled="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
 [[ "$bundled" == "$version" ]] || { echo "build.sh: the app says $bundled, not $version" >&2; exit 1; }
 
-# Copied as they are: zip again with plain zip and the signatures kept in extended attributes are lost.
+# Zipped again without extended attributes: no signature lives in them any more, and vpk's zip carries every one it
+# finds (com.apple.provenance, on a Mac where a tool marked the files) as __MACOSX/._ entries. Unzipped with plain
+# unzip, as on another system, the app must still verify.
 name="TekiumCommander-$version-macos-$arch"
+clean="$work/$name.zip"
+rm -f "$clean"
+(cd "$inside" && ditto -c -k --norsrc --noextattr --noacl --keepParent TekiumCommander.app "$clean")
+check="$work/check"
+rm -rf "$check"
+mkdir -p "$check"
+unzip -q "$clean" -d "$check"
+codesign --verify --deep --strict "$check/TekiumCommander.app"
+rm -rf "$check"
+if zipinfo -1 "$clean" | grep -E '(^|/)(__MACOSX|\.DS_Store|\._[^/]*)(/|$)'; then
+  echo "build.sh: the zip carries macOS metadata" >&2
+  exit 1
+fi
+if pkgutil --payload-files "$setup" | grep -E '(^|/)(__MACOSX|\.DS_Store)(/|$)'; then
+  echo "build.sh: the pkg carries macOS metadata" >&2
+  exit 1
+fi
+# A ._ in the pkg's payload is how it carries a file's extended attributes: the installer puts them back as attributes,
+# never as files. Said, not refused: where the build runs decides whether there are any (docs/adr/0049).
+carried="$(pkgutil --payload-files "$setup" | grep -cE '(^|/)\._[^/]*$' || true)"
+if [[ "$carried" != 0 ]]; then
+  echo "build.sh: the pkg carries extended attributes of $carried files (com.apple.provenance where a tool marked them)"
+fi
+
 # Only the latest build of each architecture stays: an older one beside it is easy to hand out by mistake.
 rm -f "$packages"/TekiumCommander-*-macos-"$arch".zip "$packages"/TekiumCommander-*-macos-"$arch".pkg
-cp "$portable" "$packages/$name.zip"
+mv "$clean" "$packages/$name.zip"
 cp "$setup" "$packages/$name.pkg"
 echo "build.sh: $packages/$name.zip ($(du -h "$packages/$name.zip" | cut -f1 | tr -d ' '))"
 echo "build.sh: $packages/$name.pkg ($(du -h "$packages/$name.pkg" | cut -f1 | tr -d ' '))"

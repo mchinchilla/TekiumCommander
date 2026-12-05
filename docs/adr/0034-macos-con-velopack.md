@@ -70,6 +70,9 @@ aplica igual que en Windows y Linux. El canal es `osx-<arq>`.
 
 ### Hallazgo: una actualización deja el sello roto
 
+> **Resuelto por el [ADR 0049](0049-paquetes-en-github-releases.md):** en `Contents/MacOS` queda solo el ejecutable, todo lo
+> demás va a `Resources`, y ninguna firma vive en atributos extendidos. Una actualización deja el sello válido.
+
 - **Por qué.** `codesign` guarda la firma de lo que no es código dentro de `MacOS/` (las `.dll` de IL, los `.po`, el
   `.r2r.dll`) en atributos extendidos de cada archivo, y el `-full.nupkg` es un zip sin atributos.
 - **El efecto.** El portable y el `.pkg` llegan sellados. El bundle que deja una actualización falla

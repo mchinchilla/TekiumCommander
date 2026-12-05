@@ -1,0 +1,208 @@
+name: release
+
+# Every package, built on the runners and published as a GitHub Release (docs/adr/0049). Pushing a tag v<version>
+# publishes; "Run workflow" builds everything as artifacts of the run and publishes nothing (a dry run).
+# The apps look for updates at releases/latest/download: the newest published release is the feed of every channel.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TEKIUM_FEED_URL: https://github.com/${{ github.repository }}/releases/latest/download
+  REPO_URL: https://github.com/${{ github.repository }}
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # version.sh counts commits: a shallow clone cannot
+      - id: version
+        run: |
+          version="$(packaging/version.sh)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version $version"
+          # The tag must say what the packages will: v<Major.Minor from the csproj>.<commit count>.
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the version of this commit: tag it v$version"
+            exit 1
+          fi
+
+  macos:
+    needs: version
+    runs-on: macos-latest   # Apple silicon; the x64 app is cross-published here and run on Intel below
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: brew list zstd >/dev/null 2>&1 || brew install zstd   # deltas need it (docs/adr/0032)
+      - run: dotnet tool restore
+      - name: Previous release, for deltas
+        run: |
+          for arch in arm64 x64; do
+            dotnet vpk download github --repoUrl "$REPO_URL" --channel "osx-$arch" --outputDir "artifacts/macos/$arch/releases" \
+              || echo "No previous osx-$arch release: full package only"
+          done
+      - run: packaging/macos/build.sh arm64
+      - run: packaging/macos/build.sh x64
+      - run: packaging/macos/universal.sh
+      - name: What is published
+        run: |
+          v='${{ needs.version.outputs.version }}'
+          mkdir -p out
+          cp artifacts/packages/TekiumCommander-$v-macos-universal.pkg artifacts/packages/TekiumCommander-$v-macos-arm64.zip \
+             artifacts/packages/TekiumCommander-$v-macos-arm64.pkg out/
+          for arch in arm64 x64; do
+            r="artifacts/macos/$arch/releases"
+            cp "$r"/*-"$v"-osx-$arch-*.nupkg "$r/releases.osx-$arch.json" "$r/assets.osx-$arch.json" "$r/RELEASES-osx-$arch" out/
+          done
+          ls -la out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: out/
+          if-no-files-found: error
+
+  macos-install:
+    # The universal installer on both processors: it must install the matching app, sealed, and the app must start.
+    needs: macos
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos
+          path: out
+      - name: Install the universal pkg
+        run: |
+          sudo installer -pkg out/*-macos-universal.pkg -target /
+          pkill -x TekiumCommander || true   # its postinstall opens the app
+          app=/Applications/TekiumCommander.app
+          file "$app/Contents/MacOS/TekiumCommander"
+          [[ "$(lipo -archs "$app/Contents/MacOS/TekiumCommander")" == '${{ matrix.arch }}' ]]
+          codesign --verify --deep --strict "$app"
+          mkdir -p "$RUNNER_TEMP/folder" && echo hello > "$RUNNER_TEMP/folder/a.txt"
+          # macOS has no timeout(1): perl's alarm ends a hang.
+          TEKIUM_EXIT_AFTER_FIRST_RENDER=1 perl -e 'alarm 120; exec @ARGV' "$app/Contents/MacOS/TekiumCommander" "$RUNNER_TEMP/folder"
+      - name: The zip, unzipped plainly
+        if: matrix.arch == 'arm64'
+        run: |
+          if zipinfo -1 out/*-macos-arm64.zip | grep -E '(^|/)(__MACOSX|\.DS_Store|\._[^/]*)(/|$)'; then
+            echo "::error::The zip carries macOS metadata"
+            exit 1
+          fi
+          mkdir zip && unzip -q out/*-macos-arm64.zip -d zip
+          codesign --verify --deep --strict zip/TekiumCommander.app
+
+  windows:
+    needs: version
+    runs-on: ubuntu-latest   # Velopack packs Windows from any OS (docs/adr/0030)
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet tool restore
+      - name: Previous release, for deltas
+        run: |
+          for arch in x64 arm64; do
+            dotnet vpk download github --repoUrl "$REPO_URL" --channel "win-$arch" --outputDir "artifacts/windows/$arch/releases" \
+              || echo "No previous win-$arch release: full package only"
+          done
+      - run: packaging/windows/build.sh x64
+      - run: packaging/windows/build.sh arm64
+      - name: What is published
+        run: |
+          v='${{ needs.version.outputs.version }}'
+          mkdir -p out
+          cp artifacts/packages/TekiumCommander-$v-*-windows-* out/
+          for arch in x64 arm64; do
+            r="artifacts/windows/$arch/releases"
+            cp "$r"/*-"$v"-win-$arch-*.nupkg "$r/releases.win-$arch.json" "$r/assets.win-$arch.json" "$r/RELEASES-win-$arch" out/
+          done
+          ls -la out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: out/
+          if-no-files-found: error
+
+  linux:
+    needs: version
+    runs-on: ubuntu-latest   # packed in Docker (docs/adr/0031)
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet tool restore
+      - name: Previous release, for deltas
+        run: |
+          for arch in x64 arm64; do
+            dotnet vpk download github --repoUrl "$REPO_URL" --channel "linux-$arch" --outputDir "artifacts/linux/$arch/releases" \
+              || echo "No previous linux-$arch release: full package only"
+          done
+      - run: packaging/linux/build.sh x64
+      - run: packaging/linux/build.sh arm64
+      - name: What is published
+        run: |
+          v='${{ needs.version.outputs.version }}'
+          mkdir -p out
+          cp artifacts/packages/TekiumCommander-$v-linux-*.AppImage out/
+          for arch in x64 arm64; do
+            r="artifacts/linux/$arch/releases"
+            cp "$r"/*-"$v"-linux-$arch-*.nupkg "$r/releases.linux-$arch.json" "$r/assets.linux-$arch.json" "$r/RELEASES-linux-$arch" out/
+          done
+          ls -la out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: out/
+          if-no-files-found: error
+
+  release:
+    # Drafted, filled, then published in one step: "latest" never points at a release missing a channel.
+    if: github.ref_type == 'tag'
+    needs: [version, macos, macos-install, windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          ls -la out
+          gh release create "$tag" --draft --verify-tag --title "TekiumCommander ${tag#v}" --generate-notes
+          gh release upload "$tag" out/* --clobber
+          gh release edit "$tag" --draft=false --latest
