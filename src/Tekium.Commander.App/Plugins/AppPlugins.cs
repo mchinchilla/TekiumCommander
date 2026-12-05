@@ -14,11 +14,28 @@ namespace Tekium.Commander.App.Plugins;
 /// <param name="directories">The folders holding one subfolder per plugin, bundled first (docs/adr/0025 §2).</param>
 internal sealed class AppPlugins(PluginHost host, params string[] directories)
 {
+    private readonly TaskCompletionSource _loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// Completes once the plugins at startup have loaded, or failed to. Until then a file name says nothing about what
+    /// opens it: an archive's format may not be registered yet (docs/adr/0018, 0048).
+    /// </summary>
+    public Task Loaded => _loaded.Task;
+
     /// <summary>Loads every plugin folder and reports each outcome.</summary>
     /// <returns>How many loaded.</returns>
     public async Task<int> LoadAsync()
     {
-        List<PluginLoadResult> results = await Task.Run(() => host.LoadAll(directories)).ConfigureAwait(false);
+        List<PluginLoadResult> results;
+        try
+        {
+            results = await Task.Run(() => host.LoadAll(directories)).ConfigureAwait(false);
+        }
+        finally
+        {
+            _loaded.TrySetResult();
+        }
+
         int loaded = 0;
         foreach (PluginLoadResult result in results)
         {

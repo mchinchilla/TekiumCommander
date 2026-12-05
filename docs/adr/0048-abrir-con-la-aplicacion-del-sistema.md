@@ -22,6 +22,10 @@ y sin ningún aviso. El usuario lo reportó probando el paquete: un `.pkg` no se
   Abrirlo exigiría extraerlo a un temporal y decidir cuándo borrarlo, y eso necesita su propio ADR.
 - **Si el sistema no puede abrirlo**, porque no hay una aplicación asociada o porque la que había falló al arrancar, se
   dice en un informe con la ruta (`refuse.open_failed`).
+- **Mientras cargan los plugins, al arrancar, no se entrega ningún archivo** (`AppPlugins.Loaded`). Hasta que el
+  plugin de archivos comprimidos registra sus formatos, el nombre de un `.zip` no dice que es un comprimido, y Enter lo
+  habría abierto en la Utilidad de Archivo. Durante esa fracción de segundo Enter no hace nada sobre un archivo, como
+  dice el ADR 0018.
 - El doble clic pasa por la ventana, igual que Enter (`FilePanel.OpenRequested`). Así hay una sola regla para los dos.
 
 ## Pruebas

@@ -484,11 +484,12 @@ internal sealed partial class MainWindow : Window
 
     /// <summary>
     /// Enter or a double click (docs/adr/0048): a local file that is not an archive opens in its application; anything
-    /// else the panel opens itself (a folder, "..", an archive).
+    /// else the panel opens itself (a folder, "..", an archive). While the plugins load, no file opens (docs/adr/0018).
     /// </summary>
     private async Task OpenAsync(PanelViewModel panel)
     {
-        if (panel.LaunchableFile() is not { } file)
+        // Before the plugins are in, an archive's name matches no format yet: it is not handed to the system as a file.
+        if (_plugins is { Loaded.IsCompleted: false } || panel.LaunchableFile() is not { } file)
         {
             await panel.OpenSelectedAsync();
             return;
