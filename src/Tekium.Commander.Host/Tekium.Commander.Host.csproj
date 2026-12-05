@@ -4,9 +4,13 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>TekiumCommander</AssemblyName>
     <RootNamespace>Tekium.Commander.Host</RootNamespace>
-    <!-- The product's version, in one place: packaging reads it (docs/adr/0025). Only this assembly takes it; the
+    <!-- The product's release, Major.Minor, raised by hand at a milestone (docs/adr/0046). The third number is the
+         commit count, which only grows on main: 0.5.87 is the 87th commit. Packaging reads this line
+         (packaging/version.sh); the target below does the same for any other build. Only this assembly takes it; the
          contract's version is the contract's (docs/adr/0015). -->
-    <Version>0.5.0</Version>
+    <TekiumRelease>0.5</TekiumRelease>
+    <!-- Where git cannot answer (a source tarball): the release itself. -->
+    <Version>$(TekiumRelease).0</Version>
     <!-- Packaging another version (docs/adr/0032): -p:TekiumVersion, read only here. -p:Version would be global and
          reach every project, the contract included. -->
     <Version Condition="'$(TekiumVersion)' != ''">$(TekiumVersion)</Version>
@@ -41,6 +45,34 @@
   <ItemGroup Condition="'$(TekiumUpdateFeed)' != ''">
     <RuntimeHostConfigurationOption Include="Tekium.UpdateFeed" Value="$(TekiumUpdateFeed)" />
   </ItemGroup>
+
+  <!-- Which commit a build is (docs/adr/0046): its first 6 hex digits after the version, as in 0.5.0+32ff5f, in the
+       .exe's product version and in the runtimeconfig, where Settings reads it with AppContext.GetData. The SDK took
+       all 40 from source control; -p:TekiumRevision (packaging, which knows whether the tree had uncommitted changes)
+       replaces them. The version itself stays numeric: a hash has no order, and updates compare versions. -->
+  <!-- The commit count as the third number, for builds packaging did not version (dotnet run, dotnet build). Before
+       the SDK derives the file and informational versions from Version. A shallow clone counts only what it has. -->
+  <Target Name="TekiumCommitCount" BeforeTargets="GetAssemblyVersion" Condition="'$(TekiumVersion)' == ''">
+    <Exec Command="git rev-list --count HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="TekiumCommitCount" />
+      <Output TaskParameter="ExitCode" PropertyName="TekiumCommitCountExit" />
+    </Exec>
+    <PropertyGroup Condition="'$(TekiumCommitCountExit)' == '0' and '$(TekiumCommitCount)' != ''">
+      <Version>$(TekiumRelease).$(TekiumCommitCount.Trim())</Version>
+    </PropertyGroup>
+  </Target>
+  <Target Name="TekiumShortRevision" AfterTargets="InitializeSourceControlInformation" BeforeTargets="AddSourceRevisionToInformationalVersion">
+    <PropertyGroup>
+      <SourceRevisionId Condition="'$(TekiumRevision)' != ''">$(TekiumRevision)</SourceRevisionId>
+      <SourceRevisionId Condition="'$(TekiumRevision)' == '' and $(SourceRevisionId.Length) &gt; 6">$(SourceRevisionId.Substring(0, 6))</SourceRevisionId>
+    </PropertyGroup>
+  </Target>
+  <Target Name="TekiumVersionInRuntimeConfig" AfterTargets="AddSourceRevisionToInformationalVersion" BeforeTargets="GenerateBuildRuntimeConfigurationFiles">
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="Tekium.Version" Value="$(InformationalVersion)" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />

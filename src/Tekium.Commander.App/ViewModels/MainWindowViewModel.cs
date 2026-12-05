@@ -33,7 +33,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             updates.RestartArguments = () => string.Equals(Left.Path.Scheme, VfsPath.LocalScheme, StringComparison.OrdinalIgnoreCase) && Left.Path.Container is null
                 ? [Left.Path.Path]
                 : [];
-            updates.BeforeRestart = SaveTabs;
+            updates.BeforeRestart = SaveSession;
         }
 
         Strings strings = format.Strings;
@@ -239,6 +239,22 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Keeps the tabs in settings.json: on opening, closing or switching one, and when the window closes.</summary>
     public void SaveTabs() => Settings.ChooseTabs(LeftTabs.Saved(), RightTabs.Saved());
+
+    /// <summary>
+    /// The window's normal place as it last was, kept by the window in memory as it moves (docs/adr/0045); written
+    /// only on closing, never on every move.
+    /// </summary>
+    public WindowPlacement? Placement { get; set; }
+
+    /// <summary>What the app keeps on closing, or before restarting to update: the tabs and the window's place.</summary>
+    public void SaveSession()
+    {
+        SaveTabs();
+        if (Placement is { } placement)
+        {
+            Settings.ChooseWindow(placement);
+        }
+    }
 
     private static void Restore(PanelTabs side, SideStart start)
     {

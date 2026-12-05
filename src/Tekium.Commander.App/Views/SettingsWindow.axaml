@@ -69,9 +69,11 @@
     </Grid>
     <TextBlock Text="{Binding Strings.SettingsNotSaved}" Foreground="{StaticResource TcWarningBrush}" TextWrapping="Wrap"
                IsVisible="{Binding NotSaved}" />
-    <!-- End of the row in the reading direction, as the dialogs' choices. -->
-    <WrapPanel Orientation="Horizontal" ItemsAlignment="End">
-      <Button Name="CloseButton" Classes="choice" Content="{Binding Strings.SettingsClose}" IsDefault="True" IsCancel="True" />
-    </WrapPanel>
+    <!-- The version at the start, Close at the end, in the reading direction (docs/adr/0046). -->
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <SelectableTextBlock Name="VersionText" Text="{Binding VersionText}" Foreground="{StaticResource TcMutedBrush}" FontSize="12"
+                           VerticalAlignment="Center" IsVisible="{Binding VersionText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <Button Name="CloseButton" Grid.Column="1" Classes="choice" Content="{Binding Strings.SettingsClose}" IsDefault="True" IsCancel="True" />
+    </Grid>
   </StackPanel>
 </Window>

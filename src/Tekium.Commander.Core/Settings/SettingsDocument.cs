@@ -21,4 +21,7 @@ internal sealed class SettingsDocument
 
     /// <summary>An element: tabs of the wrong shape cost only the tabs.</summary>
     public JsonElement? Tabs { get; set; }
+
+    /// <summary>An element: a place of the wrong shape costs only the place (docs/adr/0045).</summary>
+    public JsonElement? Window { get; set; }
 }

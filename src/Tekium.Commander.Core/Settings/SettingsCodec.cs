@@ -45,6 +45,7 @@ internal static class SettingsCodec
             Toolbar = ToolbarOf(document.Toolbar),
             LeftTabs = left,
             RightTabs = right,
+            Window = WindowCodec.Read(document.Window ?? default),
         };
     }
 
@@ -78,6 +79,11 @@ internal static class SettingsCodec
         if (TabsCodec.Write(settings.LeftTabs, settings.RightTabs) is { } tabs)
         {
             document.Tabs = JsonSerializer.SerializeToElement(tabs, SettingsJson.Default.TabsDocument);
+        }
+
+        if (WindowCodec.Write(settings.Window) is { } window)
+        {
+            document.Window = JsonSerializer.SerializeToElement(window, SettingsJson.Default.WindowDocument);
         }
 
         return JsonSerializer.Serialize(document, SettingsJson.Default.SettingsDocument);

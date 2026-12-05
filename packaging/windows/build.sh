@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Windows installer and portable zip with Velopack, built on any OS (docs/adr/0030). Not run here: checked by content.
 #   packaging/windows/build.sh [x64|arm64]
-# Output: artifacts/packages/TekiumCommander-<version>-windows-<arch>-setup.exe and -portable.zip, and the Velopack
+# Output: artifacts/packages/TekiumCommander-<version>-<commit>-windows-<arch>-setup.exe and -portable.zip, and the Velopack
 # release (full package and feed files) in artifacts/windows/<arch>/releases for when updates come.
 set -euo pipefail
 
@@ -13,8 +13,14 @@ esac
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 host="$repo/src/Tekium.Commander.Host/Tekium.Commander.Host.csproj"
-# TEKIUM_VERSION packs another version without touching the csproj (an update to test against, docs/adr/0032).
-version="${TEKIUM_VERSION:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$host" | head -1)}"
+# Release from the csproj, commit count as the third number; TEKIUM_VERSION packs another (docs/adr/0032, 0046).
+version="$("$repo/packaging/version.sh")"
+# Which commit this is (docs/adr/0046): its first 6 hex digits, "-dirty" when the tree had changes not committed. In the
+# .exe's product version, in Settings and in the file names; the version Velopack compares stays numeric.
+revision="$(git -C "$repo" rev-parse --short=6 HEAD)"
+if [[ -n "$(git -C "$repo" status --porcelain)" ]]; then
+  revision="$revision-dirty"
+fi
 # TEKIUM_FEED_URL builds in where updates come from (https only, docs/adr/0032); without it the app never looks.
 feed=()
 if [[ -n "${TEKIUM_FEED_URL:-}" ]]; then
@@ -39,7 +45,7 @@ mkdir -p "$packages"
 cd "$repo"
 dotnet tool restore >/dev/null
 
-dotnet publish "$host" -c Release -r "win-$arch" -o "$publish" -p:TekiumVersion="$version" ${feed[@]+"${feed[@]}"} -v quiet -nologo
+dotnet publish "$host" -c Release -r "win-$arch" -o "$publish" -p:TekiumVersion="$version" -p:TekiumRevision="$revision" ${feed[@]+"${feed[@]}"} -v quiet -nologo
 
 # What the app looks for next to itself (docs/adr/0025), and the license the font asks for (docs/adr/0027).
 for required in TekiumCommander.exe lang/es.po plugins/archives plugins/archives/SharpCompress.dll plugins/sftp plugins/text-viewer plugins/image-viewer plugins/pdf-viewer plugins/pdf-viewer/pdfium.dll plugins/docx-viewer plugins/xlsx-viewer plugins/pptx-viewer licenses/OpenMono-OFL.txt licenses/PDFium.txt licenses/Velopack-MIT.txt licenses/SharpCompress-MIT.txt; do
@@ -98,7 +104,9 @@ for tree in portable full; do
   done
 done
 
-name="TekiumCommander-$version-windows-$arch"
+name="TekiumCommander-$version-$revision-windows-$arch"
+# Only the latest build of each architecture stays: an older one beside it is easy to hand out by mistake.
+rm -f "$packages"/TekiumCommander-*-windows-"$arch"-setup.exe "$packages"/TekiumCommander-*-windows-"$arch"-portable.zip
 cp "$setup" "$packages/$name-setup.exe"
 cp "$portable" "$packages/$name-portable.zip"
 echo "build.sh: $packages/$name-setup.exe ($(du -h "$packages/$name-setup.exe" | cut -f1 | tr -d ' '))"

@@ -50,6 +50,45 @@ internal sealed partial class FilePanel : UserControl
         }
     }
 
+    /// <summary>
+    /// PageUp/PageDown, Home/End: the cursor moves, not only the view. Left to the list, its scroll viewer scrolled and
+    /// the cursor stayed behind, so the next arrow jumped back to it. A page is the rows that fit now, less one kept
+    /// in sight: density changes the row height.
+    /// </summary>
+    /// <param name="step">-1 or 1 for a page up or down; <see cref="int.MinValue"/> or <see cref="int.MaxValue"/> for the first or last row.</param>
+    public void MoveCursor(int step)
+    {
+        int count = RowsList.ItemCount;
+        if (_panel is null || count == 0)
+        {
+            return;
+        }
+
+        int current = Math.Max(_panel.SelectedIndex, 0);
+        int target = step switch
+        {
+            int.MinValue => 0,
+            int.MaxValue => count - 1,
+            _ => current + (step * PageRows()),
+        };
+        _panel.SelectedIndex = Math.Clamp(target, 0, count - 1);
+        FocusRows();
+    }
+
+    private int PageRows()
+    {
+        double viewport = RowsList.Scroll?.Viewport.Height ?? 0;
+        // Any row on screen will do: the cursor's may be scrolled away, and rows are all one height.
+        double row = 0;
+        foreach (Control container in RowsList.GetRealizedContainers())
+        {
+            row = container.Bounds.Height;
+            break;
+        }
+
+        return row > 0 && viewport > row ? Math.Max((int)(viewport / row) - 1, 1) : 1;
+    }
+
     protected override void OnDataContextChanged(EventArgs e)
     {
         if (_panel is not null)

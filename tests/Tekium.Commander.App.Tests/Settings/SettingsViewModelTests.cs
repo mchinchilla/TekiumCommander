@@ -105,6 +105,33 @@ public sealed class SettingsViewModelTests : IDisposable
         Assert.False(File.Exists(FilePath));
     }
 
+    [Theory]
+    [InlineData("0.5.0+32ff5f", "Version 0.5.0 (32ff5f)")]
+    [InlineData("0.5.0+32ff5f-dirty", "Version 0.5.0 (32ff5f-dirty)")]
+    [InlineData("0.5.0", "Version 0.5.0")]
+    [InlineData(null, "")]
+    public void TheVersionLineCarriesTheCommit(string? version, string expected)
+    {
+        var settings = new SettingsViewModel(new Strings(CultureInfo.InvariantCulture), null, AppSettings.Default) { Version = version };
+
+        Assert.Equal(expected, settings.VersionText);
+    }
+
+    [Fact]
+    public void ChoosingTheSameWindowPlaceAgainWritesNothing()
+    {
+        SettingsViewModel settings = Load();
+        var place = new WindowPlacement(10, 20, 900, 600, Maximized: false);
+
+        settings.ChooseWindow(place);
+        DateTime written = File.GetLastWriteTimeUtc(FilePath);
+        File.SetLastWriteTimeUtc(FilePath, written.AddMinutes(-5));
+        settings.ChooseWindow(place with { });
+
+        Assert.Equal(place, Load().Window);
+        Assert.Equal(written.AddMinutes(-5), File.GetLastWriteTimeUtc(FilePath));
+    }
+
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
     private SettingsViewModel Load()

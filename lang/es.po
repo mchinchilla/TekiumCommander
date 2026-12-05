@@ -297,6 +297,11 @@ msgctxt "settings.close"
 msgid "Close"
 msgstr "Cerrar"
 
+#. Settings, at the foot: {0} is the version and the first 6 hex digits of its commit, such as 0.5.0 (32ff5f)
+msgctxt "settings.version"
+msgid "Version {0}"
+msgstr "Versión {0}"
+
 #. Dialog button
 msgctxt "dialog.ok"
 msgid "OK"

@@ -67,7 +67,9 @@ internal sealed partial class Composition
     /// <summary>Read before the first frame and before the first listing: look, language, hidden files (docs/adr/0028, 0029).</summary>
     private static AppSettings ReadSettings(SettingsFile file) => file.ReadOrDefaults();
 
-    private static SettingsViewModel CreateSettings(Strings strings, SettingsFile file, AppSettings settings) => new(strings, file, settings);
+    /// <summary>With the build's version and commit, as packaging stamped it in the runtimeconfig (docs/adr/0046).</summary>
+    private static SettingsViewModel CreateSettings(Strings strings, SettingsFile file, AppSettings settings) =>
+        new(strings, file, settings) { Version = AppContext.GetData("Tekium.Version") as string };
 
     /// <summary>
     /// Where updates come from (docs/adr/0032), first that is set: TEKIUM_UPDATE_FEED (for testing an update end to end:

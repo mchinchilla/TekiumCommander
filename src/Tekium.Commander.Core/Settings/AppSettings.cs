@@ -25,4 +25,7 @@ internal sealed record AppSettings(AppearanceSettings Appearance)
 
     /// <summary>The right panel's tabs when the app last closed; null when none were saved (docs/adr/0041).</summary>
     public SavedTabs? RightTabs { get; init; }
+
+    /// <summary>Where the main window was when the app last closed; null opens it where it would the first time (docs/adr/0045).</summary>
+    public WindowPlacement? Window { get; init; }
 }

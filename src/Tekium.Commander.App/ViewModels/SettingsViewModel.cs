@@ -38,8 +38,21 @@ internal sealed partial class SettingsViewModel : ObservableObject
             {
                 option.Relabel();
             }
+
+            OnPropertyChanged(nameof(VersionText));
         };
     }
+
+    /// <summary>
+    /// The build's version with the first 6 hex digits of its commit, as in 0.5.0+32ff5f (docs/adr/0046); none in tests
+    /// and the previewer. Set once, at composition.
+    /// </summary>
+    public string? Version { get; init; }
+
+    /// <summary>The version line at the foot of Settings: "0.5.0 (32ff5f)"; empty without a version.</summary>
+    public string VersionText => Version is { Length: > 0 } version
+        ? Strings.SettingsVersion(version.Replace("+", " (", StringComparison.Ordinal) + (version.Contains('+', StringComparison.Ordinal) ? ")" : string.Empty))
+        : string.Empty;
 
     public Strings Strings { get; }
 
@@ -108,6 +121,12 @@ internal sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>The right side's tabs as last kept.</summary>
     public SavedTabs? RightTabs => _saved.RightTabs;
+
+    /// <summary>Where the main window was when the app last closed (docs/adr/0045).</summary>
+    public WindowPlacement? Window => _saved.Window;
+
+    /// <summary>Saves where the main window is; the same place again writes nothing.</summary>
+    public void ChooseWindow(WindowPlacement? placement) => Save(_saved with { Window = placement });
 
     /// <summary>Saves both sides' tabs (docs/adr/0041); the same tabs again write nothing.</summary>
     public void ChooseTabs(SavedTabs? left, SavedTabs? right) => Save(_saved with { LeftTabs = left, RightTabs = right });

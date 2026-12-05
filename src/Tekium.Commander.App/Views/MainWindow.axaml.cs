@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using Tekium.Commander.App.Operations;
@@ -17,7 +18,7 @@ namespace Tekium.Commander.App.Views;
 
 /// <summary>
 /// Window-level keyboard map, handled in the tunnel phase so Tab reaches us before Avalonia's focus navigation.
-/// Tab, Enter, Backspace, Alt+Left/Right, F10; marking with Insert, Shift+Up/Down and Space (docs/adr/0014); tabs with
+/// Tab, Enter, Backspace, Alt+Left/Right, PageUp/PageDown, Home/End, F10; marking with Insert, Shift+Up/Down and Space (docs/adr/0014); tabs with
 /// Ctrl/Cmd+T, Ctrl/Cmd+W and Ctrl+(Shift+)Tab (docs/adr/0041).
 /// Shortcuts are never translated (invariant 11).
 /// </summary>
@@ -60,10 +61,13 @@ internal sealed partial class MainWindow : Window
             strip.AddHandler(PointerReleasedEvent, OnTabPointerReleased, RoutingStrategies.Tunnel);
         }
 
-        // A measurement run (TEKIUM_EXIT_AFTER_FIRST_RENDER) leaves the user's tabs as they were.
+        // Where it was when the app last closed, before it is first shown (docs/adr/0045).
+        Restore(viewModel.Settings.Window);
+
+        // A measurement run (TEKIUM_EXIT_AFTER_FIRST_RENDER) leaves the user's tabs and window as they were.
         if (!options.Trace.ExitAfterFirstRender)
         {
-            Closed += (_, _) => viewModel.SaveTabs();
+            Closed += (_, _) => viewModel.SaveSession();
         }
         QuitButton.Click += (_, _) => Close();
         ViewButton.Click += async (_, _) => await ViewAsync();
@@ -132,7 +136,10 @@ internal sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>The system granted or withdrew the material: the layers follow what it grants, not what was asked.</summary>
+    /// <summary>
+    /// The system granted or withdrew the material: the layers follow what it grants, not what was asked. A new size or
+    /// state is where the window is now (docs/adr/0045).
+    /// </summary>
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -140,6 +147,99 @@ internal sealed partial class MainWindow : Window
         {
             WindowMaterial material = _viewModel.Settings.Appearance.Material;
             _viewModel.Settings.MaterialRefused = WindowLook.ApplyLayers(this, material);
+        }
+        else if (change.Property == ClientSizeProperty || change.Property == WindowStateProperty)
+        {
+            NotePlacementSoon();
+        }
+    }
+
+    /// <summary>
+    /// The saved place, if a screen still shows enough of its top edge to grab it: a monitor unplugged since would
+    /// otherwise open the window where no one can reach it. Never smaller than the window allows.
+    /// </summary>
+    private void Restore(WindowPlacement? placement)
+    {
+        PositionChanged += (_, _) => NotePlacementSoon();
+        if (placement is null || Screens is not { } screens)
+        {
+            return;
+        }
+
+        double width = Math.Max(placement.Width, MinWidth);
+        double height = Math.Max(placement.Height, MinHeight);
+        bool reachable = false;
+        foreach (Screen screen in screens.All)
+        {
+            // The title strip: as wide as the window, as tall as a title bar, in that screen's pixels.
+            var strip = new PixelRect(placement.X, placement.Y, (int)(width * screen.Scaling), (int)(TitleStripHeight * screen.Scaling));
+            PixelRect seen = strip.Intersect(screen.WorkingArea);
+            if (seen.Width >= MinReachable * screen.Scaling && seen.Height > 0)
+            {
+                reachable = true;
+                break;
+            }
+        }
+
+        if (!reachable)
+        {
+            return;
+        }
+
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Position = new PixelPoint(placement.X, placement.Y);
+        Width = width;
+        Height = height;
+        if (placement.Maximized)
+        {
+            WindowState = WindowState.Maximized;
+        }
+
+        _viewModel?.Placement = placement with { Width = width, Height = height };
+    }
+
+    /// <summary>How much of the title strip must be on a screen, in units, for the saved place to be used.</summary>
+    private const double MinReachable = 120;
+
+    private const double TitleStripHeight = 32;
+
+    private bool _placementPending;
+
+    /// <summary>
+    /// After the system has finished: on Windows the window moves to its maximized place before it says it is
+    /// maximized, and that place is not the one to go back to.
+    /// </summary>
+    private void NotePlacementSoon()
+    {
+        if (_placementPending || _viewModel is null)
+        {
+            return;
+        }
+
+        _placementPending = true;
+        Dispatcher.UIThread.Post(NotePlacement, DispatcherPriority.Background);
+    }
+
+    private void NotePlacement()
+    {
+        _placementPending = false;
+        if (_viewModel is null || !IsVisible)
+        {
+            return;
+        }
+
+        switch (WindowState)
+        {
+            case WindowState.Normal:
+                _viewModel.Placement = new WindowPlacement(Position.X, Position.Y, ClientSize.Width, ClientSize.Height, Maximized: false);
+                break;
+            // The normal place stays as it was: leaving maximized goes back to it.
+            case WindowState.Maximized or WindowState.FullScreen when _viewModel.Placement is { } normal:
+                _viewModel.Placement = normal with { Maximized = true };
+                break;
+            // Minimized is never kept: the app would reopen hidden.
+            default:
+                break;
         }
     }
 
@@ -567,6 +667,23 @@ internal sealed partial class MainWindow : Window
                 e.Handled = true;
                 active.ToggleMarkAndMove(-1);
                 ActiveView.FocusRows();
+                break;
+            // The cursor moves with the page, not only the view (left to the list, only the view scrolled).
+            case Key.PageDown when !inTextBox && e.KeyModifiers == KeyModifiers.None:
+                e.Handled = true;
+                ActiveView.MoveCursor(1);
+                break;
+            case Key.PageUp when !inTextBox && e.KeyModifiers == KeyModifiers.None:
+                e.Handled = true;
+                ActiveView.MoveCursor(-1);
+                break;
+            case Key.Home when !inTextBox && e.KeyModifiers == KeyModifiers.None:
+                e.Handled = true;
+                ActiveView.MoveCursor(int.MinValue);
+                break;
+            case Key.End when !inTextBox && e.KeyModifiers == KeyModifiers.None:
+                e.Handled = true;
+                ActiveView.MoveCursor(int.MaxValue);
                 break;
             // While typing ahead a space is part of the name: left unhandled, it arrives as text (docs/adr/0026).
             case Key.Space when !inTextBox && e.KeyModifiers == KeyModifiers.None && !active.IsTypingAhead:

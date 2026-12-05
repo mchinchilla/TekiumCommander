@@ -176,6 +176,57 @@ public sealed class KeyboardTests
     }
 
     [Fact]
+    public async Task PageKeysMoveTheCursorAPageAndArrowsGoOnFromThere()
+    {
+        string[] names = new string[200];
+        for (int i = 0; i < names.Length; i++)
+        {
+            names[i] = $"f{i:000}.txt";
+        }
+
+        var provider = new ScriptedProvider();
+        provider.Answer(new Listed(Listings.With(Listings.Here, names)));
+        provider.Answer(new Listed(Listings.With(Listings.Here, names)));
+
+        int afterPageDown = -1, afterArrow = -1, afterPageUp = -1, afterEnd = -1, afterHome = -1, rows = 0;
+        bool cursorFocused = false;
+        await Session().Dispatch(
+            async () =>
+            {
+                using var harness = new WindowHarness(provider, Listings.Here);
+                await harness.ShowAsync();
+                var left = harness.ViewModel.Left;
+                rows = left.Rows.Count;
+
+                Press(harness, PhysicalKey.PageDown);
+                await WindowHarness.Until(() => true);
+                afterPageDown = left.SelectedIndex;
+                cursorFocused = harness.Window.FocusManager?.GetFocusedElement() is ListBoxItem { IsSelected: true };
+
+                Press(harness, PhysicalKey.ArrowDown);
+                afterArrow = left.SelectedIndex;
+
+                Press(harness, PhysicalKey.PageUp);
+                afterPageUp = left.SelectedIndex;
+
+                Press(harness, PhysicalKey.End);
+                afterEnd = left.SelectedIndex;
+
+                Press(harness, PhysicalKey.Home);
+                afterHome = left.SelectedIndex;
+                return 0;
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.True(afterPageDown > 1, $"PageDown left the cursor at {afterPageDown}");
+        Assert.True(cursorFocused);
+        Assert.Equal(afterPageDown + 1, afterArrow);
+        Assert.Equal(1, afterPageUp);   // back the same page from one past it
+        Assert.Equal(rows - 1, afterEnd);
+        Assert.Equal(0, afterHome);
+    }
+
+    [Fact]
     public async Task FunctionKeysAndUndoAskForTheirOperationButNotFromATextBox()
     {
         // Writable: in a read-only location the keys refuse before asking (ArchivePanelTests).

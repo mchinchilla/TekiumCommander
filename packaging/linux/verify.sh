@@ -6,7 +6,7 @@ set -euo pipefail
 
 arch="${1:-arm64}"
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
-version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$repo/src/Tekium.Commander.Host/Tekium.Commander.Host.csproj" | head -1)"
+version="$("$repo/packaging/version.sh")"
 appimage="$repo/artifacts/packages/TekiumCommander-$version-linux-$arch.AppImage"
 check="$repo/artifacts/linux/$arch/check"
 vpk_version="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["tools"]["vpk"]["version"])' "$repo/dotnet-tools.json")"

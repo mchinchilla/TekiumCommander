@@ -15,8 +15,8 @@ esac
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 here="$repo/packaging/macos"
 host="$repo/src/Tekium.Commander.Host/Tekium.Commander.Host.csproj"
-# TEKIUM_VERSION packs another version without touching the csproj (an update to test against, docs/adr/0032).
-version="${TEKIUM_VERSION:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$host" | head -1)}"
+# Release from the csproj, commit count as the third number; TEKIUM_VERSION packs another (docs/adr/0032, 0046).
+version="$("$repo/packaging/version.sh")"
 # TEKIUM_FEED_URL builds in where updates come from (https only, docs/adr/0032); without it the app never looks.
 feed=()
 if [[ -n "${TEKIUM_FEED_URL:-}" ]]; then
