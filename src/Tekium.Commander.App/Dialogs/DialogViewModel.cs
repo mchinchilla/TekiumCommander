@@ -42,6 +42,9 @@ internal sealed partial class DialogViewModel : ObservableObject
 
     public bool HasInput { get; init; }
 
+    /// <summary>How much of the input starts selected, from its start; null selects it all.</summary>
+    public int? InputSelected { get; init; }
+
     /// <summary>The input is a secret: masked as typed, never pre-filled, and not copyable.</summary>
     public bool IsSecret { get; init; }
 

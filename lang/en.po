@@ -368,6 +368,16 @@ msgctxt "dialog.new_folder.prompt"
 msgid "Name of the new folder:"
 msgstr ""
 
+#. Rename dialog title (Shift+F6)
+msgctxt "dialog.rename.title"
+msgid "Rename"
+msgstr ""
+
+#. Rename dialog. {0}: the entry's current name, never translated
+msgctxt "dialog.rename.prompt"
+msgid "New name for “{0}”:"
+msgstr ""
+
 #. Mark-by-pattern dialog title (the + key)
 msgctxt "dialog.mark.title"
 msgid "Select"
@@ -527,6 +537,11 @@ msgstr ""
 #. Progress title
 msgctxt "progress.new_folder"
 msgid "Creating folder"
+msgstr ""
+
+#. Progress title
+msgctxt "progress.rename"
+msgid "Renaming"
 msgstr ""
 
 #. Progress title

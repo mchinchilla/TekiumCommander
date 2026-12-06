@@ -104,6 +104,16 @@ internal sealed class OperationDialogs(RowFormat format)
             HasInput = true,
         };
 
+    /// <summary>Shift+F6 (docs/adr/0053): the current name, with only <paramref name="selected"/> characters selected.</summary>
+    public DialogViewModel NewName(string current, int selected, string? problem) =>
+        new(Strings.DialogRenameTitle, Strings.DialogRenamePrompt(current), [Go(Strings.DialogOk), Stop(Strings.DialogCancel)])
+        {
+            HasInput = true,
+            Input = current,
+            InputSelected = selected,
+            Problem = problem,
+        };
+
     /// <summary>+ and − (docs/adr/0050): the pattern, how to write one, and whether folders count.</summary>
     public DialogViewModel MarkPattern(bool mark, string suggestion, bool folders) =>
         new(

@@ -66,6 +66,14 @@ internal sealed class ScriptedPrompts : IOperationPrompts
         return Task.FromResult(Next(FolderNames));
     }
 
+    public Queue<string?> NewNames { get; } = new();
+
+    public Task<string?> AskNewNameAsync(string current, int selected, string? problem)
+    {
+        Asked.Add($"rename {current} {selected} {problem}".TrimEnd());
+        return Task.FromResult(Next(NewNames));
+    }
+
     public Queue<MarkChoice?> MarkPatterns { get; } = new();
 
     public Task<MarkChoice?> AskMarkPatternAsync(bool mark, string suggestion, bool folders)

@@ -75,6 +75,31 @@ public abstract class ProviderContract
     }
 
     /// <summary>
+    /// Shift+F6 (docs/adr/0053): a rename that changes only the case of a name renames, also where names are
+    /// compared without case (macOS and Windows disks), where the new name is "taken" by the entry itself.
+    /// </summary>
+    [Fact]
+    public async Task RenameWithoutReplaceChangesOnlyTheCase()
+    {
+        await Provider.CreateDirectoryAsync(At("c"), Token);
+        await WriteAsync("c/case.txt", "a");
+
+        RenameResult renamed = await Provider.RenameAsync(At("c/case.txt"), At("c/CASE.txt"), RenameMode.NoReplace, Token);
+
+        // Listed, compared ordinally: where names ignore case, reading "CASE.txt" works even if nothing was renamed.
+        Assert.IsType<Renamed>(renamed.Value);
+        using DirectoryListing listing = Assert.IsType<Listed>((await Provider.ListAsync(At("c"), Token)).Value).Listing;
+        var names = new List<string>();
+        for (int i = 0; i < listing.Count; i++)
+        {
+            names.Add(listing.GetName(i));
+        }
+
+        Assert.Contains("CASE.txt", names);
+        Assert.DoesNotContain("case.txt", names);
+    }
+
+    /// <summary>
     /// A link to nothing takes its name: a rename that never replaces refuses it, and says so. The engine relies on it
     /// when its cheap check before copying (resolve) cannot see the link (docs/adr/0023 §6).
     /// </summary>

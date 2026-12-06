@@ -422,6 +422,10 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             : [];
     }
 
+    /// <summary>What Shift+F6 renames (docs/adr/0053): the row under the cursor, file or folder, marks aside; null on "..".</summary>
+    public FileRow? CursorRow() =>
+        (uint)SelectedIndex < (uint)Rows.Count && Rows[SelectedIndex] is { IsParent: false } row ? row : null;
+
     /// <summary>What F3 shows: the file under the cursor, marks aside; null on "..", a folder or an empty panel (docs/adr/0035).</summary>
     public VfsPath? CursorFile() =>
         (uint)SelectedIndex < (uint)Rows.Count && Rows[SelectedIndex] is { IsParent: false, IsDirectory: false } row

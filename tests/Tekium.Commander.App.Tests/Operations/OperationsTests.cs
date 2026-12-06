@@ -189,6 +189,129 @@ public sealed class OperationsTests : IDisposable
     });
 
     [Fact]
+    public Task ShiftF6RenamesTheCursorRowKeepsTheCursorOnItAndIsUndoable() => UiThread.Run(async () =>
+    {
+        await ShowAsync();
+        Select(_left, "a.txt");
+        _prompts.NewNames.Enqueue("renamed.txt");
+
+        await _operations.RenameAsync(_left, _right);
+
+        Assert.Equal(["rename a.txt 1"], _prompts.Asked);   // the stem selected, the extension kept
+        Assert.Equal("a", _fs.Content("/src/renamed.txt"));
+        Assert.False(_fs.Exists("/src/a.txt"));
+        Assert.Equal("renamed.txt", _left.Rows[_left.SelectedIndex].Name);
+        Assert.Empty(_prompts.Reports);
+        Assert.True(_operations.CanUndo);
+
+        await _operations.UndoAsync(_left, _right);
+
+        Assert.Equal(["..", "a.txt", "b.txt", "c.txt"], Names(_left));
+    });
+
+    [Fact]
+    public Task AFolderIsOfferedWhole() => UiThread.Run(async () =>
+    {
+        _fs.AddDirectory("/src/photos.2024");
+        await ShowAsync();
+        Select(_left, "photos.2024");
+        _prompts.NewNames.Enqueue(null);
+
+        await _operations.RenameAsync(_left, _right);
+
+        Assert.Equal(["rename photos.2024 11"], _prompts.Asked);
+    });
+
+    [Fact]
+    public Task TheNameAsItWasRenamesNothing() => UiThread.Run(async () =>
+    {
+        await ShowAsync();
+        Select(_left, "a.txt");
+        _prompts.NewNames.Enqueue("a.txt");
+
+        await _operations.RenameAsync(_left, _right);
+
+        Assert.DoesNotContain(_fs.Calls, c => c.StartsWith("rename ", StringComparison.Ordinal));
+        Assert.False(_operations.CanUndo);
+    });
+
+    [Fact]
+    public Task OnTheParentRowNothingIsAsked() => UiThread.Run(async () =>
+    {
+        await ShowAsync();
+        _left.SelectedIndex = 0;
+
+        await _operations.RenameAsync(_left, _right);
+
+        Assert.Empty(_prompts.Asked);
+    });
+
+    [Fact]
+    public Task MarksAreIgnoredAndKept() => UiThread.Run(async () =>
+    {
+        await ShowAsync();
+        Mark(_left, "b.txt");
+        Mark(_left, "c.txt");
+        Select(_left, "a.txt");
+        _prompts.NewNames.Enqueue("z.txt");
+
+        await _operations.RenameAsync(_left, _right);
+
+        Assert.True(_fs.Exists("/src/z.txt"));
+        Assert.True(_fs.Exists("/src/b.txt"));
+        Assert.Equal(2, _left.MarkedCount);
+    });
+
+    [Fact]
+    public Task AnInvalidNameIsAskedAgainWithWhyAndATakenOneIsReported() => UiThread.Run(async () =>
+    {
+        await ShowAsync();
+        Select(_left, "a.txt");
+        _prompts.NewNames.Enqueue("x/y");
+        _prompts.NewNames.Enqueue("b.txt");
+
+        await _operations.RenameAsync(_left, _right);
+
+        Assert.Equal(["rename a.txt 1", "rename a.txt 1 That name is not valid there."], _prompts.Asked);
+        Assert.Equal("b", _fs.Content("/src/b.txt"));
+        Assert.Equal("a", _fs.Content("/src/a.txt"));
+        IReadOnlyList<string> report = Assert.Single(_prompts.Reports);
+        Assert.Equal(["1 item failed:", "mem:///src/a.txt: Something else already has that name."], report);
+    });
+
+    /// <summary>The answer is never trimmed: a space added on purpose is part of the new name.</summary>
+    [Fact]
+    public Task TheNameIsTakenAsTyped() => UiThread.Run(async () =>
+    {
+        await ShowAsync();
+        Select(_left, "a.txt");
+        _prompts.NewNames.Enqueue(" a.txt");
+
+        await _operations.RenameAsync(_left, _right);
+
+        Assert.True(_fs.Exists("/src/ a.txt"));
+    });
+
+    [Fact]
+    public Task TheOtherPanelInsideTheRenamedFolderFollowsIt() => UiThread.Run(async () =>
+    {
+        _fs.AddDirectory("/src/d");
+        _fs.AddDirectory("/src/d/inner");
+        _fs.AddFile("/src/d/inner/x.txt", "x");
+        await ShowAsync();
+        await _right.LoadAsync(_fs.Path("/src/d/inner"));
+        await _right.Completed;
+        Select(_left, "d");
+        _prompts.NewNames.Enqueue("e");
+
+        await _operations.RenameAsync(_left, _right);
+
+        Assert.Equal("/src/e/inner", _right.Path.Path);
+        Assert.Equal(["..", "x.txt"], Names(_right));
+        Assert.Empty(_prompts.Reports);
+    });
+
+    [Fact]
     public Task TrashIsConfirmedAndUndoable() => UiThread.Run(async () =>
     {
         await ShowAsync();

@@ -37,6 +37,13 @@ internal interface IOperationPrompts
     /// <returns>The name, or null when cancelled.</returns>
     Task<string?> AskFolderNameAsync();
 
+    /// <summary>Shift+F6 (docs/adr/0053): the new name of one entry.</summary>
+    /// <param name="current">Pre-filled: the name as it is.</param>
+    /// <param name="selected">How much of it starts selected, from the start: a file's name without its extension.</param>
+    /// <param name="problem">Why the previous answer was refused; null the first time.</param>
+    /// <returns>The name exactly as typed, or null when cancelled.</returns>
+    Task<string?> AskNewNameAsync(string current, int selected, string? problem);
+
     /// <summary>The names to mark (+) or unmark (−) in the active panel (docs/adr/0050).</summary>
     /// <param name="mark">True for +, false for −.</param>
     /// <param name="suggestion">Pre-filled and selected: the last pattern, or <c>*</c>.</param>

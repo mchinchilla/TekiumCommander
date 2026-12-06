@@ -820,6 +820,12 @@ internal sealed partial class MainWindow : Window
                 await _viewModel.Move();
                 ActiveView.FocusRows();
                 break;
+            // Total Commander's key: F6 moves to the other panel, Shift+F6 renames in place (docs/adr/0053).
+            case Key.F6 when !inTextBox && e.KeyModifiers == KeyModifiers.Shift:
+                e.Handled = true;
+                await _viewModel.Rename();
+                ActiveView.FocusRows();
+                break;
             case Key.F7 when !inTextBox && e.KeyModifiers == KeyModifiers.None:
                 e.Handled = true;
                 await _viewModel.NewFolder();

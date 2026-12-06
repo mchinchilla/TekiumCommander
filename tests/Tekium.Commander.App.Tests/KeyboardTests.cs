@@ -5,6 +5,7 @@ using Avalonia.VisualTree;
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.App.Tests.Operations;
+using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.Testing;
 using Xunit;
 
@@ -244,6 +245,7 @@ public sealed class KeyboardTests
                 var prompts = new ScriptedPrompts();
                 prompts.Targets.Enqueue(null);
                 prompts.Targets.Enqueue(null);
+                prompts.NewNames.Enqueue(null);
                 prompts.FolderNames.Enqueue(null);
                 prompts.Deletes.Enqueue(false);
                 prompts.Deletes.Enqueue(false);
@@ -253,12 +255,13 @@ public sealed class KeyboardTests
                 Press(harness, PhysicalKey.ArrowDown);   // a.txt
                 Press(harness, PhysicalKey.F5);
                 Press(harness, PhysicalKey.F6);
+                Press(harness, PhysicalKey.F6, RawInputModifiers.Shift);
                 Press(harness, PhysicalKey.F7);
                 Press(harness, PhysicalKey.F8);
                 Press(harness, PhysicalKey.F8, RawInputModifiers.Shift);
                 Press(harness, PhysicalKey.Z, RawInputModifiers.Control);   // nothing to undo: asks nothing
                 Press(harness, PhysicalKey.Z, RawInputModifiers.Meta);
-                await WindowHarness.Until(() => prompts.Asked.Count == 5);
+                await WindowHarness.Until(() => prompts.Asked.Count == 6);
                 asked = prompts.Asked;
 
                 TextBox box = harness.Window.GetVisualDescendants().OfType<TextBox>()
@@ -266,13 +269,55 @@ public sealed class KeyboardTests
                 box.Focus();
                 Press(harness, PhysicalKey.F5);
                 Press(harness, PhysicalKey.F8);
+                Press(harness, PhysicalKey.F6, RawInputModifiers.Shift);
                 askedAfterTextBox = prompts.Asked.Count;
                 return 0;
             },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(["target Copy 1 mem:///here", "target Move 1 mem:///here", "folder", "delete Trash 1", "delete Permanent 1"], asked);
-        Assert.Equal(5, askedAfterTextBox);
+        Assert.Equal(["target Copy 1 mem:///here", "target Move 1 mem:///here", "rename a.txt 1", "folder", "delete Trash 1", "delete Permanent 1"], asked);
+        Assert.Equal(6, askedAfterTextBox);
+    }
+
+    /// <summary>
+    /// Shift+F6 in the real window (docs/adr/0053): the dialog offers the name with only its stem selected, so what is
+    /// typed keeps the extension; Enter renames and the cursor stays on the entry.
+    /// </summary>
+    [Fact]
+    public async Task ShiftF6AsksTheNewNameWithTheStemSelected()
+    {
+        var fs = new MemoryFileSystem();
+        fs.AddDirectory("/here");
+        fs.AddFile("/here/notes.txt", "n");
+        fs.AddFile("/here/z.txt", "z");
+
+        (string text, int start, int end, string cursor) = await Session().Dispatch(
+            async () =>
+            {
+                using var harness = new WindowHarness(fs, fs.Path("/here"));
+                await harness.ShowAsync();
+                Window window = harness.Window;
+                Press(harness, PhysicalKey.ArrowDown);   // notes.txt
+                Press(harness, PhysicalKey.F6, RawInputModifiers.Shift);
+                await WindowHarness.Until(() => window.OwnedWindows.Count == 1 && window.OwnedWindows[0].IsVisible);
+                Window dialog = window.OwnedWindows[0];
+                TextBox box = dialog.FindControl<TextBox>("InputBox")!;
+                await WindowHarness.Until(() => box.IsFocused);
+                (string text, int start, int end) = (box.Text ?? string.Empty, box.SelectionStart, box.SelectionEnd);
+                Snapshots.Save(dialog, "dialog-rename");
+
+                dialog.KeyTextInput("ideas");
+                dialog.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                await WindowHarness.Until(() => window.OwnedWindows.Count == 0 && fs.Exists("/here/ideas.txt"));
+                await harness.ViewModel.Operations.Settled;
+                PanelViewModel left = harness.ViewModel.Left;
+                return (text, start, end, left.Rows[left.SelectedIndex].Name);
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(("notes.txt", 0, 5), (text, start, end));
+        Assert.Equal("ideas.txt", cursor);
+        Assert.False(fs.Exists("/here/notes.txt"));
     }
 
     internal static HeadlessUnitTestSession Session() =>

@@ -331,6 +331,10 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public Task NewFolder() => Operations.NewFolderAsync(Active, Inactive);
 
+    /// <summary>Shift+F6 (docs/adr/0053): a new name for the entry under the active panel's cursor.</summary>
+    [RelayCommand]
+    public Task Rename() => Operations.RenameAsync(Active, Inactive);
+
     /// <summary>
     /// + and − (docs/adr/0050): asks for a pattern and marks (or unmarks) the active panel's shown entries that match.
     /// The dialog starts with the last pattern and check box of this session, so + then Enter repeats it.

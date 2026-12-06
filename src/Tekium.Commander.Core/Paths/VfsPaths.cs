@@ -98,6 +98,29 @@ internal static class VfsPaths
         return inner.Length == outer.Length || IsSeparator(inner[outer.Length]);
     }
 
+    /// <summary>
+    /// Where <paramref name="path"/> is once <paramref name="from"/> is renamed to <paramref name="to"/> (docs/adr/0053):
+    /// the same place under the new name, inside an archive whose file moved too. Null when it is not inside
+    /// <paramref name="from"/>. Compared as <see cref="IsSameOrUnder"/> compares, ignoring case.
+    /// </summary>
+    public static VfsPath? Rebase(VfsPath path, VfsPath from, VfsPath to)
+    {
+        if (path.Container != from.Container)
+        {
+            return path.Container is { } container && Rebase(container.File, from, to) is { } file
+                ? path with { Container = new VfsContainer(file) }
+                : null;
+        }
+
+        if (!IsSameOrUnder(path, from))
+        {
+            return null;
+        }
+
+        ReadOnlySpan<char> rest = Trim(path.Path)[Trim(from.Path).Length..];
+        return rest.Length == 0 ? to : to with { Path = string.Concat(Trim(to.Path), rest) };
+    }
+
     private static ReadOnlySpan<char> Trim(string path)
     {
         ReadOnlySpan<char> text = path.AsSpan();

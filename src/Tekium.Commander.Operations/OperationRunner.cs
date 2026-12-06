@@ -32,6 +32,7 @@ internal static class OperationRunner
             MoveRequest moving => transfer.RunAsync(moving.Sources, moving.TargetDirectory),
             DeleteRequest delete => new DeleteWalker(context, delete.Permanent).RunAsync(delete.Items),
             CreateDirectoryRequest folder => CreateDirectoryAsync(context, folder),
+            RenameRequest rename => RenameAsync(context, rename),
             UndoRequest undo => new UndoPlayer(context).RunAsync(undo.Journal),
             PackRequest pack => new PackWalker(context, catalog).RunAsync(pack.Sources, pack.Archive, pack.Exclude),
             UnpackRequest unpack => UnpackAsync(context, catalog, transfer, unpack),
@@ -87,6 +88,49 @@ internal static class OperationRunner
 
         await transfer.RunAsync(sources, request.TargetDirectory, names).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Shift+F6 (docs/adr/0053). Undone as a move back, by the same no-replace rename. A provider that answers
+    /// <see cref="CrossDevice"/> failed: a new name in the same folder is never worth copying everything for.
+    /// </summary>
+    private static async Task RenameAsync(OperationContext context, RenameRequest request)
+    {
+        if (!context.TryProvider(request.Source, out IFileSystemProvider? provider) || provider is not IWritableFileSystemProvider writable)
+        {
+            context.Fail(request.Source, new NotWritable(request.Source));
+            context.Finish(OperationEnd.Completed);
+            return;
+        }
+
+        RenameResult renamed = await writable.RenameAsync(request.Source, request.Target, RenameMode.NoReplace, context.Token).ConfigureAwait(false);
+        ItemError? error = renamed switch
+        {
+            Renamed => null,
+            AlreadyExists exists => exists,
+            NotFound notFound => notFound,
+            CrossDevice => new Failed(request.Source, CrossDeviceCode),
+            Denied denied => denied,
+            Locked locked => locked,
+            InvalidName invalid => invalid,
+            Unavailable unavailable => unavailable,
+            Failed failed => failed,
+            Cancelled => null,
+        };
+        if (error is { } failure)
+        {
+            context.Fail(request.Source, failure);
+        }
+        else if (renamed.Value is Renamed)
+        {
+            context.Record(new UndoMove(request.Target, request.Source));
+            context.Done();
+        }
+
+        context.Finish(renamed.Value is Cancelled ? OperationEnd.Cancelled : OperationEnd.Completed);
+    }
+
+    /// <summary>EXDEV, as the report shows a failure's system code: the provider could not rename within itself.</summary>
+    private const int CrossDeviceCode = 18;
 
     private static async Task CreateDirectoryAsync(OperationContext context, CreateDirectoryRequest request)
     {

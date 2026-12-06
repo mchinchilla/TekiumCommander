@@ -80,6 +80,9 @@ internal sealed partial class OperationsViewModel : ObservableObject
 
     public Task NewFolderAsync(PanelViewModel panel, PanelViewModel other) => Track(NewFolderCoreAsync(panel, other));
 
+    /// <summary>Shift+F6: a new name for the entry under the cursor, in its folder (docs/adr/0053).</summary>
+    public Task RenameAsync(PanelViewModel panel, PanelViewModel other) => Track(RenameCoreAsync(panel, other));
+
     public Task DeleteAsync(PanelViewModel panel, PanelViewModel other, bool permanent) => Track(DeleteCoreAsync(panel, other, permanent));
 
     public Task UndoAsync(PanelViewModel panel, PanelViewModel other) => Track(UndoCoreAsync(panel, other));
@@ -495,6 +498,70 @@ internal sealed partial class OperationsViewModel : ObservableObject
         await FinishAsync(panel, other, _report.Lines(report), focus: name);
     }
 
+    /// <summary>
+    /// Asks until the name is valid or the user gives up. The answer is taken as typed, never trimmed: a prefilled
+    /// name with a space added is a different name, and a change of case alone is a rename. Marks are left alone.
+    /// </summary>
+    private async Task RenameCoreAsync(PanelViewModel panel, PanelViewModel other)
+    {
+        if (Prompts is not { } prompts || panel.CursorRow() is not { } row)
+        {
+            return;
+        }
+
+        if (!IsWritable(panel.Path))
+        {
+            await prompts.ShowReportAsync([_strings.RefuseReadOnlyHere]);
+            return;
+        }
+
+        string current = row.Name;
+        string? problem = null;
+        string name;
+        while (true)
+        {
+            if (await prompts.AskNewNameAsync(current, EntryNames.StemLength(current, row.IsDirectory), problem) is not { } typed)
+            {
+                return;
+            }
+
+            name = typed;
+            if (string.Equals(name, current, StringComparison.Ordinal))
+            {
+                return;   // Enter on the name as it was: nothing to do
+            }
+
+            if (IsValidName(name, panel.Path))
+            {
+                break;
+            }
+
+            problem = _strings.ErrorInvalidName;
+        }
+
+        VfsPath source = VfsPaths.Child(panel.Path, current);
+        VfsPath target = VfsPaths.Child(panel.Path, name);
+        OperationReport? report = await RunAsync(new RenameRequest(source, target), _strings.ProgressRename);
+        if (report is null)
+        {
+            return;
+        }
+
+        // The cursor follows the entry, unless it was moved while the rename waited its turn.
+        bool renamed = report.Done > 0;
+        string? focus = renamed && panel.CursorRow()?.Name == current ? name : null;
+
+        // The other panel may be inside what was renamed (a folder, or an archive opened as one): it follows.
+        if (renamed && VfsPaths.Rebase(other.Path, source, target) is { } moved && moved != other.Path)
+        {
+            await Task.WhenAll(panel.ReloadAsync(focus), other.LoadAsync(moved));
+            await ReportAsync(_report.Lines(report));
+            return;
+        }
+
+        await FinishAsync(panel, other, _report.Lines(report), focus);
+    }
+
     private async Task UndoCoreAsync(PanelViewModel panel, PanelViewModel other)
     {
         var observer = new UiObserver(this, _strings.ProgressUndo);
@@ -564,6 +631,11 @@ internal sealed partial class OperationsViewModel : ObservableObject
     private async Task FinishAsync(PanelViewModel panel, PanelViewModel other, List<string> lines, string? focus = null)
     {
         await Task.WhenAll(panel.ReloadAsync(focus), other.ReloadAsync());
+        await ReportAsync(lines);
+    }
+
+    private async Task ReportAsync(List<string> lines)
+    {
         if (lines.Count > 0 && Prompts is { } prompts && !IsClosing)
         {
             await prompts.ShowReportAsync(lines);
@@ -623,16 +695,9 @@ internal sealed partial class OperationsViewModel : ObservableObject
         return await provider.StatAsync(real, CancellationToken.None);
     }
 
-    /// <summary>One name, not a path: no separator, not "." or "..". The OS rejects the rest itself.</summary>
-    private static bool IsValidName(string name, VfsPath folder)
-    {
-        if (name is "." or ".." || name.Contains('/', StringComparison.Ordinal) || name.Contains('\0', StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        return !(OperatingSystem.IsWindows() && folder.Scheme == VfsPath.LocalScheme && name.AsSpan().IndexOfAny(Path.GetInvalidFileNameChars()) >= 0);
-    }
+    /// <summary>One name, not a path; on a Windows disk, also by Windows' rules (docs/adr/0053). The OS rejects the rest itself.</summary>
+    private static bool IsValidName(string name, VfsPath folder) =>
+        EntryNames.IsValid(name, windows: OperatingSystem.IsWindows() && folder.Scheme == VfsPath.LocalScheme);
 
     private Task Track(Task work)
     {

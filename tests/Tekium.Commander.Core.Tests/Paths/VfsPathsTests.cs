@@ -76,6 +76,36 @@ public sealed class VfsPathsTests
     public void IsSameOrUnderIgnoresCaseAndRespectsSegments(string path, string ancestor, bool expected) =>
         Assert.Equal(expected, VfsPaths.IsSameOrUnder(new VfsPath("mem", path), new VfsPath("mem", ancestor)));
 
+    /// <summary>Shift+F6 (docs/adr/0053): a place inside a renamed folder follows it to its new name.</summary>
+    [Theory]
+    [InlineData("/a/b", "/a/b", "/a/c", "/a/c")]
+    [InlineData("/a/b/x/y", "/a/b", "/a/c", "/a/c/x/y")]
+    [InlineData("/a/B/x", "/a/b", "/a/c", "/a/c/x")]
+    [InlineData("/a/bc", "/a/b", "/a/c", null)]
+    [InlineData("/a", "/a/b", "/a/c", null)]
+    [InlineData("/a/b/", "/a/b", "/a/B", "/a/B")]
+    public void RebaseMovesWhatIsInsideTheRenamedEntry(string path, string from, string to, string? expected) =>
+        Assert.Equal(
+            expected is null ? null : new VfsPath("mem", expected),
+            VfsPaths.Rebase(new VfsPath("mem", path), new VfsPath("mem", from), new VfsPath("mem", to)));
+
+    [Fact]
+    public void RebaseFollowsAnArchiveWhoseFileWasRenamedOrMoved()
+    {
+        VfsPath inside = VfsPath.Inside(new VfsPath("mem", "/a/b/x.zip"), "zip") with { Path = "/docs" };
+
+        VfsPath? renamedFile = VfsPaths.Rebase(inside, new VfsPath("mem", "/a/b/x.zip"), new VfsPath("mem", "/a/b/y.zip"));
+        VfsPath? renamedFolder = VfsPaths.Rebase(inside, new VfsPath("mem", "/a/b"), new VfsPath("mem", "/a/c"));
+
+        Assert.Equal(VfsPath.Inside(new VfsPath("mem", "/a/b/y.zip"), "zip") with { Path = "/docs" }, renamedFile);
+        Assert.Equal(VfsPath.Inside(new VfsPath("mem", "/a/c/x.zip"), "zip") with { Path = "/docs" }, renamedFolder);
+        Assert.Null(VfsPaths.Rebase(inside, new VfsPath("mem", "/a/other"), new VfsPath("mem", "/a/c")));
+    }
+
+    [Fact]
+    public void RebaseLeavesOtherFileSystemsAlone() =>
+        Assert.Null(VfsPaths.Rebase(new VfsPath("zip", "/a/b"), new VfsPath("mem", "/a/b"), new VfsPath("mem", "/a/c")));
+
     [Fact]
     public void DifferentSchemesAreNeverUnderEachOther() =>
         Assert.False(VfsPaths.IsSameOrUnder(new VfsPath("zip", "/a/b"), new VfsPath("mem", "/a")));

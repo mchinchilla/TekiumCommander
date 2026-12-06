@@ -37,7 +37,16 @@ internal sealed partial class DialogWindow : Window
         if (_viewModel is { HasInput: true })
         {
             InputBox.Focus(NavigationMethod.Tab);
-            InputBox.SelectAll();
+            if (_viewModel.InputSelected is { } selected)
+            {
+                // Shift+F6 (docs/adr/0053): the name without its extension, so typing keeps ".txt".
+                InputBox.SelectionStart = 0;
+                InputBox.SelectionEnd = selected;
+            }
+            else
+            {
+                InputBox.SelectAll();
+            }
         }
     }
 

@@ -110,6 +110,7 @@ wiki.
 | *Escribir un nombre* | Saltar a la entrada que coincide |
 | F3 | Ver el archivo bajo el cursor |
 | F5 · F6 | Copiar · Mover |
+| Mayús+F6 | Renombrar la entrada bajo el cursor |
 | F7 · F8 | Nueva carpeta · Enviar a la papelera |
 | Mayús+F8 | Borrar definitivamente |
 | Ctrl/⌘+Z | Deshacer |
