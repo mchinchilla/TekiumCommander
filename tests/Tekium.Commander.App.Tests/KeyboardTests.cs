@@ -246,6 +246,7 @@ public sealed class KeyboardTests
                 prompts.Targets.Enqueue(null);
                 prompts.Targets.Enqueue(null);
                 prompts.NewNames.Enqueue(null);
+                prompts.NewNames.Enqueue(null);
                 prompts.FolderNames.Enqueue(null);
                 prompts.Deletes.Enqueue(false);
                 prompts.Deletes.Enqueue(false);
@@ -256,12 +257,13 @@ public sealed class KeyboardTests
                 Press(harness, PhysicalKey.F5);
                 Press(harness, PhysicalKey.F6);
                 Press(harness, PhysicalKey.F6, RawInputModifiers.Shift);
+                Press(harness, PhysicalKey.F2);
                 Press(harness, PhysicalKey.F7);
                 Press(harness, PhysicalKey.F8);
                 Press(harness, PhysicalKey.F8, RawInputModifiers.Shift);
                 Press(harness, PhysicalKey.Z, RawInputModifiers.Control);   // nothing to undo: asks nothing
                 Press(harness, PhysicalKey.Z, RawInputModifiers.Meta);
-                await WindowHarness.Until(() => prompts.Asked.Count == 6);
+                await WindowHarness.Until(() => prompts.Asked.Count == 7);
                 asked = prompts.Asked;
 
                 TextBox box = harness.Window.GetVisualDescendants().OfType<TextBox>()
@@ -270,13 +272,14 @@ public sealed class KeyboardTests
                 Press(harness, PhysicalKey.F5);
                 Press(harness, PhysicalKey.F8);
                 Press(harness, PhysicalKey.F6, RawInputModifiers.Shift);
+                Press(harness, PhysicalKey.F2);
                 askedAfterTextBox = prompts.Asked.Count;
                 return 0;
             },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(["target Copy 1 mem:///here", "target Move 1 mem:///here", "rename a.txt 1", "folder", "delete Trash 1", "delete Permanent 1"], asked);
-        Assert.Equal(6, askedAfterTextBox);
+        Assert.Equal(["target Copy 1 mem:///here", "target Move 1 mem:///here", "rename a.txt 1", "rename a.txt 1", "folder", "delete Trash 1", "delete Permanent 1"], asked);
+        Assert.Equal(7, askedAfterTextBox);
     }
 
     /// <summary>

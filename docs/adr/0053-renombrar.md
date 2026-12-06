@@ -1,4 +1,4 @@
-# 0053 — Renombrar con Shift+F6
+# 0053 — Renombrar con Shift+F6 y F2
 
 **Estado:** aceptada · 2026-12-06 · M6
 
@@ -13,6 +13,9 @@ un nombre nuevo. El usuario pidió renombrar la entrada seleccionada, con un ata
 
 - **Shift+F6**, la tecla de Total Commander para renombrar en el mismo panel. Estaba libre y sigue la lógica de F6:
   mover, pero dentro de la misma carpeta.
+- **F2 hace lo mismo.** Es la tecla de renombrar del Explorador de Windows y de los gestores de archivos de Linux
+  (Nautilus, Dolphin), y también estaba libre. Total Commander la usa para volver a leer la carpeta; aquí eso es
+  Ctrl/⌘+R (ADR 0033), así que no hay conflicto. En el Finder renombrar es Enter, que aquí abre.
 - **La entrada bajo el cursor**, archivo o carpeta. **Las marcas no cuentan y se conservan**: renombrar varias a la vez
   es otra herramienta (renombrado múltiple) y queda fuera.
 - Sobre `..` no hace nada. Dentro de un archivo comprimido se rechaza como cualquier escritura (ADR 0017).
@@ -82,4 +85,5 @@ proveedor, comparando el listado de forma ordinal, porque leer `CASE.txt` funcio
   - Core: nombres y raíz seleccionada (`EntryNamesTests`) y `Rebase` (3);
   - motor: renombrar, deshacer, nombre ocupado, solo mayúsculas, `CrossDevice`, rechazo, cancelado y solo lectura (8);
   - contrato de proveedores: solo mayúsculas en disco local, memoria y SFTP (3);
-  - app: el modelo de vista (8) y Shift+F6 en la ventana real, con el diálogo y su captura (1).
+  - app: el modelo de vista (8), Shift+F6 en la ventana real con el diálogo y su captura (1), y Shift+F6 y F2 junto a
+    las demás teclas de operaciones, que no actúan mientras se escribe en un campo (1).

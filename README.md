@@ -104,7 +104,7 @@ The essentials. On macOS, ⌘ replaces Ctrl and Alt is the ⌥ Option key. The
 | *Type a name* | Jump to the matching entry |
 | F3 | View the file under the cursor |
 | F5 · F6 | Copy · Move |
-| Shift+F6 | Rename the entry under the cursor |
+| Shift+F6 · F2 | Rename the entry under the cursor |
 | F7 · F8 | New folder · Move to trash |
 | Shift+F8 | Delete permanently |
 | Ctrl/⌘+Z | Undo |
