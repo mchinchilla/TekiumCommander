@@ -57,7 +57,7 @@ Las instrucciones paso a paso para cada sistema están en la página
 ## Lo esencial
 
 - **Dos paneles, teclado primero.** Tab cambia de panel, y cada panel tiene pestañas que se recuerdan entre sesiones.
-  F5–F8 copian, mueven, crean y borran. Se marcan archivos con Insert, Espacio o Mayús+flechas, o un grupo entero por patrón con + (y se desmarca con −); * invierte y Ctrl/⌘+A marca todo. Al escribir un nombre,
+  F5–F8 copian, mueven, crean y borran; Mayús+F6, F2 o el botón Renombrar de la barra renombran. Se marcan archivos con Insert, Espacio o Mayús+flechas, o un grupo entero por patrón con + (y se desmarca con −); * invierte y Ctrl/⌘+A marca todo. Al escribir un nombre,
   el cursor salta a ese archivo. También hay filtro de la vista e historial para ir atrás y adelante. Enter abre un
   archivo con su aplicación de siempre.
 - **Una sola cola de operaciones.** Copiar, mover, borrar y crear carpetas, con progreso, cancelación, resolución de
@@ -110,7 +110,7 @@ wiki.
 | *Escribir un nombre* | Saltar a la entrada que coincide |
 | F3 | Ver el archivo bajo el cursor |
 | F5 · F6 | Copiar · Mover |
-| Mayús+F6 · F2 | Renombrar la entrada bajo el cursor |
+| Mayús+F6 · F2 | Renombrar la entrada bajo el cursor (también hay botón en la barra) |
 | F7 · F8 | Nueva carpeta · Enviar a la papelera |
 | Mayús+F8 | Borrar definitivamente |
 | Ctrl/⌘+Z | Deshacer |

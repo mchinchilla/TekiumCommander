@@ -56,7 +56,7 @@ Step-by-step instructions for each system are in the wiki's
 ## Highlights
 
 - **Two panels, keyboard first.** Switch panels with Tab; each panel has tabs, remembered between sessions. Copy, move,
-  create and delete with F5–F8. Mark files with Insert, Space or Shift+arrows, or a whole group by pattern with + (and unmark with −); * inverts, Ctrl/⌘+A marks all. Start typing a name to jump to it,
+  create and delete with F5–F8; rename with Shift+F6, F2 or the toolbar's Rename button. Mark files with Insert, Space or Shift+arrows, or a whole group by pattern with + (and unmark with −); * inverts, Ctrl/⌘+A marks all. Start typing a name to jump to it,
   filter the view, and go back and forward through your history. Enter opens a file in its usual application.
 - **One operations queue.** Copy, move, delete and create folders, with progress, cancellation, conflict resolution
   and undo. Bulk copies with conflicts never lose a file.
@@ -104,7 +104,7 @@ The essentials. On macOS, ⌘ replaces Ctrl and Alt is the ⌥ Option key. The
 | *Type a name* | Jump to the matching entry |
 | F3 | View the file under the cursor |
 | F5 · F6 | Copy · Move |
-| Shift+F6 · F2 | Rename the entry under the cursor |
+| Shift+F6 · F2 | Rename the entry under the cursor (also a toolbar button) |
 | F7 · F8 | New folder · Move to trash |
 | Shift+F8 | Delete permanently |
 | Ctrl/⌘+Z | Undo |
