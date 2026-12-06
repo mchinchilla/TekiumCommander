@@ -264,27 +264,26 @@ internal sealed partial class ConnectionsViewModel : ObservableObject
 
     private VfsPath? Built()
     {
+        // A switch expression, not a statement: see SshConfigSource.ListAsync (invalid IL in Release otherwise).
         ConnectionAddressResult result = ConnectionAddress.Build(new ConnectionFields(Scheme, Host, Port, User, Folder), _defaultUser, _catalog);
-        switch (result)
+        (VfsPath? location, string? problem) = result switch
         {
-            case ConnectionBuilt built:
-                Problem = null;
-                return built.Location;
-            case ConnectionInvalid invalid:
-                Problem = invalid.Problem switch
-                {
-                    ConnectionProblem.NoHost => Strings.ConnectionsProblemHost,
-                    ConnectionProblem.BadHost => Strings.ConnectionsProblemBadHost,
-                    ConnectionProblem.BadPort => Strings.ConnectionsProblemPort,
-                    ConnectionProblem.BadUser => Strings.ConnectionsProblemUser,
-                    ConnectionProblem.UnknownScheme => Strings.ConnectionsProblemScheme,
-                    _ => throw new ArgumentOutOfRangeException(nameof(result), invalid.Problem, "Not a connection problem."),
-                };
-                return null;
-            case null:
-                throw new InvalidOperationException("The form was read to nothing.");
-        }
+            ConnectionBuilt built => (built.Location, (string?)null),
+            ConnectionInvalid invalid => ((VfsPath?)null, ProblemText(invalid.Problem)),
+        };
+        Problem = problem;
+        return location;
     }
+
+    private string ProblemText(ConnectionProblem problem) => problem switch
+    {
+        ConnectionProblem.NoHost => Strings.ConnectionsProblemHost,
+        ConnectionProblem.BadHost => Strings.ConnectionsProblemBadHost,
+        ConnectionProblem.BadPort => Strings.ConnectionsProblemPort,
+        ConnectionProblem.BadUser => Strings.ConnectionsProblemUser,
+        ConnectionProblem.UnknownScheme => Strings.ConnectionsProblemScheme,
+        _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, "Not a connection problem."),
+    };
 
     private void Persist()
     {

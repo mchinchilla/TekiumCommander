@@ -25,24 +25,27 @@ internal sealed class SshConfigSource(Func<SshConfigRead> read, string scheme, i
             return new Abstractions.Listing.Cancelled();
         }
 
-        switch (read())
+        // A switch expression, not a statement: the C# 15 preview compiler emitted invalid IL in Release for a union
+        // switch statement that ends the method (InvalidProgramException in CI, never in Debug).
+        return read() switch
         {
-            case SshConfig config:
-                var offered = new List<OfferedConnection>(config.Aliases.Count);
-                foreach (string alias in config.Aliases)
-                {
-                    SshHostOptions options = config.Resolve(alias, defaultPort);
-                    if (!options.NeedsProxy && VfsAuthority.TryCreate(options.User, options.HostName, options.Port, out VfsAuthority? authority))
-                    {
-                        offered.Add(new OfferedConnection(alias, new VfsPath(scheme, "/") { Authority = authority }));
-                    }
-                }
+            SshConfig config => Listed(config),
+            SshConfigUnreadable => new ConnectionsUnreadable(),
+        };
+    }
 
-                return new ConnectionsListed(offered.ToArray());
-            case SshConfigUnreadable:
-                return new ConnectionsUnreadable();
-            case null:
-                throw new InvalidOperationException("Reading the config gave nothing.");
+    private ConnectionsListed Listed(SshConfig config)
+    {
+        var offered = new List<OfferedConnection>(config.Aliases.Count);
+        foreach (string alias in config.Aliases)
+        {
+            SshHostOptions options = config.Resolve(alias, defaultPort);
+            if (!options.NeedsProxy && VfsAuthority.TryCreate(options.User, options.HostName, options.Port, out VfsAuthority? authority))
+            {
+                offered.Add(new OfferedConnection(alias, new VfsPath(scheme, "/") { Authority = authority }));
+            }
         }
+
+        return new ConnectionsListed(offered.ToArray());
     }
 }

@@ -127,7 +127,8 @@ internal sealed class SshConfig
         for (int i = 0; i < expanded.Length; i++)
         {
             string file = Expand(files[i], resolvedHost, resolvedUser, resolvedPort, hostOnly: false);
-            expanded[i] = Path.IsPathFullyQualified(file) ? file : Path.Combine(_home, file);
+            // Full and in the system's form: "~/.ssh/key" on Windows is "C:\Users\me\.ssh\key", not "C:\Users\me/.ssh/key".
+            expanded[i] = Path.GetFullPath(Path.IsPathFullyQualified(file) ? file : Path.Combine(_home, file));
         }
 
         return new SshHostOptions(
