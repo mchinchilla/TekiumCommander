@@ -188,6 +188,19 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
         return fileName[..^longest];
     }
 
+    /// <summary>The remote schemes loaded now, by name (docs/adr/0052): what the connections window offers.</summary>
+    public IReadOnlyList<string> RemoteSchemes
+    {
+        get
+        {
+            Dictionary<string, Owned<int>> remotes = _snapshot.Remotes;
+            var names = new string[remotes.Count];
+            remotes.Keys.CopyTo(names, 0);
+            Array.Sort(names, StringComparer.Ordinal);
+            return names;
+        }
+    }
+
     /// <summary>The port used for <paramref name="scheme"/> when none is typed, if it is a remote scheme (docs/adr/0022).</summary>
     public bool TryGetDefaultPort(string scheme, out int port)
     {

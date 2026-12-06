@@ -7,6 +7,7 @@ using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
+using Tekium.Commander.Abstractions;
 using Tekium.Commander.App.Operations;
 using Tekium.Commander.App.Plugins;
 using Tekium.Commander.App.Startup;
@@ -80,6 +81,7 @@ internal sealed partial class MainWindow : Window
         QuitButton.Click += (_, _) => Close();
         ViewButton.Click += async (_, _) => await ViewAsync();
         SettingsButton.Click += async (_, _) => await OpenSettingsAsync();
+        viewModel.ShowConnections = OpenConnectionsAsync;
         ApplyLook(viewModel.Settings.Appearance, initial: true);
         // The toolbar itself after the first frame (OnOpened): here only the menu's wording.
         ToolbarToggleItem.Header = viewModel.Settings.ToolbarVisible ? viewModel.Strings.ToolbarMenuHide : viewModel.Strings.ToolbarMenuShow;
@@ -317,6 +319,7 @@ internal sealed partial class MainWindow : Window
             (ToolbarButtons.Forward, "TcForwardGlyph", _viewModel.ForwardCommand, mac ? "⌥→" : "Alt+→"),
             (ToolbarButtons.Up, "TcParentGlyph", _viewModel.UpCommand, mac ? "⌫" : "Backspace"),
             (ToolbarButtons.Refresh, "TcRefreshGlyph", _viewModel.RefreshCommand, mac ? "⌘R" : "Ctrl+R"),
+            (ToolbarButtons.Connections, "TcConnectionsGlyph", _viewModel.ConnectionsCommand, mac ? "⌘F" : "Ctrl+F"),
         ]);
         AddGroup(toolbar, [
             (ToolbarButtons.Copy, "TcCopyGlyph", _viewModel.CopyCommand, "F5"),
@@ -561,6 +564,40 @@ internal sealed partial class MainWindow : Window
     }
 
     /// <summary>Settings over the window; the cursor row has the keyboard again once it closes.</summary>
+    private ConnectionsWindow? _connectionsWindow;
+
+    /// <summary>
+    /// The connections window (docs/adr/0052), over the main one. Connect closes it and opens the server in the active
+    /// panel, as typing its address would: what goes wrong shows there.
+    /// </summary>
+    private async Task OpenConnectionsAsync()
+    {
+        if (_viewModel is null || _connectionsWindow is not null)
+        {
+            return;
+        }
+
+        _viewModel.Active.EndTypeAhead();
+        var connections = new ConnectionsViewModel(_viewModel.Strings, _viewModel.Settings, _viewModel.Active.Catalog, Environment.UserName);
+        var window = new ConnectionsWindow(connections) { FlowDirection = FlowDirection };
+        WindowLook.ApplyShape(window, _viewModel.Settings.Appearance);
+        _connectionsWindow = window;
+        VfsPath? chosen = null;
+        connections.ConnectRequested += (_, location) =>
+        {
+            chosen = location;
+            window.Close();
+        };
+        await window.ShowDialog(this);
+        _connectionsWindow = null;
+        ActiveView.FocusRows();
+        if (chosen is { } location)
+        {
+            await _viewModel.Active.LoadAsync(location);
+            ActiveView.FocusRows();
+        }
+    }
+
     private async Task OpenSettingsAsync()
     {
         if (_viewModel is null || _settingsWindow is not null)
@@ -825,6 +862,11 @@ internal sealed partial class MainWindow : Window
                 e.Handled = true;
                 await _viewModel.Refresh();
                 ActiveView.FocusRows();
+                break;
+            // The saved servers: Ctrl+F as in Total Commander, Cmd+F on macOS (docs/adr/0052).
+            case Key.F when !inTextBox && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
+                e.Handled = true;
+                await OpenConnectionsAsync();
                 break;
             // Settings: Ctrl+, or Cmd+, on macOS, as most apps there (docs/adr/0028).
             case Key.OemComma when e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:

@@ -1,0 +1,74 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Tekium.Commander.App.ViewModels"
+        x:Class="Tekium.Commander.App.Views.ConnectionsWindow"
+        x:DataType="vm:ConnectionsViewModel"
+        x:CompileBindings="True"
+        Title="{Binding Strings.ConnectionsTitle}"
+        Width="720" SizeToContent="Height"
+        CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource TcInkBrush}"
+        FontFeatures="-calt, -liga, -dlig">
+  <!-- The saved servers (docs/adr/0052). The list at the start of the reading direction, the form after it: RTL mirrors
+       both. Enter connects, Esc closes; a double click on a server connects to it as saved. -->
+  <StackPanel Margin="16" Spacing="12">
+    <Grid ColumnDefinitions="240,*" ColumnSpacing="16">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Strings.ConnectionsSaved}" FontWeight="SemiBold" Margin="0,0,0,6" />
+        <Panel>
+          <ListBox Name="SavedList" ItemsSource="{Binding Saved}" SelectedItem="{Binding Selected}" Height="232">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ConnectionItem">
+                <StackPanel Spacing="1" ToolTip.Tip="{Binding Address}">
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Address}" FontFamily="{StaticResource TcMonoFont}" FontSize="11"
+                             Foreground="{StaticResource TcMutedBrush}" TextTrimming="PrefixCharacterEllipsis" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Text="{Binding Strings.ConnectionsEmpty}" TextWrapping="Wrap" Margin="10" VerticalAlignment="Top"
+                     Foreground="{StaticResource TcMutedBrush}" IsVisible="{Binding !Saved.Count}" IsHitTestVisible="False" />
+        </Panel>
+      </DockPanel>
+      <Grid Grid.Column="1" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8"
+            VerticalAlignment="Top" Margin="0,24,0,0">
+        <TextBlock Text="{Binding Strings.ConnectionsName}" VerticalAlignment="Center" />
+        <TextBox Name="NameBox" Grid.Column="1" Text="{Binding Name}" />
+        <TextBlock Grid.Row="1" Text="{Binding Strings.ConnectionsScheme}" VerticalAlignment="Center" IsVisible="{Binding HasSeveralSchemes}" />
+        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Schemes}" SelectedItem="{Binding Scheme}"
+                  HorizontalAlignment="Stretch" IsVisible="{Binding HasSeveralSchemes}" />
+        <TextBlock Grid.Row="2" Text="{Binding Strings.ConnectionsHost}" VerticalAlignment="Center" />
+        <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,Auto,90" ColumnSpacing="8">
+          <TextBox Name="HostBox" Text="{Binding Host}" FontFamily="{StaticResource TcMonoFont}" />
+          <TextBlock Grid.Column="1" Text="{Binding Strings.ConnectionsPort}" VerticalAlignment="Center" />
+          <TextBox Grid.Column="2" Text="{Binding Port}" Watermark="{Binding PortHint}" FontFamily="{StaticResource TcMonoFont}" />
+        </Grid>
+        <TextBlock Grid.Row="3" Text="{Binding Strings.ConnectionsUser}" VerticalAlignment="Center" />
+        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding User}" Watermark="{Binding UserHint}" FontFamily="{StaticResource TcMonoFont}" />
+        <TextBlock Grid.Row="4" Text="{Binding Strings.ConnectionsFolder}" VerticalAlignment="Center" />
+        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Folder}" Watermark="{Binding FolderHint}" FontFamily="{StaticResource TcMonoFont}" />
+        <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Strings.ConnectionsHint}" TextWrapping="Wrap" FontSize="12"
+                   Foreground="{StaticResource TcMutedBrush}" />
+      </Grid>
+    </Grid>
+    <TextBlock Text="{Binding Strings.ConnectionsUnavailable}" Foreground="{StaticResource TcWarningBrush}" TextWrapping="Wrap"
+               IsVisible="{Binding !CanConnect}" />
+    <TextBlock Name="ProblemText" Text="{Binding Problem}" Foreground="{StaticResource TcWarningBrush}" TextWrapping="Wrap"
+               IsVisible="{Binding HasProblem}" />
+    <Grid ColumnDefinitions="Auto,*,Auto">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Classes="choice" Content="{Binding Strings.ConnectionsNew}" Command="{Binding NewCommand}" />
+        <Button Classes="choice danger" Content="{Binding Strings.ConnectionsDelete}" Command="{Binding DeleteCommand}"
+                IsEnabled="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      </StackPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+        <Button Classes="choice" Content="{Binding Strings.ConnectionsSave}" Command="{Binding SaveCommand}" IsEnabled="{Binding CanConnect}" />
+        <Button Name="ConnectButton" Classes="choice" Content="{Binding Strings.ConnectionsConnect}" Command="{Binding ConnectCommand}"
+                IsDefault="True" IsEnabled="{Binding CanConnect}" />
+        <Button Name="CloseButton" Classes="choice" Content="{Binding Strings.ConnectionsClose}" IsCancel="True" />
+      </StackPanel>
+    </Grid>
+  </StackPanel>
+</Window>

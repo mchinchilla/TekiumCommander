@@ -61,6 +61,9 @@ internal static class TabsCodec
         return kept.Count == 0 ? null : new SavedTabs([.. kept], shown);
     }
 
+    /// <summary>A location as written by <see cref="DocumentOf(VfsPath)"/>; null when it is not one.</summary>
+    public static VfsPath? LocationOf(JsonElement element) => LocationOf(element, depth: 0);
+
     private static VfsPath? LocationOf(JsonElement element, int depth)
     {
         if (element.ValueKind != JsonValueKind.Object || !IsScheme(StringOf(element, "scheme")) || StringOf(element, "path") is not { Length: > 0 } path)
@@ -138,7 +141,7 @@ internal static class TabsCodec
         return new TabSetDocument { Current = tabs.Current, Locations = locations };
     }
 
-    private static LocationDocument DocumentOf(VfsPath path) => new()
+    public static LocationDocument DocumentOf(VfsPath path) => new()
     {
         Scheme = path.Scheme,
         Path = path.Path,

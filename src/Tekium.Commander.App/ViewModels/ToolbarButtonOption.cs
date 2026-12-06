@@ -52,6 +52,7 @@ internal sealed partial class ToolbarButtonOption : ObservableObject
         ToolbarButtons.Unpack => strings.DialogUnpackTitle,
         ToolbarButtons.TestArchives => strings.ToolbarButtonTestArchives,
         ToolbarButtons.Undo => strings.ToolbarButtonUndo,
+        ToolbarButtons.Connections => strings.ToolbarButtonConnections,
         _ => throw new ArgumentOutOfRangeException(nameof(button), button, "Not a single toolbar button."),
     };
 

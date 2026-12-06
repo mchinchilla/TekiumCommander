@@ -16,7 +16,8 @@ public sealed class ToolbarSettingsCodecTests
         Assert.Equal(
             ToolbarButtons.Back | ToolbarButtons.Forward | ToolbarButtons.Up | ToolbarButtons.Refresh
                 | ToolbarButtons.Copy | ToolbarButtons.Move | ToolbarButtons.NewFolder | ToolbarButtons.Delete
-                | ToolbarButtons.Pack | ToolbarButtons.Unpack | ToolbarButtons.TestArchives | ToolbarButtons.Undo,
+                | ToolbarButtons.Pack | ToolbarButtons.Unpack | ToolbarButtons.TestArchives | ToolbarButtons.Undo
+                | ToolbarButtons.Connections,
             defaults.Buttons);
         Assert.Equal(defaults, Read("{}").Toolbar);
     }
@@ -56,7 +57,7 @@ public sealed class ToolbarSettingsCodecTests
         // settings.json from before docs/adr/0044: no "offered", so the list chose among the first nine only.
         ToolbarSettings read = Read("""{ "toolbar": { "buttons": ["copy", "undo"] } }""").Toolbar;
 
-        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Pack | ToolbarButtons.Unpack | ToolbarButtons.TestArchives | ToolbarButtons.Undo, read.Buttons);
+        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Pack | ToolbarButtons.Unpack | ToolbarButtons.TestArchives | ToolbarButtons.Undo | ToolbarButtons.Connections, read.Buttons);
     }
 
     [Fact]
@@ -77,7 +78,17 @@ public sealed class ToolbarSettingsCodecTests
         const string offered = """["back", "forward", "up", "refresh", "copy", "move", "newFolder", "delete", "pack", "undo"]""";
         ToolbarSettings read = Read($$"""{ "toolbar": { "buttons": ["copy"], "offered": {{offered}} } }""").Toolbar;
 
-        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Unpack | ToolbarButtons.TestArchives, read.Buttons);
+        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Unpack | ToolbarButtons.TestArchives | ToolbarButtons.Connections, read.Buttons);
+    }
+
+    [Fact]
+    public void AListWrittenBeforeTheConnectionsButtonGainsIt()
+    {
+        // settings.json from before docs/adr/0052: it offered the twelve, and the user had turned some off.
+        const string offered = """["back", "forward", "up", "refresh", "copy", "move", "newFolder", "delete", "pack", "unpack", "testArchives", "undo"]""";
+        ToolbarSettings read = Read($$"""{ "toolbar": { "visible": true, "buttons": ["copy", "move"], "offered": {{offered}} } }""").Toolbar;
+
+        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Move | ToolbarButtons.Connections, read.Buttons);
     }
 
     [Fact]
@@ -114,7 +125,7 @@ public sealed class ToolbarSettingsCodecTests
 
     /// <summary>Every button this version has, as it writes them: nothing is newer than the list.</summary>
     private const string Offered =
-        """["back", "forward", "up", "refresh", "copy", "move", "newFolder", "delete", "pack", "unpack", "testArchives", "undo"]""";
+        """["back", "forward", "up", "refresh", "copy", "move", "newFolder", "delete", "pack", "unpack", "testArchives", "undo", "connections"]""";
 
     private static AppSettings Read(string json) => Assert.IsType<AppSettings>(SettingsCodec.Parse(json).Value);
 }

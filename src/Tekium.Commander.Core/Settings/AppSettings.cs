@@ -33,4 +33,16 @@ internal sealed record AppSettings(AppearanceSettings Appearance)
 
     /// <summary>Where the main window was when the app last closed; null opens it where it would the first time (docs/adr/0045).</summary>
     public WindowPlacement? Window { get; init; }
+
+    /// <summary>The servers kept in the connections window, in the user's order (docs/adr/0052).</summary>
+    public IReadOnlyList<SavedConnection> Connections { get; init; } = [];
+
+    /// <summary>Equal when every value is, the connections compared one by one: saving the same ones writes nothing.</summary>
+    public bool Equals(AppSettings? other) =>
+        other is not null && Appearance == other.Appearance && Language == other.Language && ShowHidden == other.ShowHidden
+        && Toolbar == other.Toolbar && CheckForUpdates == other.CheckForUpdates && UpdateFeed == other.UpdateFeed
+        && LeftTabs == other.LeftTabs && RightTabs == other.RightTabs && Packing == other.Packing && Window == other.Window
+        && Connections.SequenceEqual(other.Connections);
+
+    public override int GetHashCode() => HashCode.Combine(Appearance, Language, ShowHidden, Toolbar, LeftTabs, RightTabs, Window, Connections.Count);
 }

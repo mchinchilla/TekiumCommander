@@ -26,4 +26,7 @@ internal sealed class SettingsDocument
 
     /// <summary>An element: a place of the wrong shape costs only the place (docs/adr/0045).</summary>
     public JsonElement? Window { get; set; }
+
+    /// <summary>An element: connections of the wrong shape cost only the connections (docs/adr/0052).</summary>
+    public JsonElement? Connections { get; set; }
 }

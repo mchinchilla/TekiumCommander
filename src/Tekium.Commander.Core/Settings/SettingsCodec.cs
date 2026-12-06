@@ -50,6 +50,7 @@ internal static class SettingsCodec
             LeftTabs = left,
             RightTabs = right,
             Window = WindowCodec.Read(document.Window ?? default),
+            Connections = ConnectionsCodec.Read(document.Connections ?? default),
         };
     }
 
@@ -93,6 +94,11 @@ internal static class SettingsCodec
         if (WindowCodec.Write(settings.Window) is { } window)
         {
             document.Window = JsonSerializer.SerializeToElement(window, SettingsJson.Default.WindowDocument);
+        }
+
+        if (ConnectionsCodec.Write(settings.Connections) is { } connections)
+        {
+            document.Connections = JsonSerializer.SerializeToElement(connections, SettingsJson.Default.ConnectionDocumentArray);
         }
 
         return JsonSerializer.Serialize(document, SettingsJson.Default.SettingsDocument);
@@ -156,6 +162,7 @@ internal static class SettingsCodec
         (ToolbarButtons.Unpack, "unpack"),
         (ToolbarButtons.TestArchives, "testArchives"),
         (ToolbarButtons.Undo, "undo"),
+        (ToolbarButtons.Connections, "connections"),
     ];
 
     /// <summary>What a file without "offered" could choose among: the buttons of docs/adr/0033.</summary>

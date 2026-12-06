@@ -27,7 +27,7 @@ internal sealed partial class SettingsViewModel : ObservableObject
         _saved = initial;
         Appearance = initial.Appearance;
         var options = new List<ToolbarButtonOption>();
-        for (var button = ToolbarButtons.Back; button <= ToolbarButtons.Undo; button = (ToolbarButtons)((int)button << 1))
+        for (var button = ToolbarButtons.Back; button <= ToolbarButtons.Connections; button = (ToolbarButtons)((int)button << 1))
         {
             options.Add(new ToolbarButtonOption(button, initial.Toolbar.Buttons.HasFlag(button), strings, ChooseToolbarButton));
         }
@@ -131,6 +131,12 @@ internal sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>Saves both sides' tabs (docs/adr/0041); the same tabs again write nothing.</summary>
     public void ChooseTabs(SavedTabs? left, SavedTabs? right) => Save(_saved with { LeftTabs = left, RightTabs = right });
+
+    /// <summary>The servers kept in the connections window (docs/adr/0052).</summary>
+    public IReadOnlyList<SavedConnection> Connections => _saved.Connections;
+
+    /// <summary>Saves the connections in this order; the same ones again write nothing.</summary>
+    public void ChooseConnections(IReadOnlyList<SavedConnection> connections) => Save(_saved with { Connections = connections });
 
     /// <summary>The toolbar as chosen (docs/adr/0033); the main window rebuilds it when this changes.</summary>
     public ToolbarSettings Toolbar => _saved.Toolbar;

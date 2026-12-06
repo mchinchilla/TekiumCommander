@@ -1153,3 +1153,118 @@ msgstr ""
 msgctxt "refuse.open_failed"
 msgid "The system could not open “{0}”: no application opens it, or the one that does failed."
 msgstr ""
+
+#. Toolbar button and its tooltip: opens the window of saved server connections (SFTP)
+msgctxt "toolbar.button.connections"
+msgid "Connections"
+msgstr ""
+
+#. Title of the connections window
+msgctxt "connections.title"
+msgid "Connections"
+msgstr ""
+
+#. Connections window: heading of the list of connections the user saved
+msgctxt "connections.saved"
+msgid "Saved"
+msgstr ""
+
+#. Connections window: the saved list is empty
+msgctxt "connections.empty"
+msgid "No saved connections yet. Fill in the form and choose Save."
+msgstr ""
+
+#. Connections window: label of the field for the name the user gives a connection
+msgctxt "connections.name"
+msgid "Name"
+msgstr ""
+
+#. Connections window: label of the list of remote file systems, such as SFTP
+msgctxt "connections.scheme"
+msgid "Protocol"
+msgstr ""
+
+#. Connections window: label of the server name or address field
+msgctxt "connections.host"
+msgid "Server"
+msgstr ""
+
+#. Connections window: label of the port field
+msgctxt "connections.port"
+msgid "Port"
+msgstr ""
+
+#. Connections window: label of the user name field
+msgctxt "connections.user"
+msgid "User"
+msgstr ""
+
+#. Connections window: label of the folder to open on the server
+msgctxt "connections.folder"
+msgid "Folder"
+msgstr ""
+
+#. Connections window: button that opens the connection in the active panel
+msgctxt "connections.connect"
+msgid "Connect"
+msgstr ""
+
+#. Connections window: button that saves the form as a connection, or updates the selected one
+msgctxt "connections.save"
+msgid "Save"
+msgstr ""
+
+#. Connections window: button that clears the form to enter another connection
+msgctxt "connections.new"
+msgid "New"
+msgstr ""
+
+#. Connections window: button that removes the selected saved connection
+msgctxt "connections.delete"
+msgid "Delete"
+msgstr ""
+
+#. Connections window: button that closes it
+msgctxt "connections.close"
+msgid "Close"
+msgstr ""
+
+#. Connections window: why there is no password field
+msgctxt "connections.hint"
+msgid "Passwords are never saved. They are asked for when connecting and forgotten when the app closes. Keys in the SSH agent or in ~/.ssh are used first."
+msgstr ""
+
+#. Connections window: no plugin offering a remote file system is loaded
+msgctxt "connections.unavailable"
+msgid "No remote file system is loaded, so there is nothing to connect to."
+msgstr ""
+
+#. Connections window: the server field is empty
+msgctxt "connections.problem.host"
+msgid "Type the server's name or address."
+msgstr ""
+
+#. Connections window: the server field holds something that is not a name or address
+msgctxt "connections.problem.bad_host"
+msgid "The server's name or address can't contain spaces, @, / or \\."
+msgstr ""
+
+#. Connections window: the port is not valid
+msgctxt "connections.problem.port"
+msgid "The port is a number from 1 to 65535."
+msgstr ""
+
+#. Connections window: the user field is not valid; a password must never be typed there
+msgctxt "connections.problem.user"
+msgid "The user can't contain : or /. Passwords are asked for when connecting."
+msgstr ""
+
+#. Connections window: the chosen protocol is no longer loaded
+msgctxt "connections.problem.scheme"
+msgid "That protocol is no longer loaded."
+msgstr ""
+
+#. Connections window: saving needs a name
+msgctxt "connections.problem.name"
+msgid "Give the connection a name to save it."
+msgstr ""

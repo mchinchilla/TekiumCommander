@@ -67,6 +67,9 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// <summary>Its tab was closed: whatever still asks it to list (an operation ending) lists nothing.</summary>
     private bool _disposed;
 
+    /// <summary>Every module loaded: file systems, remote schemes, archive formats.</summary>
+    public ModuleCatalog Catalog => _catalog;
+
     public PanelViewModel(ModuleCatalog catalog, RowFormat format)
     {
         _catalog = catalog;
