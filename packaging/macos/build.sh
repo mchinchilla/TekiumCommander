@@ -43,7 +43,7 @@ dotnet tool restore >/dev/null
 dotnet publish "$host" -c Release -r "osx-$arch" -o "$publish" -p:TekiumVersion="$version" ${feed[@]+"${feed[@]}"} -v quiet -nologo
 
 # What the app looks for next to itself (docs/adr/0025), and the licenses that travel with it (docs/adr/0027, 0030).
-for required in TekiumCommander lang/es.po plugins/archives plugins/archives/SharpCompress.dll plugins/sftp plugins/text-viewer plugins/image-viewer plugins/pdf-viewer plugins/pdf-viewer/libpdfium.dylib plugins/docx-viewer plugins/xlsx-viewer plugins/pptx-viewer licenses/OpenMono-OFL.txt licenses/PDFium.txt licenses/Velopack-MIT.txt licenses/SharpCompress-MIT.txt; do
+for required in TekiumCommander lang/es.po plugins/archives plugins/archives/SharpCompress.dll plugins/sftp plugins/text-viewer plugins/image-viewer plugins/pdf-viewer plugins/pdf-viewer/libpdfium.dylib plugins/docx-viewer plugins/xlsx-viewer plugins/pptx-viewer plugins/markdown-viewer plugins/markdown-viewer/Markdig.dll licenses/OpenMono-OFL.txt licenses/PDFium.txt licenses/Velopack-MIT.txt licenses/SharpCompress-MIT.txt licenses/Markdig-BSD-2.txt; do
   if [[ ! -e "$publish/$required" ]]; then
     echo "build.sh: publish output lacks $required" >&2
     exit 1
@@ -113,7 +113,7 @@ for required in MacOS/TekiumCommander MacOS/UpdateMac MacOS/TekiumCommander.dll 
     exit 1
   fi
 done
-for required in TekiumCommander.dll libhostpolicy.dylib lang/es.po plugins/archives plugins/archives/SharpCompress.dll plugins/sftp plugins/text-viewer plugins/image-viewer plugins/pdf-viewer plugins/pdf-viewer/libpdfium.dylib plugins/docx-viewer plugins/xlsx-viewer plugins/pptx-viewer licenses/OpenMono-OFL.txt licenses/PDFium.txt licenses/Velopack-MIT.txt licenses/SharpCompress-MIT.txt; do
+for required in TekiumCommander.dll libhostpolicy.dylib lang/es.po plugins/archives plugins/archives/SharpCompress.dll plugins/sftp plugins/text-viewer plugins/image-viewer plugins/pdf-viewer plugins/pdf-viewer/libpdfium.dylib plugins/docx-viewer plugins/xlsx-viewer plugins/pptx-viewer plugins/markdown-viewer plugins/markdown-viewer/Markdig.dll licenses/OpenMono-OFL.txt licenses/PDFium.txt licenses/Velopack-MIT.txt licenses/SharpCompress-MIT.txt licenses/Markdig-BSD-2.txt; do
   if [[ ! -e "$app/Contents/Resources/$required" ]]; then
     echo "build.sh: the app lacks Contents/Resources/$required" >&2
     exit 1

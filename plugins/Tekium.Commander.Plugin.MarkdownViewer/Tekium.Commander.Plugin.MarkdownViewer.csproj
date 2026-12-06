@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- F3 for Markdown (docs/adr/0051): parses with Markdig and hands the app the same formatted text the Word viewer
+       does, so the app draws it with no change. A plugin: built into its own folder, loaded into a collectible
+       context, never referenced by the app. -->
+  <PropertyGroup>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The contract comes from the host, never copied next to the plugin (invariant 6). -->
+    <ProjectReference Include="../../src/Tekium.Commander.Abstractions/Tekium.Commander.Abstractions.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Markdig" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A picture's encoding and size from its header, as the Office viewers read it: compiled in, not shared at run
+         time (invariant 6). -->
+    <Compile Include="../Shared/Ooxml/PictureHeader.cs" LinkBase="Shared" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="tekium-plugin.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tekium.Commander.Plugin.MarkdownViewer.Tests" />
+  </ItemGroup>
+</Project>

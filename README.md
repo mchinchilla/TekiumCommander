@@ -68,7 +68,8 @@ Step-by-step instructions for each system are in the wiki's
 - **Viewers.** F3 shows any text file, whatever its name, images (PNG, JPEG, GIF, BMP, WebP, ICO) upright and
   fitted to the window, PDF documents drawn by PDFium, Word documents (`.docx`) as formatted text reflowed to
   the window, workbooks (`.xlsx`) as sheets, each value formatted as the workbook says and in your language, and
-  presentations (`.pptx`) slide by slide, with their theme, shapes, tables, pictures and notes.
+  presentations (`.pptx`) slide by slide, with their theme, shapes, tables, pictures and notes, and Markdown
+  formatted, with its headings, lists, tables, code and the pictures beside it.
   Large text files show their first screen without being read whole, on disk, inside an archive or over SFTP.
 - **Plugins.** Archive and SFTP support and the viewers are plugins. They load after the first frame and can be
   unloaded cleanly.
@@ -159,7 +160,7 @@ Host ─── composition root (Jab) — the only project that knows concrete a
  ├─ FileSystem   local adapter: native bulk listing, trash, RandomAccess copies
  ├─ Plugins      collectible AssemblyLoadContext host
  └─ Abstractions the shared contract: IFileSystemProvider, results as unions
-plugins/ ─ Archives (ZIP, TAR, 7z, RAR) · SFTP · Text viewer · Image viewer · PDF viewer · Word viewer · Workbook viewer · Presentation viewer
+plugins/ ─ Archives (ZIP, TAR, 7z, RAR) · SFTP · Text viewer · Image viewer · PDF viewer · Word viewer · Workbook viewer · Presentation viewer · Markdown viewer
 ```
 
 A few rules hold everywhere and are enforced by analyzers and architecture tests:

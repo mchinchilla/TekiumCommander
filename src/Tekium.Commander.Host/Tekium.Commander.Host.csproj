@@ -93,6 +93,8 @@
     <None Include="../../packaging/licenses/PDFium.txt" Link="licenses/PDFium.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- SharpCompress, in the archives plugin (docs/adr/0043): its MIT notice, from its repository. -->
     <None Include="../../packaging/licenses/SharpCompress-MIT.txt" Link="licenses/SharpCompress-MIT.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Markdig, in the Markdown viewer plugin (docs/adr/0051): its BSD notice, from its repository; the package has none. -->
+    <None Include="../../packaging/licenses/Markdig-BSD-2.txt" Link="licenses/Markdig-BSD-2.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -116,6 +118,7 @@
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.DocxViewer/Tekium.Commander.Plugin.DocxViewer.csproj" Folder="docx-viewer" Visible="false" />
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.XlsxViewer/Tekium.Commander.Plugin.XlsxViewer.csproj" Folder="xlsx-viewer" Visible="false" />
     <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.PptxViewer/Tekium.Commander.Plugin.PptxViewer.csproj" Folder="pptx-viewer" Visible="false" />
+    <TekiumPlugin Include="../../plugins/Tekium.Commander.Plugin.MarkdownViewer/Tekium.Commander.Plugin.MarkdownViewer.csproj" Folder="markdown-viewer" Visible="false" />
     <ProjectReference Include="@(TekiumPlugin)" Visible="true" ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
 

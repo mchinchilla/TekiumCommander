@@ -32,6 +32,8 @@
                       ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.PptxViewer/Tekium.Commander.Plugin.PptxViewer.csproj"
                       ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="../../plugins/Tekium.Commander.Plugin.MarkdownViewer/Tekium.Commander.Plugin.MarkdownViewer.csproj"
+                      ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
   <!-- The same plugin also laid out as the app finds it, plugins/archives/, for the window to load on its own. -->
   <Target Name="CopyArchivesPlugin" AfterTargets="Build">
@@ -76,6 +78,11 @@
       <PptxViewerOutput Include="../../plugins/Tekium.Commander.Plugin.PptxViewer/bin/$(Configuration)/$(TargetFramework)/*" />
     </ItemGroup>
     <Copy SourceFiles="@(PptxViewerOutput)" DestinationFolder="$(OutDir)viewer-plugins/pptx-viewer/" SkipUnchangedFiles="true" />
+    <!-- And the Markdown viewer, with Markdig beside it (docs/adr/0051). -->
+    <ItemGroup>
+      <MarkdownViewerOutput Include="../../plugins/Tekium.Commander.Plugin.MarkdownViewer/bin/$(Configuration)/$(TargetFramework)/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(MarkdownViewerOutput)" DestinationFolder="$(OutDir)viewer-plugins/markdown-viewer/" SkipUnchangedFiles="true" />
   </Target>
   <!-- The SFTP plugin in a folder of its own, for the window tests against the OpenSSH test server. -->
   <Target Name="CopySftpPlugin" AfterTargets="Build">

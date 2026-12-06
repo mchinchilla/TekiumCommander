@@ -1,0 +1,5 @@
+{
+  "id": "tekium.viewer.markdown",
+  "assembly": "Tekium.Commander.Plugin.MarkdownViewer.dll",
+  "module": "Tekium.Commander.Plugin.MarkdownViewer.MarkdownViewerModule"
+}

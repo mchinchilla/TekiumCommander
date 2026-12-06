@@ -57,7 +57,7 @@ Las instrucciones paso a paso para cada sistema están en la página
 ## Lo esencial
 
 - **Dos paneles, teclado primero.** Tab cambia de panel, y cada panel tiene pestañas que se recuerdan entre sesiones.
-  F5–F8 copian, mueven, crean y borran. Se marcan archivos con Insert, Espacio o Mayús+flechas. Al escribir un nombre,
+  F5–F8 copian, mueven, crean y borran. Se marcan archivos con Insert, Espacio o Mayús+flechas, o un grupo entero por patrón con + (y se desmarca con −); * invierte y Ctrl/⌘+A marca todo. Al escribir un nombre,
   el cursor salta a ese archivo. También hay filtro de la vista e historial para ir atrás y adelante. Enter abre un
   archivo con su aplicación de siempre.
 - **Una sola cola de operaciones.** Copiar, mover, borrar y crear carpetas, con progreso, cancelación, resolución de
@@ -72,7 +72,8 @@ Las instrucciones paso a paso para cada sistema están en la página
   derechas y ajustadas a la ventana, documentos PDF dibujados con PDFium, documentos de Word (`.docx`) como texto
   con formato ajustado a la ventana, libros de cálculo (`.xlsx`) como hojas, con cada valor en el formato que dice el
   libro y en el idioma del usuario, y presentaciones (`.pptx`) diapositiva por diapositiva, con su tema, formas,
-  tablas, imágenes y notas. Un archivo grande de texto muestra su primera pantalla sin leerse entero, en
+  tablas, imágenes y notas, y Markdown con formato: títulos, listas, tablas, código y las imágenes que tiene al lado.
+  Un archivo grande de texto muestra su primera pantalla sin leerse entero, en
   disco, dentro de un archivo comprimido o por SFTP.
 - **Plugins.** Los archivos comprimidos, SFTP y los visores son plugins. Se cargan después del primer cuadro y se descargan sin
   dejar rastro.
@@ -103,6 +104,8 @@ wiki.
 | Retroceso | Subir un nivel |
 | Alt+← · Alt+→ | Atrás · Adelante |
 | Insert / Espacio / Mayús+↑↓ | Marcar entradas |
+| + · − | Marcar · desmarcar por patrón (`*.jpg;*.png`) |
+| * · Ctrl/⌘+A | Invertir marcas (archivos) · Marcar todo |
 | *Escribir un nombre* | Saltar a la entrada que coincide |
 | F3 | Ver el archivo bajo el cursor |
 | F5 · F6 | Copiar · Mover |
@@ -164,7 +167,7 @@ Host ─── raíz de composición (Jab): el único proyecto que conoce adapta
  ├─ FileSystem   adaptador local: listado nativo por bloques, papelera, copias con RandomAccess
  ├─ Plugins      host de AssemblyLoadContext colectible
  └─ Abstractions el contrato compartido: IFileSystemProvider, resultados como unions
-plugins/ ─ Archivos comprimidos (ZIP, TAR, 7z, RAR) · SFTP · Visor de texto · Visor de imágenes · Visor de PDF · Visor de Word · Visor de hojas de cálculo · Visor de presentaciones
+plugins/ ─ Archivos comprimidos (ZIP, TAR, 7z, RAR) · SFTP · Visor de texto · Visor de imágenes · Visor de PDF · Visor de Word · Visor de hojas de cálculo · Visor de presentaciones · Visor de Markdown
 ```
 
 Hay reglas que se cumplen en todo el código, y las verifican analizadores y pruebas de arquitectura:

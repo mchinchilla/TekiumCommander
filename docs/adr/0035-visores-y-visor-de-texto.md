@@ -96,6 +96,7 @@ La escala de confianza es una convención para que los visores futuros se ordene
 | Confianza | Qué significa | Ejemplo |
 |---:|---|---|
 | 90 | La firma del formato (número mágico) | PNG, `%PDF-`, ZIP de Office |
+| 70 | Un formato de texto con visor propio, por nombre y contenido (ADR 0051) | `README.md` que es texto |
 | 60 | El contenido lo confirma y el nombre es del formato | `informe.cs` que es texto |
 | 20 | Solo el contenido lo confirma | `Makefile`, `.env`, una extensión desconocida que es texto |
 
