@@ -11,7 +11,8 @@ fotos. El usuario lo pidió.
 ## Decisión
 
 - **+ marca y − desmarca** las entradas que coinciden con un patrón, en el panel activo. Las dos abren el mismo
-  diálogo (`OperationDialogs.MarkPattern`), con distinto título.
+  diálogo (`OperationDialogs.MarkPattern`), con distinto título: «Seleccionar» y «Deseleccionar», el mismo verbo que
+  la barra de estado («2 seleccionados»).
 - **Se escucha el carácter, no la tecla** (`TextInput`, como la búsqueda al teclear, ADR 0026). Así funciona igual en
   cualquier distribución: en un teclado español `+` es una tecla propia, en uno estadounidense es Shift+=, y en el
   teclado numérico es otra. Un Mac portátil no tiene teclado numérico.

@@ -177,6 +177,15 @@ public sealed class AppearanceTests
                 Press(dialog, PhysicalKey.Escape);
                 await WindowHarness.Until(() => window.OwnedWindows.Count == 0);
 
+                // Select by pattern (docs/adr/0050): its hint is long, and must wrap, not widen the dialog.
+                window.KeyTextInput("+");
+                await WindowHarness.Until(() => window.OwnedWindows.Count == 1 && window.OwnedWindows[0].IsVisible);
+                var select = Assert.IsType<DialogWindow>(window.OwnedWindows[0]);
+                await WindowHarness.Until(() => true);
+                Snapshots.Save(select, "dialog-select-pattern");
+                Press(select, PhysicalKey.Escape);
+                await WindowHarness.Until(() => window.OwnedWindows.Count == 0);
+
                 // The toolbar shown (docs/adr/0033), then Settings over the window.
                 harness.ViewModel.Settings.ToolbarVisible = true;
                 await WindowHarness.Until(() => true);

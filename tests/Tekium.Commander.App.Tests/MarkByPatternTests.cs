@@ -1,8 +1,12 @@
+using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.App.Operations;
+using Tekium.Commander.App.Panels;
 using Tekium.Commander.App.Tests.Operations;
 using Tekium.Commander.App.ViewModels;
+using Tekium.Commander.App.Views;
 using Tekium.Commander.Core.Listing;
 using Tekium.Commander.Core.Modules;
 using Xunit;
@@ -86,7 +90,7 @@ public sealed class MarkByPatternTests : IDisposable
         List<string> asked = [];
         int marked = -1;
         string typed = "unset";
-        await RunWindow(["a.txt", "b.cs", "c.txt"], async (harness, left, prompts) =>
+        await RunWindow(realPrompts: false, names: ["a.txt", "b.cs", "c.txt"], async (harness, left, prompts) =>
         {
             prompts.MarkPatterns.Enqueue(new MarkChoice("*.txt", false));
             Type(harness, "+");
@@ -106,7 +110,7 @@ public sealed class MarkByPatternTests : IDisposable
     {
         List<string> asked = [];
         int marked = -1;
-        await RunWindow(["a.txt", "b.cs", "c.txt"], async (harness, left, prompts) =>
+        await RunWindow(realPrompts: false, names: ["a.txt", "b.cs", "c.txt"], async (harness, left, prompts) =>
         {
             prompts.MarkPatterns.Enqueue(new MarkChoice(" *.txt;*.cs ", true));
             prompts.MarkPatterns.Enqueue(new MarkChoice("*.cs", true));
@@ -127,7 +131,7 @@ public sealed class MarkByPatternTests : IDisposable
     {
         int marked = -1;
         List<string> asked = [];
-        await RunWindow(["a.txt"], async (harness, left, prompts) =>
+        await RunWindow(realPrompts: false, names: ["a.txt"], async (harness, left, prompts) =>
         {
             prompts.MarkPatterns.Enqueue(new MarkChoice("  ", false));
             prompts.MarkPatterns.Enqueue(null);
@@ -142,12 +146,44 @@ public sealed class MarkByPatternTests : IDisposable
         Assert.Equal(["mark * False", "mark * False"], asked);   // an empty answer is not remembered
     }
 
+    /// <summary>The real dialog: + pressed as a US keyboard sends it (Shift+=, then its text) leaves no "+" in the box.</summary>
+    [Fact]
+    public async Task PlusOpensTheRealDialogAndEnterMarksWhatWasTyped()
+    {
+        string? title = null, offered = null;
+        int dialogs = -1, marked = -1;
+        bool rowsFocused = false;
+        await RunWindow(realPrompts: true, names: ["a.txt", "b.cs", "c.txt"], async (harness, left, _) =>
+        {
+            harness.Window.KeyPressQwerty(PhysicalKey.Equal, RawInputModifiers.Shift);
+            harness.Window.KeyTextInput("+");
+            harness.Window.KeyReleaseQwerty(PhysicalKey.Equal, RawInputModifiers.Shift);
+            await WindowHarness.Until(() => harness.Window.OwnedWindows is [DialogWindow { IsVisible: true }]);
+            var dialog = (DialogWindow)harness.Window.OwnedWindows[0];
+            title = dialog.Title;
+            offered = dialog.FindControl<TextBox>("InputBox")!.Text;
+            dialogs = harness.Window.OwnedWindows.Count;
+
+            dialog.KeyTextInput("*.txt");
+            dialog.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            await WindowHarness.Until(() => left.MarkedCount > 0 && harness.Window.OwnedWindows.Count == 0);
+            marked = left.MarkedCount;
+            rowsFocused = harness.Window.FocusManager?.GetFocusedElement() is Control { DataContext: FileRow or PanelViewModel };
+        });
+
+        Assert.Equal("Select", title);
+        Assert.Equal("*", offered);
+        Assert.Equal(1, dialogs);
+        Assert.Equal(2, marked);
+        Assert.True(rowsFocused);
+    }
+
     [Fact]
     public async Task WhileTypingAheadPlusIsPartOfTheName()
     {
         string? landed = null;
         List<string> asked = [];
-        await RunWindow(["c/", "c++/", "cat.txt"], async (harness, left, prompts) =>
+        await RunWindow(realPrompts: false, names: ["c/", "c++/", "cat.txt"], async (harness, left, prompts) =>
         {
             Type(harness, "c");
             Type(harness, "+");
@@ -171,7 +207,7 @@ public sealed class MarkByPatternTests : IDisposable
         await _panel.LoadAsync(Listings.Here);
     }
 
-    private static Task<int> RunWindow(string[] names, Func<WindowHarness, PanelViewModel, ScriptedPrompts, Task> body)
+    private static Task<int> RunWindow(bool realPrompts, string[] names, Func<WindowHarness, PanelViewModel, ScriptedPrompts, Task> body)
     {
         var provider = new ScriptedProvider();
         provider.Answer(new Listed(Listings.With(Listings.Here, names)));
@@ -181,7 +217,11 @@ public sealed class MarkByPatternTests : IDisposable
             {
                 using var harness = new WindowHarness(provider, Listings.Here);
                 var prompts = new ScriptedPrompts();
-                harness.Operations.Prompts = prompts;
+                if (!realPrompts)
+                {
+                    harness.Operations.Prompts = prompts;
+                }
+
                 await harness.ShowAsync();
                 await body(harness, harness.ViewModel.Left, prompts);
                 return 0;

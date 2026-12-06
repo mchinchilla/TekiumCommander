@@ -370,22 +370,22 @@ msgstr ""
 
 #. Mark-by-pattern dialog title (the + key)
 msgctxt "dialog.mark.title"
-msgid "Mark"
+msgid "Select"
 msgstr ""
 
 #. Mark-by-pattern dialog
 msgctxt "dialog.mark.prompt"
-msgid "Mark the names that match:"
+msgid "Select the names that match:"
 msgstr ""
 
 #. Unmark-by-pattern dialog title (the - key)
 msgctxt "dialog.unmark.title"
-msgid "Unmark"
+msgid "Unselect"
 msgstr ""
 
 #. Unmark-by-pattern dialog
 msgctxt "dialog.unmark.prompt"
-msgid "Unmark the names that match:"
+msgid "Unselect the names that match:"
 msgstr ""
 
 #. Mark and unmark dialogs: how to write a pattern; keep * ? and ; as they are

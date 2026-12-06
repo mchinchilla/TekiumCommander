@@ -75,6 +75,23 @@ public sealed class DialogTests
     });
 
     [Fact]
+    public Task TheUnselectDialogOffersTheLastPatternAndKeepsItsCheckBox() => WithOwner(async (owner, prompts) =>
+    {
+        Task<MarkChoice?> choice = prompts.AskMarkPatternAsync(mark: false, "*.txt", folders: true);
+        DialogWindow dialog = Open(owner);
+        TextBox input = dialog.FindControl<TextBox>("InputBox")!;
+        CheckBox box = dialog.GetVisualDescendants().OfType<CheckBox>().Single(c => c.IsVisible);
+
+        Assert.Equal("Unselect", dialog.Title);
+        Assert.Equal("*.txt", input.Text);
+        Assert.Equal(5, input.SelectionEnd - input.SelectionStart);
+        Assert.True(box.IsChecked);
+        Press(dialog, PhysicalKey.Enter);
+
+        Assert.Equal(new MarkChoice("*.txt", true), await choice);
+    });
+
+    [Fact]
     public Task EscCancelsATextQuestion() => WithOwner(async (owner, prompts) =>
     {
         Task<string?> name = prompts.AskFolderNameAsync();
