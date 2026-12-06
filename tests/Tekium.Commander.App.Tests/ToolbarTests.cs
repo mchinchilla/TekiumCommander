@@ -86,6 +86,23 @@ public sealed class ToolbarTests
     }
 
     [Fact]
+    public async Task TheConnectionsButtonOpensTheConnectionsWindow()
+    {
+        // docs/adr/0052: the saved servers, beside the navigation buttons.
+        bool opened = await InWindow(Shown, async harness =>
+        {
+            Snapshots.Save(harness.Window, "toolbar-connections");
+            Click(harness, "ToolConnections");
+            await WindowHarness.Until(() => harness.Window.OwnedWindows.OfType<Views.ConnectionsWindow>().Any());
+            Views.ConnectionsWindow window = harness.Window.OwnedWindows.OfType<Views.ConnectionsWindow>().Single();
+            window.Close();
+            return true;
+        });
+
+        Assert.True(opened);
+    }
+
+    [Fact]
     public async Task UpActsOnTheActivePanelAndTheRowsKeepTheKeyboard()
     {
         var provider = new ScriptedProvider();

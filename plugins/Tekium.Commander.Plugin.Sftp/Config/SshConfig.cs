@@ -28,8 +28,8 @@ internal sealed class SshConfig
     public const int MaxAliases = 512;
 
     private readonly List<SshConfigEntry> _entries = [];
+    private readonly List<(string Name, SshConfigBlock Block)> _candidates = [];
     private readonly List<string> _aliases = [];
-    private readonly HashSet<string> _seen = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _folder;
     private readonly string _home;
     private readonly string _localUser;
@@ -50,7 +50,23 @@ internal sealed class SshConfig
     public static SshConfigRead Read(string sshFolder, string localUser)
     {
         var config = new SshConfig(sshFolder, localUser);
-        return config.Parse(Path.Combine(sshFolder, "config"), depth: 0, block: null) ? config : new SshConfigUnreadable();
+        if (!config.Parse(Path.Combine(sshFolder, "config"), depth: 0, block: null, scope: null))
+        {
+            return new SshConfigUnreadable();
+        }
+
+        // A name is offered only where its own block applies to it: not under a Match, nor in a file included under a
+        // block it does not match. Such a name would resolve to nothing configured.
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string name, SshConfigBlock block) in config._candidates)
+        {
+            if (config._aliases.Count < MaxAliases && block.Matches(name) && seen.Add(name))
+            {
+                config._aliases.Add(name);
+            }
+        }
+
+        return config;
     }
 
     /// <summary>What applies to <paramref name="host"/>, as <c>ssh -G host</c> would say.</summary>
@@ -143,7 +159,11 @@ internal sealed class SshConfig
         return Resolve(authority.Host, defaultPort);
     }
 
-    private bool Parse(string file, int depth, SshConfigBlock? block)
+    /// <param name="file">The file to read; missing is nothing configured.</param>
+    /// <param name="depth">How many includes deep this file is.</param>
+    /// <param name="block">The block the file's first lines are under.</param>
+    /// <param name="scope">The block an <c>Include</c> of this file was under: every block of the file applies only within it.</param>
+    private bool Parse(string file, int depth, SshConfigBlock? block, SshConfigBlock? scope)
     {
         string text;
         try
@@ -191,18 +211,18 @@ internal sealed class SshConfig
             switch (keyword)
             {
                 case "HOST":
-                    block = new SshConfigBlock(values, isMatch: false);
+                    block = new SshConfigBlock(values, isMatch: false, scope);
                     foreach (string pattern in values)
                     {
-                        if (_aliases.Count < MaxAliases && pattern.AsSpan().IndexOfAny("*?! \t") < 0 && _seen.Add(pattern))
+                        if (_candidates.Count < MaxAliases * 4 && pattern.AsSpan().IndexOfAny("*?! \t") < 0)
                         {
-                            _aliases.Add(pattern);
+                            _candidates.Add((pattern, block));
                         }
                     }
 
                     break;
                 case "MATCH":
-                    block = new SshConfigBlock([], isMatch: true);
+                    block = new SshConfigBlock([], isMatch: true, scope);
                     break;
                 case "INCLUDE":
                     if (depth < MaxIncludeDepth)
@@ -211,8 +231,8 @@ internal sealed class SshConfig
                         {
                             foreach (string included in Included(pattern))
                             {
-                                // The included lines start under this block; a Host line in them does not outlive the file.
-                                if (!Parse(included, depth + 1, block))
+                                // The included lines start under this block, and every block in them applies only within it.
+                                if (!Parse(included, depth + 1, block, scope: block))
                                 {
                                     return false;
                                 }
@@ -263,7 +283,7 @@ internal sealed class SshConfig
         }
     }
 
-    /// <summary>Values separated by spaces; a double-quoted value may hold spaces.</summary>
+    /// <summary>Values separated by spaces; a double-quoted value may hold spaces; an unquoted <c>#</c> starts a comment.</summary>
     private static List<string> Values(ReadOnlySpan<char> rest)
     {
         var values = new List<string>();
@@ -275,9 +295,9 @@ internal sealed class SshConfig
                 i++;
             }
 
-            if (i == rest.Length)
+            if (i == rest.Length || rest[i] == '#')
             {
-                break;
+                break;   // "Host web # work" names web only, as ssh -G reads it
             }
 
             if (rest[i] == '"')

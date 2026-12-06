@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Prompts;
 using Tekium.Commander.Plugin.Sftp.Agent;
+using Tekium.Commander.Plugin.Sftp.Config;
 using Tekium.Commander.Plugin.Sftp.Connecting;
 using Tekium.Commander.Plugin.Sftp.Sessions;
 using Tekium.Commander.Plugin.Sftp.Trust;
@@ -80,6 +81,25 @@ public sealed class SshAgentSignInTests(ServerFixture fixture) : IClassFixture<S
         await ConnectedAsync(Connector(new SshAgent(agent.SocketPath)));
 
         Assert.Equal(["secret Password"], _prompts.Asked);
+    }
+
+    /// <summary>
+    /// IdentitiesOnly in ~/.ssh/config (docs/adr/0052): the agent still offers the key an IdentityFile names, even when
+    /// only its public half is on disk (a key kept by 1Password or Secretive), and nothing is asked.
+    /// </summary>
+    [Fact]
+    public async Task WithIdentitiesOnlyTheAgentOffersTheKeyTheConfigNames()
+    {
+        using OpenSshAgent agent = Agent();
+        agent.Add(Unauthorized("ed25519"));
+        string key = Authorized("ed25519");
+        agent.Add(key);
+        File.Delete(key);   // only key.pub is left: the private half lives in the agent
+        var options = new SshHostOptions(SshTestServer.Host, SshTestServer.User, Server.Port, [key + ".pub"], IdentitiesOnly: true, NeedsProxy: false);
+
+        await ConnectedAsync(Connector(new SshAgent(agent.SocketPath), _ => options));
+
+        Assert.Empty(_prompts.Asked);
     }
 
     [Theory]
@@ -247,12 +267,14 @@ public sealed class SshAgentSignInTests(ServerFixture fixture) : IClassFixture<S
 
     private SshConnector Connector(SshAgent agent) => Connector(agent, Server, Authority);
 
-    private SshConnector Connector(SshAgent agent, SshTestServer server, VfsAuthority authority)
+    private SshConnector Connector(SshAgent agent, Func<VfsAuthority, SshHostOptions?> optionsFor) => Connector(agent, Server, Authority, optionsFor);
+
+    private SshConnector Connector(SshAgent agent, SshTestServer server, VfsAuthority authority, Func<VfsAuthority, SshHostOptions?>? optionsFor = null)
     {
         Directory.CreateDirectory(Ssh);
         string knownHosts = Path.Combine(Ssh, "known_hosts");
         File.WriteAllText(knownHosts, $"{KnownHosts.NameOf(authority)} {server.PublicKey("ssh-ed25519")}\n");
-        return new SshConnector(new HostKeyStore([knownHosts], null), _prompts, new SshIdentities(SshIdentities.DefaultFiles(Ssh)), agent);
+        return new SshConnector(new HostKeyStore([knownHosts], null), _prompts, new SshIdentities(SshIdentities.DefaultFiles(Ssh)), agent, optionsFor);
     }
 
     private Task ConnectedAsync(SshConnector connector) => ConnectedAsync(connector, Authority);

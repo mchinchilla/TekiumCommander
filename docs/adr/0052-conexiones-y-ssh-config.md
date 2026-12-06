@@ -68,8 +68,8 @@ pruebas.
   con **el nombre tal como se da, nunca con `HostName`**: `Host *.example.org` no aplica al alias `web` aunque su
   `HostName` sea `web.example.org`. Así lo hace `ssh -G`.
 - **Primer valor gana** en cada palabra clave, salvo `IdentityFile`, que se acumula.
-- **Formato:** palabras clave sin distinguir mayúsculas, `clave=valor`, valores entre comillas y comentarios `#` en
-  líneas propias.
+- **Formato:** palabras clave sin distinguir mayúsculas, `clave=valor` y valores entre comillas. Un `#` fuera de
+  comillas abre un comentario hasta el fin de la línea: `Host web # trabajo` nombra solo a `web`.
 - **Palabras clave que se usan:**
   - `HostName`, `User` y `Port`;
   - `IdentityFile` e `IdentitiesOnly`;
@@ -79,7 +79,10 @@ pruebas.
   - una ruta relativa se busca en la carpeta de OpenSSH, como hace `ssh` con la configuración del usuario;
   - admite `*` y `?` en el nombre del archivo, con los resultados ordenados;
   - se anida hasta 16 niveles, el mismo límite de OpenSSH; un archivo que se incluye a sí mismo se detiene ahí;
-  - las líneas incluidas empiezan bajo el bloque que las incluye.
+  - las líneas incluidas empiezan bajo el bloque que las incluye;
+  - **un `Include` bajo un `Host` es condicional:** los bloques del archivo incluido aplican solo donde aplica ese
+    `Host`. Con `Include` bajo `Host *.example.org`, un `Host incluido` dentro no aplica a `incluido`, porque
+    `incluido` no coincide con `*.example.org`. Así lo resuelve `ssh -G`, y una prueba lo verifica.
 - **Expansión:** `~` y los tokens `%h %r %p %u %d %%`. En `HostName` solo se expanden `%h` y `%%`, como OpenSSH.
 - **`Match` no se evalúa:** sus líneas no aplican a ningún host. Evaluarlo bien exige `exec`, `canonical`, `final` y
   `localnetwork`, y una evaluación a medias aplicaría opciones donde `ssh` no lo haría.
@@ -92,7 +95,8 @@ pruebas.
 
 ### 4. Qué ofrece y qué usa al conectar
 
-- **Se ofrecen los alias concretos:** sin comodines, sin negación y sin espacios. Cada uno se resuelve como lo haría
+- **Se ofrecen los alias concretos:** sin comodines, sin negación y sin espacios, y solo si su propio bloque les
+  aplica. No se ofrece un nombre bajo `Match`, ni uno incluido bajo un `Host` que no coincide con él. Cada uno se resuelve como lo haría
   `ssh -G` y se ofrece como `sftp://User@HostName:Port/`, con el alias como nombre.
 - **Un host con `ProxyJump` o `ProxyCommand` no se ofrece.** Este plugin no sabe saltar por otro servidor, y
   ofrecerlo solo llevaría a un error.
@@ -102,7 +106,9 @@ pruebas.
 - **Claves:**
   - si la configuración nombra `IdentityFile`, esas claves reemplazan a las de siempre (`id_ed25519`, `id_ecdsa`,
     `id_rsa`), como en OpenSSH;
-  - con `IdentitiesOnly yes`, no se usan las claves del agente.
+  - con `IdentitiesOnly yes`, el agente ofrece solo las claves que nombra una `IdentityFile`, comparando su `.pub`, o
+    el archivo mismo si es una clave pública. Así sigue entrando una clave cuya mitad privada vive solo en el agente
+    (1Password, Secretive) y cuya `IdentityFile` es su `.pub`. Una prueba con un `ssh-agent` real lo verifica.
   - Una prueba contra el servidor OpenSSH real lo verifica: una clave con un nombre que OpenSSH nunca probaría por su
     cuenta entra sin contraseña solo cuando la configuración la nombra.
 - **La clave del servidor** se busca en `known_hosts` por el `HostName` real, que es lo que hace `ssh` sin
@@ -116,8 +122,7 @@ pruebas.
   - `Match`;
   - `ProxyJump` y `ProxyCommand`: esos hosts no se ofrecen;
   - `HostKeyAlias`: se pregunta por la clave del `HostName` real;
-  - `CertificateFile`;
-  - con `IdentitiesOnly`, las claves del agente que coinciden con una `IdentityFile`: el agente queda fuera.
+  - `CertificateFile`.
 - **La carpeta inicial de un host ofrecido es `/`**, igual que en una dirección escrita sin ruta, no el directorio
   personal del usuario.
 
@@ -129,5 +134,8 @@ pruebas.
 - **Pruebas:**
   - Core: el formulario (18), la configuración guardada (9) y el botón nuevo en una barra ya configurada (1);
   - la ventana con el diálogo real y sus capturas (6);
-  - el lector (14), que reproduce lo que respondió `ssh -G`;
-  - el servidor real (1) y la descarga del plugin (1).
+  - el lector y su fuente (16), que reproducen lo que respondió `ssh -G`;
+  - el servidor real (1), el agente real con `IdentitiesOnly` (1) y la descarga del plugin (1);
+  - el botón de la barra, con su captura (1).
+- **Cambio de comportamiento:** una `IdentityFile` de la configuración reemplaza las claves de siempre también al
+  conectar a una dirección escrita, si su nombre coincide con un `Host`. Es lo que hace `ssh`.

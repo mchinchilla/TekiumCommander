@@ -65,40 +65,76 @@ internal sealed class SshIdentities(IReadOnlyList<string> files)
         return keys;
     }
 
+    /// <summary>
+    /// The agent's keys that one of <paramref name="configured"/> (or the default files) names: what
+    /// <c>IdentitiesOnly</c> leaves the agent to offer (docs/adr/0052). A key held only by the agent, with its
+    /// <c>.pub</c> or the public key itself as the <c>IdentityFile</c>, still signs in.
+    /// </summary>
+    public List<AgentIdentity> Named(IReadOnlyList<AgentIdentity> held, IReadOnlyList<string>? configured)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+        var named = new List<AgentIdentity>();
+        foreach (string file in configured ?? files)
+        {
+            if ((PublicKey(file + ".pub") ?? PublicKey(file)) is { } blob)
+            {
+                foreach (AgentIdentity identity in held)
+                {
+                    if (identity.Blob.AsSpan().SequenceEqual(blob) && !named.Contains(identity))
+                    {
+                        named.Add(identity);
+                    }
+                }
+            }
+        }
+
+        return named;
+    }
+
     /// <summary>Whether the file's <c>.pub</c> names a key the agent holds. An unreadable or odd .pub is not.</summary>
     private static bool IsHeld(string file, IReadOnlyList<AgentIdentity> held)
     {
-        if (held.Count == 0)
-        {
-            return false;
-        }
-
-        string text;
-        try
-        {
-            text = File.ReadAllText(file + ".pub");
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        if (held.Count == 0 || PublicKey(file + ".pub") is not { } blob)
         {
             return false;   // no .pub (or unreadable): the file itself is tried, as OpenSSH does
         }
 
-        string[] fields = text.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        byte[] blob = new byte[fields.Length > 1 ? fields[1].Length : 0];
-        if (fields.Length < 2 || !Convert.TryFromBase64String(fields[1], blob, out int length))
-        {
-            return false;
-        }
-
         foreach (AgentIdentity identity in held)
         {
-            if (identity.Blob.AsSpan().SequenceEqual(blob.AsSpan(0, length)))
+            if (identity.Blob.AsSpan().SequenceEqual(blob))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>The key blob of a public key file (<c>type base64 comment</c>); null when the file is not one or cannot be read.</summary>
+    private static byte[]? PublicKey(string file)
+    {
+        string text;
+        try
+        {
+            var info = new FileInfo(file);
+            if (!info.Exists || info.Length > 64 * 1024)
+            {
+                return null;
+            }
+
+            text = File.ReadAllText(file);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;   // the boundary of a file the user owns: not a public key we can read
+        }
+
+        string[] fields = text.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        byte[] blob = new byte[fields.Length > 1 ? fields[1].Length : 0];
+        // A private key file is not mistaken for one: its "-----BEGIN OPENSSH" is not base64.
+        return fields.Length >= 2 && Convert.TryFromBase64String(fields[1], blob, out int length)
+            ? blob.AsSpan(0, length).ToArray()
+            : null;
     }
 
     public void Remember(string file, string passphrase)

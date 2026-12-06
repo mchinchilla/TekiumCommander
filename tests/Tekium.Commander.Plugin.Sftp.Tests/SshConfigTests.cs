@@ -96,8 +96,36 @@ public sealed class SshConfigTests : IDisposable
     public void AProxiedHostIsMarked() => Assert.True(Read().Resolve("jump-target", 22).NeedsProxy);
 
     [Fact]
-    public void IncludeIsRelativeToTheOpenSshFolder() =>
-        Assert.Equal("inc.example.org", Read().Resolve("included", 22).HostName);
+    public void AnIncludeUnderAHostBlockAppliesOnlyWhereThatBlockDoes()
+    {
+        // The Include sits under "Host *.example.org": its "Host included" never applies to "included" (ssh -G agrees).
+        SshConfig config = Read();
+
+        Assert.Equal("included", config.Resolve("included", 22).HostName);
+        Assert.DoesNotContain("included", config.Aliases);
+    }
+
+    [Fact]
+    public void AnIncludeAtTheTopIsRelativeToTheOpenSshFolder()
+    {
+        File.WriteAllText(Path.Combine(Folder, "config"), "Include conf.d/*.conf\nHost *\n  User fallback\n");
+
+        SshConfig config = Read();
+
+        Assert.Equal("inc.example.org", config.Resolve("included", 22).HostName);
+        Assert.Equal(["included"], config.Aliases);
+    }
+
+    [Fact]
+    public void AHashAfterTheValuesIsAComment()
+    {
+        File.WriteAllText(Path.Combine(Folder, "config"), "Host web # work\n  HostName web.example.org # the old one\n  Port 2222\n");
+
+        SshConfig config = Read();
+
+        Assert.Equal(["web"], config.Aliases);
+        Assert.Equal(("web.example.org", 2222), (config.Resolve("web", 22).HostName, config.Resolve("web", 22).Port));
+    }
 
     [Fact]
     public void AnUnknownHostTakesTheDefaults()
@@ -109,7 +137,7 @@ public sealed class SshConfigTests : IDisposable
 
     [Fact]
     public void TheAliasesAreTheConcreteHostNamesInOrder() =>
-        Assert.Equal(["web", "nas", "jump-target", "included"], Read().Aliases);
+        Assert.Equal(["web", "nas", "jump-target"], Read().Aliases);
 
     [Fact]
     public void AConnectionTakesTheOptionsOfTheAliasItCameFrom()
@@ -172,7 +200,7 @@ public sealed class SshConfigTests : IDisposable
 
         // jump-target needs a proxy this plugin does not have: left out.
         Assert.Equal(
-            ["web=sftp://deploy@web.example.org:2222/", "nas=sftp://fallback@192.168.1.10:2200/", "included=sftp://fallback@inc.example.org:22/"],
+            ["web=sftp://deploy@web.example.org:2222/", "nas=sftp://fallback@192.168.1.10:2200/"],
             listed.Connections.Select(offered => $"{offered.Name}={offered.Location.Scheme}://{offered.Location.Authority!.User}@{offered.Location.Authority.Host}:{offered.Location.Authority.Port}{offered.Location.Path}"));
         Assert.Equal("~/.ssh/config", source.Origin);
     }

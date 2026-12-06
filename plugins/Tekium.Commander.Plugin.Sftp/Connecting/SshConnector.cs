@@ -28,7 +28,8 @@ namespace Tekium.Commander.Plugin.Sftp.Connecting;
 /// <param name="agent">The user's ssh-agent; null when there is none.</param>
 /// <param name="optionsFor">
 /// What <c>~/.ssh/config</c> says for a server, read again for each connection (docs/adr/0052): its key files replace
-/// the default ones, and <c>IdentitiesOnly</c> leaves the agent out. Null, or null for a server: the defaults.
+/// the default ones, and with <c>IdentitiesOnly</c> the agent offers only the keys those files name, as OpenSSH. Null,
+/// or null for a server: the defaults.
 /// </param>
 internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, SshIdentities identities, SshAgent? agent, Func<VfsAuthority, SshHostOptions?>? optionsFor = null)
 {
@@ -52,10 +53,11 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
         // Off the caller's thread before anything blocks: reading known_hosts and key files, and asking the agent, are
         // synchronous, and the caller may be the UI thread.
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-        // As OpenSSH: configured key files instead of the default ones, and with IdentitiesOnly not the agent's.
+        // As OpenSSH: configured key files instead of the default ones; with IdentitiesOnly, only the agent's keys
+        // that one of those files names (its .pub, or the file itself when it is a public key).
         SshHostOptions? options = optionsFor?.Invoke(authority);
         IReadOnlyList<string>? files = options is { IdentityFiles.Count: > 0 } ? options.IdentityFiles : null;
-        SshAgent? keyAgent = options is { IdentitiesOnly: true } ? null : agent;
+        bool identitiesOnly = options is { IdentitiesOnly: true };
         byte[]? accepted = null;
         HashSet<string> askedKeys = [];
         HashSet<string> offered = [];
@@ -68,7 +70,9 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
                 return new ConnectRefused(UnavailableReason.HostKeyDeclined);
             }
 
-            IReadOnlyList<AgentIdentity> held = keyAgent?.List().Value is AgentKeys listed ? listed.Keys : [];
+            IReadOnlyList<AgentIdentity> held = agent?.List().Value is AgentKeys listed
+                ? identitiesOnly ? identities.Named(listed.Keys, files) : listed.Keys
+                : [];
             List<LoadedKey> keys = identities.Load(files, held, out List<string> locked);
             List<IPrivateKeySource> sources = [];
             List<string> offering = [];
@@ -83,7 +87,7 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
 
                 if (sources.Count < KeysPerAttempt)
                 {
-                    sources.Add(new AgentKey(keyAgent!, identity));
+                    sources.Add(new AgentKey(agent!, identity));
                     offering.Add(id);
                 }
                 else

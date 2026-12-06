@@ -2,9 +2,10 @@ namespace Tekium.Commander.Plugin.Sftp.Config;
 
 /// <summary>
 /// A <c>Host</c> line's patterns, which the lines under it apply to; or a <c>Match</c> line, which this reader does not
-/// evaluate, so its lines apply to nothing (docs/adr/0052).
+/// evaluate, so its lines apply to nothing (docs/adr/0052). A block in a file included under another block applies only
+/// where that one does too: <c>ssh -G</c> treats an <c>Include</c> under <c>Host</c> as conditional.
 /// </summary>
-internal sealed class SshConfigBlock(IReadOnlyList<string> patterns, bool isMatch)
+internal sealed class SshConfigBlock(IReadOnlyList<string> patterns, bool isMatch, SshConfigBlock? scope)
 {
     public IReadOnlyList<string> Patterns => patterns;
 
@@ -14,7 +15,7 @@ internal sealed class SshConfigBlock(IReadOnlyList<string> patterns, bool isMatc
     /// </summary>
     public bool Matches(string host)
     {
-        if (isMatch)
+        if (isMatch || (scope is not null && !scope.Matches(host)))
         {
             return false;
         }
