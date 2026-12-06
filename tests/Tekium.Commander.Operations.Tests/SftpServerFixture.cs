@@ -82,5 +82,12 @@ public sealed class SftpServerFixture : IDisposable
             client.Dispose();
             return new ConnectRefused(UnavailableReason.Unreachable);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The sessions shutting down while this still connects, as SshConnector answers it: a connector never
+            // throws for an expected end (SftpConnector), and the sessions' disposal awaits this attempt.
+            client.Dispose();
+            return new Abstractions.Listing.Cancelled();
+        }
     }
 }
