@@ -1,3 +1,4 @@
+using Tekium.Commander.Abstractions.Connections;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Packing;
 using Tekium.Commander.Abstractions.Prompts;
@@ -47,6 +48,13 @@ public interface IModuleRegistry
     /// <returns>Whether the suffix was free.</returns>
     /// <exception cref="ArgumentException">The suffix is not a dot followed by a name, or the format has no name.</exception>
     RegistrationResult AddPacker(IArchivePacker packer);
+
+    /// <summary>
+    /// Offers servers for the connections window (docs/adr/0052, contract 0.15). Sources coexist: each shows under its
+    /// own heading, and goes away with its module.
+    /// </summary>
+    /// <param name="source">The source.</param>
+    void AddConnectionSource(IConnectionSource source);
 
     /// <summary>
     /// Asks the user what only they can answer: trusting a server's key, a password or a passphrase. Safe to keep for

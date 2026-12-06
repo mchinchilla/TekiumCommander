@@ -23,7 +23,14 @@ internal sealed partial class ConnectionsWindow : Window
                 viewModel.Connect(item);
             }
         };
-        Opened += (_, _) =>
+        OfferedList.DoubleTapped += (_, _) =>
+        {
+            if (viewModel.SelectedOffered is { } item)
+            {
+                viewModel.Connect(item);
+            }
+        };
+        Opened += async (_, _) =>
         {
             if (viewModel.Saved.Count > 0)
             {
@@ -34,6 +41,13 @@ internal sealed partial class ConnectionsWindow : Window
             {
                 HostBox.Focus(NavigationMethod.Tab);
             }
+
+            // A source reads a small local file; closing the window before it answers only drops the answer.
+            await viewModel.LoadOfferedAsync(CancellationToken.None);
+            OfferedLoaded = true;
         };
     }
+
+    /// <summary>The offered servers are in (tests wait for it).</summary>
+    public bool OfferedLoaded { get; private set; }
 }

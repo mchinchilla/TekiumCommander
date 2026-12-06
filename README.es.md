@@ -66,8 +66,9 @@ Las instrucciones paso a paso para cada sistema están en la página
   `.tar.xz` se recorre como un directorio. Alt+F5 empaqueta la selección en zip, tar, tar.gz o tar.bz2, Alt+F9
   desempaqueta y Alt+Mayús+F9 prueba si un archivo está dañado. En macOS, al empaquetar se pueden dejar fuera los
   `.DS_Store`, `__MACOSX` y archivos `._`.
-- **Remoto por SFTP.** Con agente SSH y verificación de claves de host. Al copiar muchos archivos pequeños hace hasta 16
-  transferencias a la vez, así que en enlaces con mucha latencia supera al cliente de OpenSSH.
+- **Remoto por SFTP.** Conexiones guardadas (Ctrl/⌘+F) y los hosts de tu `~/.ssh/config`, con sus claves; agente
+  SSH y verificación de claves de host. Al copiar muchos archivos pequeños hace hasta 16 transferencias a la vez, así
+  que en enlaces con mucha latencia supera al cliente de OpenSSH.
 - **Visores.** F3 muestra cualquier archivo de texto, se llame como se llame, imágenes (PNG, JPEG, GIF, BMP, WebP, ICO)
   derechas y ajustadas a la ventana, documentos PDF dibujados con PDFium, documentos de Word (`.docx`) como texto
   con formato ajustado a la ventana, libros de cálculo (`.xlsx`) como hojas, con cada valor en el formato que dice el
@@ -115,6 +116,7 @@ wiki.
 | Alt+F5 · Alt+F9 | Empaquetar · Desempaquetar |
 | Alt+Mayús+F9 | Probar archivos comprimidos |
 | Ctrl/⌘+R | Recargar |
+| Ctrl/⌘+F | Conexiones (servidores SFTP guardados y los hosts de `~/.ssh/config`) |
 | Ctrl/⌘+T · Ctrl/⌘+W | Pestaña nueva · Cerrar pestaña |
 | Ctrl+Tab · Ctrl+Mayús+Tab | Pestaña siguiente · anterior |
 | Ctrl/⌘+, | Configuración |

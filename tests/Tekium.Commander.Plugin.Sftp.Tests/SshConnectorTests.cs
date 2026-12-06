@@ -3,6 +3,7 @@ using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Abstractions.Prompts;
+using Tekium.Commander.Plugin.Sftp.Config;
 using Tekium.Commander.Plugin.Sftp.Connecting;
 using Tekium.Commander.Plugin.Sftp.Sessions;
 using Tekium.Commander.Plugin.Sftp.Trust;
@@ -201,6 +202,35 @@ public sealed class SshConnectorTests(ServerFixture fixture) : IClassFixture<Ser
         await ConnectedAsync(connector);
 
         Assert.Equal(encrypted ? ["secret KeyPassphrase id_ed25519"] : [], _prompts.Asked);
+    }
+
+    [Fact]
+    public async Task AnIdentityFileFromTheConfigSignsInWithoutAPassword()
+    {
+        // A key under a name OpenSSH would never try on its own: only ~/.ssh/config makes it this server's (docs/adr/0052).
+        WriteOpenSsh($"{Name} {Server.PublicKey("ssh-ed25519")}");
+        string ssh = Path.Combine(_folder, "ssh");
+        string key = Path.Combine(ssh, "work_key");
+        Keygen("-q", "-t", "ed25519", "-N", "", "-f", key);
+        Server.Authorize(await File.ReadAllTextAsync(key + ".pub", Token));
+        await File.WriteAllTextAsync(
+            Path.Combine(ssh, "config"),
+            $"Host test-server\n  HostName {SshTestServer.Host}\n  Port {Server.Port}\n  User {SshTestServer.User}\n  IdentityFile ~/ssh/work_key\n",
+            Token);
+
+        // Without the config the key is not offered: the password is asked, and declined here.
+        Assert.Equal(new ConnectRefused(UnavailableReason.AuthenticationFailed), (await Connector().ConnectAsync(Authority, Token)).Value);
+        Assert.Contains("secret Password", _prompts.Asked);
+
+        _prompts.Asked.Clear();
+        var configured = new SshConnector(
+            new HostKeyStore([OpenSshFile], OwnFile),
+            _prompts,
+            new SshIdentities(SshIdentities.DefaultFiles(ssh)),
+            null,
+            authority => SshConfig.Read(ssh, "nobody").Value is SshConfig config ? config.For(authority, 22) : null);
+        await ConnectedAsync(configured);
+        Assert.Empty(_prompts.Asked);
     }
 
     [Fact]

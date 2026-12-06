@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Tekium.Commander.Abstractions.Connections;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Modules;
 using Tekium.Commander.Abstractions.Packing;
@@ -23,7 +24,7 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
 {
     private readonly Lock _gate = new();
     private volatile Snapshot _snapshot = new(
-        new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), [], [], []);
+        new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), [], [], [], []);
 
     /// <summary>A catalog whose modules keep nothing on disk and whose questions are declined until a window attaches.</summary>
     public ModuleCatalog()
@@ -44,6 +45,9 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
 
     /// <summary>The formats offered for packing, in registration order (docs/adr/0042).</summary>
     public IReadOnlyList<RegisteredPacker> Packers => _snapshot.Packers;
+
+    /// <summary>The servers modules offer for the connections window, in registration order (docs/adr/0052).</summary>
+    public IReadOnlyList<RegisteredConnectionSource> ConnectionSources => _snapshot.ConnectionSources;
 
     /// <summary>Lets <paramref name="module"/> register its contributions.</summary>
     /// <param name="module">The module to load.</param>
@@ -79,6 +83,7 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
                 Without(current.Remotes, moduleId),
                 Array.FindAll(current.Viewers, viewer => viewer.ModuleId != moduleId),
                 Array.FindAll(current.Packers, packer => packer.ModuleId != moduleId),
+                Array.FindAll(current.ConnectionSources, source => source.ModuleId != moduleId),
                 [.. current.ModuleIds[..index], .. current.ModuleIds[(index + 1)..]]);
             return true;
         }
@@ -306,6 +311,16 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
         }
     }
 
+    private void AddConnectionSource(string moduleId, IConnectionSource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        lock (_gate)
+        {
+            Snapshot current = _snapshot;
+            _snapshot = current with { ConnectionSources = [.. current.ConnectionSources, new RegisteredConnectionSource(source, moduleId)] };
+        }
+    }
+
     private static Dictionary<string, Owned<T>> With<T>(Dictionary<string, Owned<T>> source, string key, Owned<T> value) =>
         new(source, StringComparer.OrdinalIgnoreCase) { [key] = value };
 
@@ -330,6 +345,7 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
         Dictionary<string, Owned<int>> Remotes,
         RegisteredViewer[] Viewers,
         RegisteredPacker[] Packers,
+        RegisteredConnectionSource[] ConnectionSources,
         string[] ModuleIds);
 
     private readonly record struct Owned<T>(T Value, string OwnerModuleId);
@@ -348,6 +364,8 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
         public void AddViewer(IFileViewer viewer) => catalog.AddViewer(moduleId, viewer);
 
         public RegistrationResult AddPacker(IArchivePacker packer) => catalog.AddPacker(moduleId, packer);
+
+        public void AddConnectionSource(IConnectionSource source) => catalog.AddConnectionSource(moduleId, source);
 
         public IUserPrompts Prompts => catalog.Prompts;
 

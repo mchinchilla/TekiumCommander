@@ -88,6 +88,9 @@ public sealed class ArchivesModuleTests
 
         public void AddViewer(IFileViewer viewer) => throw new InvalidOperationException("The archives module offers no viewer.");
 
+        public void AddConnectionSource(Abstractions.Connections.IConnectionSource source) =>
+            throw new InvalidOperationException("The archives module offers no server.");
+
         public IUserPrompts Prompts { get; } = new NoPrompts();
 
         public string? StorageDirectory => null;

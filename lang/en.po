@@ -1268,3 +1268,13 @@ msgstr ""
 msgctxt "connections.problem.name"
 msgid "Give the connection a name to save it."
 msgstr ""
+
+#. Connections window: heading of the servers a plugin offers. {0}: where they come from, a path such as ~/.ssh/config, never translated
+msgctxt "connections.from"
+msgid "From {0}"
+msgstr ""
+
+#. Connections window: a source of servers could not be read. {0}: the source, a path such as ~/.ssh/config
+msgctxt "connections.unreadable"
+msgid "{0} couldn't be read."
+msgstr ""

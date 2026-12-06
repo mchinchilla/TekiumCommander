@@ -1,5 +1,6 @@
 using Tekium.Commander.Abstractions.Modules;
 using Tekium.Commander.Plugin.Sftp.Agent;
+using Tekium.Commander.Plugin.Sftp.Config;
 using Tekium.Commander.Plugin.Sftp.Connecting;
 using Tekium.Commander.Plugin.Sftp.Files;
 using Tekium.Commander.Plugin.Sftp.Sessions;
@@ -43,12 +44,22 @@ public sealed class SftpModule : ITekiumModule, IAsyncDisposable
         var store = new HostKeyStore(
             [Path.Combine(ssh, "known_hosts"), Path.Combine(ssh, "known_hosts2")],
             registry.StorageDirectory is { } storage ? Path.Combine(storage, "known_hosts") : null);
-        var connector = new SshConnector(store, registry.Prompts, new SshIdentities(SshIdentities.DefaultFiles(ssh)), Agent());
+        // ~/.ssh/config, read again at each use so an edit applies without a restart (docs/adr/0052). Unreadable, it
+        // configures nothing: the defaults apply, as before there was one.
+        string user = Environment.UserName;
+        SshConfigRead ReadConfig() => SshConfig.Read(ssh, user);
+        var connector = new SshConnector(
+            store,
+            registry.Prompts,
+            new SshIdentities(SshIdentities.DefaultFiles(ssh)),
+            Agent(),
+            authority => ReadConfig().Value is SshConfig config ? config.For(authority, DefaultPort) : null);
         // Owned by the module from here: closed by DisposeAsync whether or not the scheme was free.
         _sessions = new SftpSessions(connector.ConnectAsync);
         if (registry.AddFileSystem(new SftpFileSystem(_sessions)).Value is Registered)
         {
             registry.AddRemoteScheme(new RemoteScheme(SchemeName, DefaultPort));
+            registry.AddConnectionSource(new SshConfigSource(ReadConfig, SchemeName, DefaultPort));
         }
     }
 

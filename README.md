@@ -63,8 +63,9 @@ Step-by-step instructions for each system are in the wiki's
 - **Archives as folders.** Press Enter on a `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tar.bz2` or `.tar.xz` to browse
   it like a directory. Pack the selection into a zip, tar, tar.gz or tar.bz2 with Alt+F5, unpack with Alt+F9, and
   test archives for damage with Alt+Shift+F9. On macOS, packing can leave out `.DS_Store`, `__MACOSX` and `._` files.
-- **Remote over SFTP.** SSH agent support and host-key verification. Copying many small files runs up to 16
-  transfers at a time, so on high-latency links it beats the OpenSSH client.
+- **Remote over SFTP.** Saved connections (Ctrl/⌘+F) and the hosts of your `~/.ssh/config`, with their keys; SSH
+  agent support and host-key verification. Copying many small files runs up to 16 transfers at a time, so on
+  high-latency links it beats the OpenSSH client.
 - **Viewers.** F3 shows any text file, whatever its name, images (PNG, JPEG, GIF, BMP, WebP, ICO) upright and
   fitted to the window, PDF documents drawn by PDFium, Word documents (`.docx`) as formatted text reflowed to
   the window, workbooks (`.xlsx`) as sheets, each value formatted as the workbook says and in your language, and
@@ -109,6 +110,7 @@ The essentials. On macOS, ⌘ replaces Ctrl and Alt is the ⌥ Option key. The
 | Alt+F5 · Alt+F9 | Pack · Unpack |
 | Alt+Shift+F9 | Test archives |
 | Ctrl/⌘+R | Reload |
+| Ctrl/⌘+F | Connections (saved SFTP servers and the hosts of `~/.ssh/config`) |
 | Ctrl/⌘+T · Ctrl/⌘+W | New tab · Close tab |
 | Ctrl+Tab · Ctrl+Shift+Tab | Next tab · Previous tab |
 | Ctrl/⌘+, | Settings |

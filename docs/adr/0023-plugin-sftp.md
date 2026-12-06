@@ -188,6 +188,7 @@ ADR 0021 eligió SSH.NET y fijó claves de host y credenciales. ADR 0022 dio al 
 - **El manejador de `HostKeyReceived` está siempre puesto.** El valor por omisión de SSH.NET confía en todo.
 - **Credenciales:**
   - claves en `~/.ssh` (`id_ed25519`, `id_ecdsa`, `id_rsa`); la frase de paso de una clave cifrada se pide una vez;
+    desde el ADR 0052, las `IdentityFile` de `~/.ssh/config` las reemplazan, y `IdentitiesOnly` deja fuera al agente;
   - si no basta, se pide la contraseña;
   - una contraseña equivocada se vuelve a pedir, hasta 3 veces;
   - todo queda en memoria mientras viva el módulo (ADR 0021): reconectar tras una caída no pregunta nada.

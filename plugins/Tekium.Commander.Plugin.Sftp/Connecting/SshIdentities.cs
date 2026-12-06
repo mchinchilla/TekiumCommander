@@ -18,16 +18,17 @@ internal sealed class SshIdentities(IReadOnlyList<string> files)
     public static IReadOnlyList<string> DefaultFiles(string sshFolder) =>
         [Path.Combine(sshFolder, "id_ed25519"), Path.Combine(sshFolder, "id_ecdsa"), Path.Combine(sshFolder, "id_rsa")];
 
+    /// <param name="configured">The files <c>~/.ssh/config</c> names for this server, used instead of the defaults; null for the defaults.</param>
     /// <param name="held">Keys the agent holds: a file whose public key (its <c>.pub</c>) is one of them is left to
     /// the agent, so its passphrase is never asked.</param>
     /// <param name="locked">Encrypted files with no passphrase yet, or a wrong one.</param>
     /// <returns>The keys that loaded. The caller disposes them.</returns>
-    public List<LoadedKey> Load(IReadOnlyList<AgentIdentity> held, out List<string> locked)
+    public List<LoadedKey> Load(IReadOnlyList<string>? configured, IReadOnlyList<AgentIdentity> held, out List<string> locked)
     {
         ArgumentNullException.ThrowIfNull(held);
         List<LoadedKey> keys = [];
         locked = [];
-        foreach (string file in files)
+        foreach (string file in configured ?? files)
         {
             if (!File.Exists(file) || IsHeld(file, held))
             {

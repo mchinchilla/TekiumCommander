@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.Connections;
+using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.Core.Connections;
 using Tekium.Commander.Core.Modules;
@@ -19,6 +21,9 @@ internal sealed partial class ConnectionsViewModel : ObservableObject
     private readonly SettingsViewModel _settings;
     private readonly ModuleCatalog _catalog;
     private readonly string _defaultUser;
+
+    /// <summary>Offered servers shown, at most.</summary>
+    private const int MaxOffered = 512;
 
     public ConnectionsViewModel(Strings strings, SettingsViewModel settings, ModuleCatalog catalog, string defaultUser)
     {
@@ -43,6 +48,23 @@ internal sealed partial class ConnectionsViewModel : ObservableObject
     /// <summary>The servers saved, in the user's order.</summary>
     public ObservableCollection<ConnectionItem> Saved { get; } = [];
 
+    /// <summary>The servers the loaded modules offer (the hosts of ~/.ssh/config), copied: nothing of a module is kept.</summary>
+    public ObservableCollection<ConnectionItem> Offered { get; } = [];
+
+    /// <summary>The heading over <see cref="Offered"/>: where they come from.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOfferedHeading))]
+    public partial string? OfferedHeading { get; private set; }
+
+    public bool HasOfferedHeading => OfferedHeading is not null;
+
+    /// <summary>Sources that could not be read, said in words; null when every one was.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOfferedProblem))]
+    public partial string? OfferedProblem { get; private set; }
+
+    public bool HasOfferedProblem => OfferedProblem is not null;
+
     /// <summary>The remote file systems loaded now; empty when none is.</summary>
     public IReadOnlyList<string> Schemes { get; }
 
@@ -63,6 +85,10 @@ internal sealed partial class ConnectionsViewModel : ObservableObject
 
     [ObservableProperty]
     public partial ConnectionItem? Selected { get; set; }
+
+    /// <summary>An offered server picked: it fills the form to connect, or to save as the user's own.</summary>
+    [ObservableProperty]
+    public partial ConnectionItem? SelectedOffered { get; set; }
 
     [ObservableProperty]
     public partial string Name { get; set; } = string.Empty;
@@ -90,6 +116,48 @@ internal sealed partial class ConnectionsViewModel : ObservableObject
 
     public bool HasProblem => Problem is not null;
 
+    /// <summary>
+    /// Asks every module's source, off the UI thread, and copies what each lists into the window's own items. Only
+    /// locations on a remote scheme loaded now are kept: what the module says is data, checked like a typed address.
+    /// </summary>
+    public async Task LoadOfferedAsync(CancellationToken cancellationToken)
+    {
+        var origins = new List<string>();
+        var unreadable = new List<string>();
+        foreach (RegisteredConnectionSource registered in _catalog.ConnectionSources)
+        {
+            IConnectionSource source = registered.Source;
+            string origin = source.Origin;
+            ConnectionListResult result = await Task.Run(() => source.ListAsync(cancellationToken).AsTask(), cancellationToken);
+            switch (result)
+            {
+                case ConnectionsListed listed:
+                    origins.Add(origin);
+                    foreach (OfferedConnection offered in listed.Connections)
+                    {
+                        if (Offered.Count < MaxOffered && ConnectionsCodec.Named(offered.Name) is { } name
+                            && offered.Location is { Authority: not null, Container: null } location
+                            && _catalog.TryGetDefaultPort(location.Scheme, out _))
+                        {
+                            Offered.Add(new ConnectionItem(name, location));
+                        }
+                    }
+
+                    break;
+                case ConnectionsUnreadable:
+                    unreadable.Add(Strings.ConnectionsUnreadable(origin));
+                    break;
+                case Cancelled:
+                    return;
+                case null:
+                    throw new InvalidOperationException("A connection source answered nothing.");
+            }
+        }
+
+        OfferedHeading = Offered.Count > 0 ? Strings.ConnectionsFrom(string.Join(", ", origins)) : null;
+        OfferedProblem = unreadable.Count > 0 ? string.Join(" ", unreadable) : null;
+    }
+
     /// <summary>Picking a saved server puts it in the form, to connect, change or delete.</summary>
     partial void OnSelectedChanged(ConnectionItem? value)
     {
@@ -98,6 +166,24 @@ internal sealed partial class ConnectionsViewModel : ObservableObject
             return;
         }
 
+        SelectedOffered = null;
+        Fill(value);
+    }
+
+    /// <summary>Picking an offered server puts it in the form; Save then keeps it as a new one of the user's.</summary>
+    partial void OnSelectedOfferedChanged(ConnectionItem? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        Selected = null;
+        Fill(value);
+    }
+
+    private void Fill(ConnectionItem value)
+    {
         ConnectionFields fields = ConnectionAddress.FieldsOf(value.Location);
         Name = value.Name;
         Scheme = fields.Scheme;
@@ -160,6 +246,7 @@ internal sealed partial class ConnectionsViewModel : ObservableObject
     public void New()
     {
         Selected = null;
+        SelectedOffered = null;
         Name = Host = Port = User = Folder = string.Empty;
         Problem = null;
     }

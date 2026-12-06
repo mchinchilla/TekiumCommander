@@ -2,6 +2,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.Connections;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.App.Views;
@@ -120,6 +121,41 @@ public sealed class ConnectionsWindowTests
     });
 
     [Fact]
+    public Task ServersAModuleOffersAreListedAndCanBeSavedAsTheUsersOwn() => UiThread.Run(async () =>
+    {
+        Assert.True(VfsAuthority.TryCreate("deploy", "web.example.org", 2222, out VfsAuthority? web));
+        Assert.True(VfsAuthority.TryCreate("ana", "nas", 2200, out VfsAuthority? nas));
+        var offered = new FixedConnectionSource("~/.ssh/config", new ConnectionsListed(new OfferedConnection[]
+        {
+            new("web", new VfsPath(Scheme, "/") { Authority = web }),
+            new("local", VfsPath.Local(Listings.Here.Path)),                       // no server: not a connection
+            new("elsewhere", new VfsPath("ftp", "/") { Authority = nas }),         // a scheme nobody loaded
+            new("  ", new VfsPath(Scheme, "/") { Authority = nas }),               // no name
+            new("nas", new VfsPath(Scheme, "/") { Authority = nas }),
+        }));
+        var broken = new FixedConnectionSource("/etc/servers", new ConnectionsUnreadable());
+        using Session session = await Session.OpenAsync(sources: [offered, broken]);
+        ConnectionsWindow window = await session.OpenWindowAsync();
+        var connections = Assert.IsType<ConnectionsViewModel>(window.DataContext);
+        await WindowHarness.Until(() => window.OfferedLoaded);
+
+        Assert.Equal(["web", "nas"], connections.Offered.Select(item => item.Name));
+        Assert.Equal(session.Harness.ViewModel.Strings.ConnectionsFrom("~/.ssh/config"), connections.OfferedHeading);
+        Assert.Equal(session.Harness.ViewModel.Strings.ConnectionsUnreadable("/etc/servers"), connections.OfferedProblem);
+        Snapshots.Save(window, "connections-offered");
+
+        connections.SelectedOffered = connections.Offered[0];
+        Assert.Null(connections.Selected);
+        Assert.Equal(("web", "web.example.org", "2222", "deploy"), (connections.Name, connections.Host, connections.Port, connections.User));
+
+        connections.SaveCommand.Execute(null);
+        Assert.Equal("web", Assert.Single(session.Harness.ViewModel.Settings.Connections).Name);
+        Assert.Null(connections.SelectedOffered);
+        Assert.Equal(2, connections.Offered.Count);   // offered stays offered
+        window.Close();
+    });
+
+    [Fact]
     public Task WithNoRemoteFileSystemThereIsNothingToConnectTo() => UiThread.Run(async () =>
     {
         var local = new ScriptedProvider();
@@ -151,14 +187,14 @@ public sealed class ConnectionsWindowTests
 
         public ScriptedProvider Remote { get; }
 
-        public static async Task<Session> OpenAsync(AppSettings? settings = null)
+        public static async Task<Session> OpenAsync(AppSettings? settings = null, IConnectionSource[]? sources = null)
         {
             var local = new ScriptedProvider();
             local.Answer(new Listed(Listings.With(Listings.Here, "a.txt")));
             local.Answer(new Listed(Listings.With(Listings.Here, "a.txt")));
         local.Answer(new Listed(Listings.With(Listings.Here, "a.txt")));
             var remote = new ScriptedProvider(Scheme);
-            var harness = new WindowHarness(local, Listings.Here, settings, modules: new RemoteModule(remote, 2200));
+            var harness = new WindowHarness(local, Listings.Here, settings, modules: new RemoteModule(remote, 2200, sources ?? []));
             await harness.ShowAsync();
             await harness.ViewModel.Left.Completed;
             return new Session(harness, remote);

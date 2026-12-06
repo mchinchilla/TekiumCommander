@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.Connections;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Abstractions.Prompts;
@@ -42,6 +43,58 @@ public sealed class SftpPluginTests
 
         Assert.False(context.IsAlive, "the SFTP plugin's load context is still referenced after unloading");
         Assert.False(catalog.TryGetDefaultPort("sftp", out _));
+    }
+
+    [Fact]
+    public void ItOffersTheHostsOfTheConfigAndWhatWasListedDoesNotKeepItLoaded()
+    {
+        // The plugin reads only the folder TEKIUM_SSH_HOME names: never the user's own ~/.ssh (docs/adr/0052).
+        string scratch = Directory.CreateTempSubdirectory("tekium-sftp-config-").FullName;
+        string? before = Environment.GetEnvironmentVariable("TEKIUM_SSH_HOME");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(scratch, "ssh"));
+            File.WriteAllText(Path.Combine(scratch, "ssh", "config"), "Host web\n  HostName web.example.org\n  User deploy\n  Port 2222\n");
+            Environment.SetEnvironmentVariable("TEKIUM_SSH_HOME", Path.Combine(scratch, "ssh"));
+            var catalog = new ModuleCatalog();
+            var host = new PluginHost(catalog);
+
+            (WeakReference context, List<(string Name, VfsPath Location)> kept) = ListAndUnload(host, catalog);
+            for (int i = 0; context.IsAlive && i < 20; i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+
+            Assert.False(context.IsAlive, "the SFTP plugin's context is still referenced by the servers it listed");
+            Assert.Empty(catalog.ConnectionSources);
+            (string name, VfsPath location) = Assert.Single(kept);
+            Assert.Equal("web", name);
+            Assert.Equal(("deploy", "web.example.org", 2222), (location.Authority?.User, location.Authority?.Host, location.Authority?.Port));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TEKIUM_SSH_HOME", before);
+            Directory.Delete(scratch, recursive: true);
+        }
+    }
+
+    /// <summary>Lists as the connections window does, copying names and locations, then unloads.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (WeakReference Context, List<(string Name, VfsPath Location)> Kept) ListAndUnload(PluginHost host, ModuleCatalog catalog)
+    {
+        Assert.Equal(new PluginLoaded("tekium.sftp"), host.Load(Folder).Value);
+        RegisteredConnectionSource source = Assert.Single(catalog.ConnectionSources);
+        Assert.Equal("~/.ssh/config", source.Source.Origin);
+        ConnectionListResult result = source.Source.ListAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        var kept = new List<(string Name, VfsPath Location)>();
+        foreach (OfferedConnection offered in Assert.IsType<ConnectionsListed>(result.Value).Connections)
+        {
+            kept.Add((offered.Name, offered.Location));
+        }
+
+        PluginUnloading unloading = Assert.IsType<PluginUnloading>(host.UnloadAsync("tekium.sftp").GetAwaiter().GetResult().Value);
+        return (unloading.Context, kept);
     }
 
     /// <summary>

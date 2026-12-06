@@ -14,10 +14,10 @@
        both. Enter connects, Esc closes; a double click on a server connects to it as saved. -->
   <StackPanel Margin="16" Spacing="12">
     <Grid ColumnDefinitions="240,*" ColumnSpacing="16">
-      <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="{Binding Strings.ConnectionsSaved}" FontWeight="SemiBold" Margin="0,0,0,6" />
+      <StackPanel Spacing="6">
+        <TextBlock Text="{Binding Strings.ConnectionsSaved}" FontWeight="SemiBold" />
         <Panel>
-          <ListBox Name="SavedList" ItemsSource="{Binding Saved}" SelectedItem="{Binding Selected}" Height="232">
+          <ListBox Name="SavedList" ItemsSource="{Binding Saved}" SelectedItem="{Binding Selected}" Height="160">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:ConnectionItem">
                 <StackPanel Spacing="1" ToolTip.Tip="{Binding Address}">
@@ -31,7 +31,24 @@
           <TextBlock Text="{Binding Strings.ConnectionsEmpty}" TextWrapping="Wrap" Margin="10" VerticalAlignment="Top"
                      Foreground="{StaticResource TcMutedBrush}" IsVisible="{Binding !Saved.Count}" IsHitTestVisible="False" />
         </Panel>
-      </DockPanel>
+        <!-- What the loaded modules offer: the hosts of ~/.ssh/config (docs/adr/0052). -->
+        <TextBlock Text="{Binding OfferedHeading}" FontWeight="SemiBold" Margin="0,6,0,0" IsVisible="{Binding HasOfferedHeading}"
+                   TextTrimming="CharacterEllipsis" />
+        <ListBox Name="OfferedList" ItemsSource="{Binding Offered}" SelectedItem="{Binding SelectedOffered}" Height="120"
+                 IsVisible="{Binding HasOfferedHeading}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:ConnectionItem">
+              <StackPanel Spacing="1" ToolTip.Tip="{Binding Address}">
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Address}" FontFamily="{StaticResource TcMonoFont}" FontSize="11"
+                           Foreground="{StaticResource TcMutedBrush}" TextTrimming="PrefixCharacterEllipsis" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Text="{Binding OfferedProblem}" Foreground="{StaticResource TcWarningBrush}" TextWrapping="Wrap" FontSize="12"
+                   IsVisible="{Binding HasOfferedProblem}" />
+      </StackPanel>
       <Grid Grid.Column="1" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8"
             VerticalAlignment="Top" Margin="0,24,0,0">
         <TextBlock Text="{Binding Strings.ConnectionsName}" VerticalAlignment="Center" />
