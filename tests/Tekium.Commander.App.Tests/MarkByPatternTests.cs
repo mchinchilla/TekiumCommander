@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Tekium.Commander.App.Tests;
 
-/// <summary>+ and − mark and unmark by pattern (docs/adr/0050).</summary>
+/// <summary>+ and − mark and unmark by pattern, * inverts, Ctrl/Cmd+A marks all (docs/adr/0050).</summary>
 public sealed class MarkByPatternTests : IDisposable
 {
     private readonly ScriptedProvider _provider = new();
@@ -194,6 +194,95 @@ public sealed class MarkByPatternTests : IDisposable
 
         Assert.Equal("c++", landed);
         Assert.Empty(asked);
+    }
+
+    [Fact]
+    public Task MarkAllMarksFoldersTooButNeverTheParent() => UiThread.Run(async () =>
+    {
+        await ShowAsync("d/", "a.txt", "b.cs");
+        _ = _panel.Rows[1].IsMarked;
+
+        _panel.MarkAll();
+
+        Assert.Equal(3, _panel.MarkedCount);
+        Assert.True(_panel.Rows[1].IsMarked);
+        Assert.False(_panel.Rows[0].IsMarked);
+    });
+
+    [Fact]
+    public Task InvertingFlipsTheFilesAndLeavesTheFolders() => UiThread.Run(async () =>
+    {
+        await ShowAsync("d/", "e/", "a.txt", "b.cs", "c.txt");   // rows: .., d, e, a.txt, b.cs, c.txt
+        _panel.SelectedIndex = 1;
+        _panel.ToggleMarkAndMove(0);   // d
+        _panel.SelectedIndex = 3;
+        _panel.ToggleMarkAndMove(0);   // a.txt
+        _ = _panel.Rows[4].IsMarked;
+
+        _panel.InvertMarks();
+
+        Assert.Equal(
+            [Listings.Under("d"), Listings.Under("b.cs"), Listings.Under("c.txt")],
+            [.. _panel.Selection().Select(p => p.Path)]);
+        Assert.True(_panel.Rows[4].IsMarked);
+        Assert.False(_panel.Rows[3].IsMarked);
+        Assert.False(_panel.Rows[2].IsMarked);
+    });
+
+    [Fact]
+    public Task WhatTheFilterHidesIsNotInverted() => UiThread.Run(async () =>
+    {
+        await ShowAsync("a.txt", "b.cs");
+        _panel.FilterText = "*.txt";
+        await _panel.Settled;
+
+        _panel.InvertMarks();
+        _panel.FilterText = string.Empty;
+        await _panel.Settled;
+
+        Assert.Equal([Listings.Under("a.txt")], [.. _panel.Selection().Select(p => p.Path)]);
+    });
+
+    [Fact]
+    public async Task StarInvertsAndCtrlOrCmdAMarksAll()
+    {
+        int afterStar = -1, afterAll = -1;
+        await RunWindow(realPrompts: false, names: ["d/", "a.txt", "b.cs"], async (harness, left, _) =>
+        {
+            harness.Window.KeyPressQwerty(PhysicalKey.Digit8, RawInputModifiers.Shift);
+            harness.Window.KeyTextInput("*");
+            harness.Window.KeyReleaseQwerty(PhysicalKey.Digit8, RawInputModifiers.Shift);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            afterStar = left.MarkedCount;
+
+            left.ClearMarks();
+            RawInputModifiers command = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+            harness.Window.KeyPressQwerty(PhysicalKey.A, command);
+            harness.Window.KeyReleaseQwerty(PhysicalKey.A, command);
+            await WindowHarness.Until(() => true);
+            afterAll = left.MarkedCount;
+        });
+
+        Assert.Equal(2, afterStar);   // the two files, not the folder
+        Assert.Equal(3, afterAll);
+    }
+
+    [Fact]
+    public async Task WhileTypingAheadStarIsPartOfTheName()
+    {
+        string? landed = null;
+        int marked = -1;
+        await RunWindow(realPrompts: false, names: ["a/", "a*b/", "ab.txt"], async (harness, left, _) =>
+        {
+            Type(harness, "a");
+            Type(harness, "*");
+            await WindowHarness.Until(() => true);
+            landed = left.Rows[left.SelectedIndex].Name;
+            marked = left.MarkedCount;
+        });
+
+        Assert.Equal("a*b", landed);
+        Assert.Equal(0, marked);
     }
 
     public void Dispose() => _panel.Dispose();

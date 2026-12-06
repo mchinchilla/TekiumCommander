@@ -277,6 +277,59 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Ctrl/Cmd+A (docs/adr/0050): marks every shown entry, folders included, as Total Commander and Finder do; never
+    /// "..". A string is made only for a name not marked yet.
+    /// </summary>
+    public void MarkAll()
+    {
+        if (_view is null)
+        {
+            return;
+        }
+
+        EndTypeAhead();
+        HashSet<string>.AlternateLookup<ReadOnlySpan<char>> lookup = _marked.GetAlternateLookup<ReadOnlySpan<char>>();
+        for (int i = 0; i < _view.Count; i++)
+        {
+            lookup.Add(_view.NameAt(i));
+        }
+
+        Rows.RefreshRealizedMarks();
+        MarkedCount = _marked.Count;
+    }
+
+    /// <summary>
+    /// * (docs/adr/0050): inverts the marks of the shown files; folders keep theirs, as in Total Commander, so * after
+    /// marking a few files picks the other files and not every subfolder with them.
+    /// </summary>
+    public void InvertMarks()
+    {
+        if (_listing is null || _view is null)
+        {
+            return;
+        }
+
+        EndTypeAhead();
+        HashSet<string>.AlternateLookup<ReadOnlySpan<char>> lookup = _marked.GetAlternateLookup<ReadOnlySpan<char>>();
+        for (int i = 0; i < _view.Count; i++)
+        {
+            if (_listing[_view.ListingIndex(i)].IsDirectory)
+            {
+                continue;
+            }
+
+            ReadOnlySpan<char> name = _view.NameAt(i);
+            if (!lookup.Remove(name))
+            {
+                lookup.Add(name);
+            }
+        }
+
+        Rows.RefreshRealizedMarks();
+        MarkedCount = _marked.Count;
+    }
+
+    /// <summary>
     /// Adds <paramref name="text"/> to the search and moves the cursor to the first name starting with it, or to the
     /// next one when the same character is typed again (docs/adr/0026). The parent row is never a match.
     /// </summary>

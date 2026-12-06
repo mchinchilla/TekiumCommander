@@ -1,4 +1,4 @@
-# 0050 — Marcar y desmarcar por patrón con + y −
+# 0050 — Marcar por patrón (+ y −), invertir (*) y marcar todo (Ctrl/⌘+A)
 
 **Estado:** aceptada · 2026-12-05 · M6
 
@@ -6,7 +6,7 @@
 
 El marcado de a una (Insert, Espacio, Shift+flechas) existe desde M3 (ADR 0014). Faltaba marcar un grupo por nombre,
 como el «Seleccionar grupo» de Total Commander: **+** abre un cuadro, se escribe `*.jpg` y quedan marcadas todas las
-fotos. El usuario lo pidió.
+fotos. El usuario lo pidió, y después también invertir y marcar todo.
 
 ## Decisión
 
@@ -28,6 +28,11 @@ fotos. El usuario lo pidió.
 - **El diálogo ofrece el último patrón y la casilla de la sesión**, seleccionado: escribir lo reemplaza y Enter repite
   la anterior. Al principio, `*` (no `*.*`: con este comodín `*.*` deja afuera los nombres sin punto). No se guarda en
   `settings.json`.
+- **`*` invierte el marcado de los archivos; las carpetas conservan el suyo**, como en Total Commander: marcar unos
+  archivos y pulsar `*` deja los demás archivos, sin arrastrar todas las subcarpetas. Mismo carácter y misma regla que
+  `+`: con una búsqueda al teclear en curso es parte del nombre.
+- **Ctrl+A, o ⌘+A en macOS, marca todo lo que se ve, carpetas incluidas**, como en Total Commander y el Finder. Es una
+  tecla, no un carácter: dentro de un cuadro de texto sigue seleccionando el texto.
 - **Rige la regla de ADR 0014: solo lo que se ve.** Se recorre la vista, así que lo que oculta el filtro o el
   interruptor de ocultos no se marca, y `..` nunca.
 
@@ -40,4 +45,4 @@ ya dibujadas se actualizan con `FileRowCollection.RefreshRealizedMarks`; las dem
 ## Consecuencias
 
 - `IOperationPrompts` gana `AskMarkPatternAsync`; las pruebas lo guionan como el resto.
-- Pendiente: `*` para invertir el marcado y Ctrl/⌘+A para marcar todo, si se piden.
+- Marcar todo cuesta una cadena por entrada no marcada aún: el mismo costo que marcarlas de a una.

@@ -615,8 +615,16 @@ internal sealed partial class MainWindow : Window
             return;
         }
 
-        // + and − mark and unmark by pattern (docs/adr/0050): the character, not the key, so it works on every layout
-        // and on the numeric keypad. While typing ahead they are part of the name, as Space is.
+        // + and − mark and unmark by pattern, * inverts (docs/adr/0050): the character, not the key, so it works on
+        // every layout and on the numeric keypad. While typing ahead they are part of the name, as Space is.
+        if (e.Text == "*" && !_viewModel.Active.IsTypingAhead)
+        {
+            e.Handled = true;
+            _viewModel.Active.InvertMarks();
+            ActiveView.FocusRows();
+            return;
+        }
+
         if (e.Text is "+" or "-" && !_viewModel.Active.IsTypingAhead)
         {
             e.Handled = true;
@@ -713,6 +721,12 @@ internal sealed partial class MainWindow : Window
             case Key.Up when !inTextBox && e.KeyModifiers == KeyModifiers.Shift:
                 e.Handled = true;
                 active.ToggleMarkAndMove(-1);
+                ActiveView.FocusRows();
+                break;
+            // Every shown entry (docs/adr/0050): Ctrl+A, or Cmd+A on macOS. In a text box it selects the text instead.
+            case Key.A when !inTextBox && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
+                e.Handled = true;
+                active.MarkAll();
                 ActiveView.FocusRows();
                 break;
             // The cursor moves with the page, not only the view (left to the list, only the view scrolled).
