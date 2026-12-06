@@ -58,7 +58,8 @@ internal sealed class MarkdownFileViewer : IFileViewer
         string text = MarkdownText.Decode(content);
         if (!MarkdownReading.TryParse(text, out MarkdownDocument? document))
         {
-            return new Unreadable(source.Path, UnreadableReason.Unsupported);   // nested deeper than Markdig reads
+            // Nested deeper than Markdig reads: the file opened as text before this viewer, so it still shows, as written.
+            return new RichTextView(new RichDocument(FormatName, source.Probe.Length, DocumentWriter.AsSource(text)));
         }
 
         Dictionary<string, DocumentImage> pictures = await LocalPictures.LoadAsync(source, document, cancellationToken).ConfigureAwait(false);

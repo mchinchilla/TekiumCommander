@@ -25,8 +25,8 @@ internal sealed class DocumentWriter(string text, IReadOnlyDictionary<string, Do
     private const int MaxDepth = 64;
 
     /// <summary>
-    /// A long code block in parts: each is one row of the app's virtualized list, so 10 000 lines never become one
-    /// text block to measure.
+    /// A long code block in parts, each a framed block of its own: the app's virtualized list builds one part at a time.
+    /// Rows of one table would not do: the app builds 20 rows together, 2000 lines (480 ms to show a 10 000-line block).
     /// </summary>
     private const int CodeLinesPerPart = 100;
 
@@ -49,6 +49,32 @@ internal sealed class DocumentWriter(string text, IReadOnlyDictionary<string, Do
     {
         var blocks = new List<DocumentBlock>();
         Blocks(document, blocks, ParagraphStyle.Body, 0);
+        return blocks;
+    }
+
+    /// <summary>The whole text as written, framed in parts like a code block: for a document Markdig refuses.</summary>
+    public static List<DocumentBlock> AsSource(string text)
+    {
+        var blocks = new List<DocumentBlock>();
+        var part = new StringBuilder();
+        int lines = 0;
+        foreach (ReadOnlySpan<char> line in text.AsSpan().EnumerateLines())
+        {
+            if (lines > 0 && lines % CodeLinesPerPart == 0)
+            {
+                blocks.Add(CodePart(part));
+                part.Clear();
+            }
+            else if (lines > 0)
+            {
+                part.Append('\n');
+            }
+
+            part.Append(line);
+            lines++;
+        }
+
+        blocks.Add(CodePart(part));
         return blocks;
     }
 
@@ -271,7 +297,6 @@ internal sealed class DocumentWriter(string text, IReadOnlyDictionary<string, Do
     private void Code(CodeBlock code, List<DocumentBlock> into)
     {
         _pendingMarker = null;
-        var rows = new List<DocumentTableRow>();
         var part = new StringBuilder();
         StringLine[] lines = code.Lines.Lines ?? [];
         int count = code.Lines.Count;
@@ -279,7 +304,7 @@ internal sealed class DocumentWriter(string text, IReadOnlyDictionary<string, Do
         {
             if (i > 0 && i % CodeLinesPerPart == 0)
             {
-                rows.Add(CodeRow(part));
+                Add(into, CodePart(part));
                 part.Clear();
             }
             else if (i > 0)
@@ -290,18 +315,18 @@ internal sealed class DocumentWriter(string text, IReadOnlyDictionary<string, Do
             part.Append(lines[i].Slice.AsSpan());
         }
 
-        rows.Add(CodeRow(part));
-        Add(into, new DocumentTable([], rows) { Borders = true });
+        Add(into, CodePart(part));
     }
 
     /// <summary>
     /// Arrays, never a collection expression: given to an <see cref="IReadOnlyList{T}"/> the compiler makes a list type
     /// of its own in this assembly, and one instance in the app keeps the plugin's context from being collected.
     /// </summary>
-    private static DocumentTableRow CodeRow(StringBuilder part)
+    private static DocumentTable CodePart(StringBuilder part)
     {
         var paragraph = new DocumentParagraph(new[] { new DocumentRun(part.ToString(), RunStyle.Monospace, 0, null) }, ParagraphAlignment.Start) { SpaceAfter = 0 };
-        return new DocumentTableRow(new[] { new DocumentTableCell(new DocumentBlock[] { paragraph }, 1) });
+        var row = new DocumentTableRow(new[] { new DocumentTableCell(new DocumentBlock[] { paragraph }, 1) });
+        return new DocumentTable(Array.Empty<double>(), new[] { row }) { Borders = true };
     }
 
     private void Html(HtmlBlock html, List<DocumentBlock> into, ParagraphStyle style)

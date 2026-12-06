@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
 using Tekium.Commander.Abstractions;
-using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Viewing;
 using Xunit;
 
@@ -121,8 +120,9 @@ public sealed class MarkdownFileViewerTests
         DocumentParagraph code = Assert.IsType<DocumentParagraph>(tables[0].Rows[0].Cells[0].Blocks[0].Value);
         Assert.Equal("var x = 1;\n  indented", Text(code));
         Assert.Equal(RunStyle.Monospace, code.Runs[0].Style);
-        Assert.Equal(3, tables[1].Rows.Count);   // 100, 100 and 50 lines
-        Assert.StartsWith("line 101\n", Text(Assert.IsType<DocumentParagraph>(tables[1].Rows[1].Cells[0].Blocks[0].Value)), StringComparison.Ordinal);
+        Assert.Equal(4, tables.Length);   // the short block, then 100, 100 and 50 lines: a framed block each
+        Assert.All(tables, table => Assert.Single(table.Rows));
+        Assert.StartsWith("line 101\n", Text(Assert.IsType<DocumentParagraph>(tables[2].Rows[0].Cells[0].Blocks[0].Value)), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -207,11 +207,36 @@ public sealed class MarkdownFileViewerTests
     }
 
     [Fact]
-    public async Task NestingTooDeepForMarkdigIsUnsupportedNotACrash()
+    public async Task NestingTooDeepForMarkdigShowsTheSourceNotACrash()
     {
-        OpenViewResult result = await OpenResultAsync(new string('>', 50_000) + " deep");
+        // Markdig refuses it rather than overflow the stack; the file showed as text before this viewer, and still does.
+        string deep = new string('>', 50_000) + " deep";
+        RichDocument document = await OpenAsync(deep + "\nnext");
 
-        Assert.Equal(UnreadableReason.Unsupported, Assert.IsType<Unreadable>(result.Value).Reason);
+        DocumentTable source = Assert.IsType<DocumentTable>(Assert.Single(document.Blocks).Value);
+        DocumentParagraph text = Assert.IsType<DocumentParagraph>(source.Rows[0].Cells[0].Blocks[0].Value);
+        Assert.Equal(deep + "\nnext", Text(text));
+        Assert.Equal(RunStyle.Monospace, text.Runs[0].Style);
+    }
+
+    [Fact]
+    public async Task QuotesNestedPastTheWritersDepthShowTheirSource()
+    {
+        // 100 levels: Markdig reads them; past 64 the writer shows the rest as written instead of going deeper.
+        RichDocument document = await OpenAsync(new string('>', 100) + " deep");
+
+        Assert.EndsWith("> deep", Text(Assert.Single(Paragraphs(document))), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AFolderOrAFileTooLargeNamedAsAPictureIsNeverRead()
+    {
+        var provider = new BytesProvider(randomAccess: true);
+        provider.Add("/docs/big.png", new byte[33 * 1024 * 1024]);
+        RichDocument document = await OpenAsync("![Big](big.png)", provider);
+
+        Assert.Equal("Big", Text(Assert.Single(Paragraphs(document))));
+        Assert.Equal(1, provider.Opens);   // only the document
     }
 
     [Fact]

@@ -26,7 +26,7 @@ Markdown no pide nada que ese modelo no tenga, así que se eligió el segundo: *
   descargar el plugin no cierra la ventana y su contexto se recolecta. Una prueba lo verifica.
 - **Analizador: Markdig 1.6.0** (BSD-2-Clause). Su versión para net10.0:
   - no tiene dependencias y declara `IsTrimmable` e `IsAotCompatible`;
-  - no usa reflexión en tiempo de ejecución: el único `Activator` es el `new()` genérico de `Use<T>()`;
+  - por eso los analizadores de recorte no se quejan; no se revisó su código fuente en busca de reflexión;
   - pesa unos 500 KB, en `plugins/markdown-viewer/`, con su licencia en `licenses/Markdig-BSD-2.txt`.
 
   Escribir un analizador de CommonMark propio no se justificaba: las reglas de énfasis y de listas son el grueso de la
@@ -62,7 +62,7 @@ Markdown no pide nada que ese modelo no tenga, así que se eligió el segundo: *
 | Tarea `- [x]` | Marcador ☑ o ☐ |
 | Cita `>` | Párrafos en gris con una barra (▎) como marcador; anidada, un nivel más |
 | Alerta `> [!NOTE]` | Cita encabezada por su tipo en negrita, tal como lo escribió el documento: son palabras del documento, no de la app (invariante 8) |
-| Bloque de código y front matter | Tabla de una celda con borde y texto monoespaciado, en tramos de 100 líneas: cada tramo es una fila de la lista virtualizada, así un bloque de 10 000 líneas no es un solo texto a medir |
+| Bloque de código y front matter | Tabla de una celda con borde y texto monoespaciado. Un bloque largo va en tramos de 100 líneas, cada uno una tabla propia; ver «Rendimiento» |
 | Tabla | Tabla con bordes; el encabezado en negrita; la alineación de cada columna (`:--`, `:-:`, `--:`) en sus párrafos |
 | `---` | Una raya centrada en gris |
 | HTML | Su texto sin etiquetas (ver abajo) |
@@ -88,6 +88,9 @@ Markdown no pide nada que ese modelo no tenga, así que se eligió el segundo: *
   - direcciones con esquema (`https:`, `data:`);
   - rutas absolutas;
   - rutas que suben más allá de la raíz.
+- **Se pregunta antes de leer (`StatAsync`).** Lo que no es un archivo, o pesa más que lo que queda de cota, no se
+  lee: con `..` un documento puede nombrar cualquier archivo, y un video de 2 GB llamado `.png` no debe leerse para
+  descubrirlo. Lo leído cuenta para la cota total aunque resulte no ser una imagen.
 - **Las mismas cotas del visor de Word:**
   - 32 MiB por imagen y 128 MiB entre todas;
   - se prueban a lo sumo 256 direcciones distintas;
@@ -103,16 +106,19 @@ Markdown no pide nada que ese modelo no tenga, así que se eligió el segundo: *
 ### 5. Lo que podía tumbar la app
 
 - **Anidamiento de bloques.** Markdig lo corta: con 50 000 `>` o `[` lanza `ArgumentException` («depth limit
-  exceeded»), no desborda la pila. Se atrapa solo alrededor de `Markdown.Parse` y se responde
-  `Unreadable(Unsupported)`. Es la misma frontera que tienen el lector de ZIP y el de XML en el ADR 0038.
+  exceeded»), no desborda la pila. Se atrapa solo alrededor de `Markdown.Parse`. Es la misma frontera que tienen el
+  lector de ZIP y el de XML en el ADR 0038.
+  - Ese documento **se muestra igual, como texto fuente** en tramos monoespaciados: antes de este visor se abría
+    como texto, y un visor nuevo no debe dejar de abrir un archivo que antes se abría.
 - **Anidamiento de énfasis.** Markdig no lo limita: 50 000 `*` a cada lado dan 25 000 niveles. Por eso los nodos en
   línea se recorren con una pila explícita, sin recursión, igual que la búsqueda de imágenes. Los bloques se recorren
   recursivamente hasta 64 niveles; pasado eso, se muestran como texto fuente. Las dos cosas tienen pruebas.
 - **Ninguna lista del plugin queda en la app.** Una expresión de colección (`[a, b]`) asignada a un `IReadOnlyList<T>`
   hace que el compilador emita un tipo propio (`<>z__ReadOnlySingleElementList<T>`) en el ensamblado del plugin. Una
   sola instancia en el documento retiene el contexto del plugin después de descargarlo. La prueba de descarga lo
-  detectó. Ahora se usan arreglos, y una prueba verifica que el plugin no define tipos `<>z__`. Los visores de Office
-  ya cumplían esto, aunque sin saberlo.
+  detectó. Ahora se usan arreglos, y una prueba verifica que el plugin no define tipos `<>z__`.
+  - Ningún otro visor los tiene.
+  - El plugin de SFTP sí, pero solo en sus tipos internos (claves, conexión), que no pasan a la app.
 
 ## Rendimiento
 
@@ -125,8 +131,22 @@ Medido con Markdig en esta Mac, con un programa de un solo archivo (`dotnet run`
 | 2 MB del mismo caso | 3,1 s |
 | 25 MB del mismo caso | 286 s |
 
+Una tabla grande no es problema: 1,3 MB de tabla (30 000 filas) en 0,19 s, y 5,4 MB en 0,58 s, sin excepción.
+
 El caso armado crece al cuadrado. Con el tope de 4 MiB, el peor caso queda en unos 12 s de un hilo del pool
 (estimado por la curva, no medido), y no congela la ventana. Un `.md` real de más de 4 MiB es raro, y lo abre el visor de texto.
+
+**Bloques de código largos.** La app agrupa las filas de una tabla de a 20 por elemento de su lista virtualizada
+(ADR 0038 §4). Con un bloque de 10 000 líneas en filas de 100, cada elemento tenía 2000 líneas. Medido en la ventana
+real, en Debug y sin pantalla:
+
+| Un bloque de 10 000 líneas | Primer cuadro | Ir al final (Fin) | Líneas construidas |
+|---|---:|---:|---:|
+| Una tabla, filas de 100 líneas | 480 ms | 370 ms | 2000 |
+| Una tabla de una fila por cada 100 líneas | 49 ms | 26 ms | 100 |
+
+Por eso cada tramo es una tabla propia. El costo es una pequeña separación entre tramos cada 100 líneas. Una prueba
+verifica que nunca se construye el bloque entero.
 
 ## Verificación
 

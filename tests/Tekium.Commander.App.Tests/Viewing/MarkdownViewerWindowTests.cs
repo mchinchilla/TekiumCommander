@@ -79,6 +79,29 @@ public sealed class MarkdownViewerWindowTests : IDisposable
     });
 
     [Fact]
+    public Task ALongCodeBlockBuildsOnlyWhatIsInView() => UiThread.Run(async () =>
+    {
+        // 10 000 lines in one fence: parts of the framed block are rows the list builds only when in view.
+        string lines = string.Join('\n', Enumerable.Range(1, 10_000).Select(i => $"line {i}"));
+        await File.WriteAllTextAsync(Path.Combine(_folder, "long.md"), $"```\n{lines}\n```\n", TestContext.Current.CancellationToken);
+        using WindowHarness harness = await OpenAsync();
+        ViewerOpening opening = await harness.ViewModel.Viewers!.OpenAsync(VfsPath.Local(Path.Combine(_folder, "long.md")));
+        RichTextViewerViewModel viewer = Assert.IsType<RichTextViewerReady>(opening.Value).Viewer;
+        var window = new RichTextViewerWindow(viewer);
+        window.Show(harness.Window);
+        Render(window);
+        Assert.Contains("line 1 line 2 ", ShownText(window), StringComparison.Ordinal);   // line breaks read as spaces
+
+        Press(window, PhysicalKey.End);
+        Render(window);
+        Render(window);
+        Assert.Contains("line 10000", ShownText(window), StringComparison.Ordinal);
+        Assert.InRange(ShownText(window).Split("line ").Length - 1, 1, 400);   // parts of 100 lines, never the whole block
+        Snapshots.Save(window, "viewer-markdown-long-code");
+        window.Close();
+    });
+
+    [Fact]
     public Task UnloadingTheMarkdownPluginLeavesItsViewersOpenAndItIsCollected() => UiThread.Run(async () =>
     {
         using WindowHarness harness = await OpenAsync();

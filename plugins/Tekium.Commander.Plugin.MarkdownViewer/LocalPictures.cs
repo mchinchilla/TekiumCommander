@@ -1,5 +1,7 @@
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using Tekium.Commander.Abstractions.Files;
+using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.Plugin.Ooxml;
 
@@ -39,13 +41,26 @@ internal static class LocalPictures
                 continue;
             }
 
-            (byte[]? content, _) = await FileBytes.ReadAsync(source.Provider, path, Math.Min(MaxPicture, MaxTotal - total), cancellationToken).ConfigureAwait(false);
-            if (content is null || PictureHeader.Read(content) is not { Encoding: { } encoding } header)
+            // Asked first, so a folder, a video or anything too large is never read: `..` lets a document name any file.
+            long room = Math.Min(MaxPicture, MaxTotal - total);
+            StatResult stat = await source.Provider.StatAsync(path, cancellationToken).ConfigureAwait(false);
+            if (stat.Value is not Found { Entry: { Kind: FileEntryKind.File } entry } || entry.Size > room)
             {
                 continue;
             }
 
-            total += content.Length;
+            (byte[]? content, _) = await FileBytes.ReadAsync(source.Provider, path, room, cancellationToken).ConfigureAwait(false);
+            if (content is null)
+            {
+                continue;
+            }
+
+            total += content.Length;   // read is read, whether or not it turns out to be a picture
+            if (PictureHeader.Read(content) is not { Encoding: { } encoding } header)
+            {
+                continue;
+            }
+
             pictures[url] = new DocumentImage(encoding, content, header.Width * PointsPerPixel, header.Height * PointsPerPixel)
             {
                 PixelWidth = header.Width,

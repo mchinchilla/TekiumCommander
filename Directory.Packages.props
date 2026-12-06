@@ -24,8 +24,8 @@
          runtime reflection. Its decoders read synchronously, so the plugin runs it on a thread of its own. -->
     <PackageVersion Include="SharpCompress" Version="1.0.0" />
     <!-- Markdown viewer plugin only (docs/adr/0051). BSD-2-Clause. Its net10.0 build has no dependencies and declares
-         IsTrimmable and IsAotCompatible; the only Activator in it is the generic new() of Use<T>() for extensions. No
-         runtime reflection. It stops a document nested too deep with an ArgumentException instead of overflowing. -->
+         IsTrimmable and IsAotCompatible, so the trimming analyzers accept it. It stops a document nested too deep with an
+         ArgumentException instead of overflowing the stack. -->
     <PackageVersion Include="Markdig" Version="1.6.0" />
     <!-- PDFium, native, for the PDF viewer plugin (docs/adr/0037). Apache-2.0; one package per OS. -->
     <PackageVersion Include="bblanchon.PDFium.macOS" Version="160.0.8193" />
