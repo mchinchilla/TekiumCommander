@@ -35,7 +35,7 @@ un fondo.
 
   El marco de foco blanco se quita. Qué panel tiene el teclado lo dicen el tinte y el borde del panel.
 - **Filas marcadas:** el mismo matiz de destino, más claro (`TcTargetLight`, `#B69CFF`), para que se lea también sobre
-  el tinte del cursor.
+  el tinte del cursor. *Reemplazado por ADR 0050: ahora son rojas (`TcMark`, `#FF8585`).*
 - **Encabezados de columna:** etiquetas discretas, en color apagado y 12 px; la flecha de orden lleva el acento.
 - **Teclas de función:** chips planos.
 - **Barra de herramientas y franja de progreso:** la misma capa que los paneles, redondeadas.

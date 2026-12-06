@@ -471,7 +471,7 @@ tocar el núcleo.
 | `TcPanel` | `#1A1B22` | Capa de paneles y franjas (ADR 0027) |
 | `TcField` | `#121319` | Cajas de texto dentro de un panel |
 | `TcHairline` | `#2A2C37` | Líneas finas, borde del panel inactivo |
-| `TcTargetLight` | `#B69CFF` | Filas marcadas: se lee también sobre el cursor |
+| `TcMark` | `#FF8585` | Filas marcadas y su conteo, en rojo como en Total Commander: 4,5:1 también sobre el cursor (ADR 0050) |
 
 Tipografía: Space Grotesk (marca, 300 + 700), Inter (interfaz y nombres), OpenMono (rutas y tamaños, incluida en la
 app, Regular + SemiBold; ADR 0027). Sin ligaduras ni sustituciones contextuales: un nombre se dibuja como está escrito.

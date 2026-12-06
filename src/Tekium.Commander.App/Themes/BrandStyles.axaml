@@ -60,7 +60,7 @@
   <Style Selector="Border.panel.active ListBox.files ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{StaticResource TcCursorBrush}" />
   </Style>
-  <!-- Marked for the next operation (docs/adr/0014): the target hue, so marks stand apart from the cursor row. -->
+  <!-- Marked for the next operation (docs/adr/0014): red (docs/adr/0050), so marks stand apart from the cursor row. -->
   <Style Selector="ListBox.files Grid.marked TextBlock">
     <Setter Property="Foreground" Value="{StaticResource TcMarkBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />

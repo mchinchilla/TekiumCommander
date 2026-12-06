@@ -17,7 +17,7 @@
       <Border DockPanel.Dock="Bottom" Classes="status">
         <StackPanel Spacing="2">
           <TextBlock Text="{Binding Summary}" Foreground="{StaticResource TcMutedBrush}" />
-          <TextBlock Text="{Binding MarkedSummary}" Foreground="{StaticResource TcTargetBrush}" IsVisible="{Binding HasMarks}" />
+          <TextBlock Text="{Binding MarkedSummary}" Foreground="{StaticResource TcMarkBrush}" IsVisible="{Binding HasMarks}" />
           <!-- Typing ahead (docs/adr/0026): the typed text itself, no label; marked when no name starts with it. -->
           <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding TypedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
             <PathIcon Data="{StaticResource TcSearchGlyph}" Foreground="{StaticResource TcAccentBrush}" Width="12" Height="12" />

@@ -12,7 +12,8 @@
   <Color x:Key="TcPanel">#1A1B22</Color>
   <Color x:Key="TcField">#121319</Color>
   <Color x:Key="TcHairline">#2A2C37</Color>
-  <Color x:Key="TcTargetLight">#B69CFF</Color>
+  <!-- Marked rows (docs/adr/0050): red, as in Total Commander; light enough for 4.5:1 on the cursor's cyan tint. -->
+  <Color x:Key="TcMark">#FF8585</Color>
   <SolidColorBrush x:Key="TcPanelBrush" Color="{StaticResource TcPanel}" />
   <SolidColorBrush x:Key="TcFieldBrush" Color="{StaticResource TcField}" />
   <SolidColorBrush x:Key="TcHairlineBrush" Color="{StaticResource TcHairline}" />
@@ -45,8 +46,7 @@
   <StreamGeometry x:Key="TcSettingsGlyph">M3,5 L21,5 L21,7 L3,7 Z M3,11 L21,11 L21,13 L3,13 Z M3,17 L21,17 L21,19 L3,19 Z M6,3 L10,3 L10,9 L6,9 Z M14,9 L18,9 L18,15 L14,15 Z M8,15 L12,15 L12,21 L8,21 Z</StreamGeometry>
   <StreamGeometry x:Key="TcParentGlyph">M12,3 L20,12 L15,12 L15,21 L9,21 L9,12 L4,12 Z</StreamGeometry>
   <SolidColorBrush x:Key="TcTargetBrush" Color="{StaticResource TcTarget}" />
-  <!-- Marked rows: the target hue, lighter, so it reads on the cursor's cyan tint too. -->
-  <SolidColorBrush x:Key="TcMarkBrush" Color="{StaticResource TcTargetLight}" />
+  <SolidColorBrush x:Key="TcMarkBrush" Color="{StaticResource TcMark}" />
   <SolidColorBrush x:Key="TcMutedBrush" Color="#8A8D99" />
   <!-- Toolbar (docs/adr/0033): one 24-unit grid, filled shapes with even-odd holes, like the glyphs above. Back and
        forward point along the reading direction: RTL mirrors them with the rest of the window. -->

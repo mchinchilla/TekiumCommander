@@ -36,6 +36,15 @@ fotos. El usuario lo pidió, y después también invertir y marcar todo.
 - **Rige la regla de ADR 0014: solo lo que se ve.** Se recorre la vista, así que lo que oculta el filtro o el
   interruptor de ocultos no se marca, y `..` nunca.
 
+### Color de las marcas
+
+- **Las filas marcadas y el conteo «N seleccionados» son rojos**, como en Total Commander, a pedido del usuario. Antes
+  eran del morado de destino (ADR 0027).
+- El tono es `TcMark`, `#FF8585`: el rojo más saturado que mantiene 4,5:1 (AA) sobre el tinte cian del cursor, donde
+  una fila marcada es más difícil de leer. Contraste: 7,3:1 sobre el panel, 4,6:1 sobre el cursor activo y 5,8:1
+  sobre el inactivo. Un rojo puro como `#EF4444` queda en 2,8:1 sobre el cursor.
+- Sigue en seminegrita: la marca no depende solo del color.
+
 ## Rendimiento
 
 Una pasada sobre la vista con `SortedView.NameAt` (span, sin cadena por fila) y la búsqueda alternativa del
