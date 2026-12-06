@@ -54,9 +54,13 @@ jobs:
       - run: brew list zstd >/dev/null 2>&1 || brew install zstd   # deltas need it (docs/adr/0032)
       - run: dotnet tool restore
       - name: Previous release, for deltas
+        # With the workflow's token: anonymous calls share the runner's IP limit, and on 2026-12-06 macOS got
+        # "403 rate limit exceeded" and published no deltas. Read-only use; the job already has contents: write.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           for arch in arm64 x64; do
-            dotnet vpk download github --repoUrl "$REPO_URL" --channel "osx-$arch" --outputDir "artifacts/macos/$arch/releases" \
+            dotnet vpk download github --repoUrl "$REPO_URL" --token "$GITHUB_TOKEN" --channel "osx-$arch" --outputDir "artifacts/macos/$arch/releases" \
               || echo "No previous osx-$arch release: full package only"
           done
       - run: packaging/macos/build.sh arm64
@@ -129,9 +133,13 @@ jobs:
           global-json-file: global.json
       - run: dotnet tool restore
       - name: Previous release, for deltas
+        # With the workflow's token: anonymous calls share the runner's IP limit, and on 2026-12-06 macOS got
+        # "403 rate limit exceeded" and published no deltas. Read-only use; the job already has contents: write.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           for arch in x64 arm64; do
-            dotnet vpk download github --repoUrl "$REPO_URL" --channel "win-$arch" --outputDir "artifacts/windows/$arch/releases" \
+            dotnet vpk download github --repoUrl "$REPO_URL" --token "$GITHUB_TOKEN" --channel "win-$arch" --outputDir "artifacts/windows/$arch/releases" \
               || echo "No previous win-$arch release: full package only"
           done
       - run: packaging/windows/build.sh x64
@@ -164,9 +172,13 @@ jobs:
           global-json-file: global.json
       - run: dotnet tool restore
       - name: Previous release, for deltas
+        # With the workflow's token: anonymous calls share the runner's IP limit, and on 2026-12-06 macOS got
+        # "403 rate limit exceeded" and published no deltas. Read-only use; the job already has contents: write.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           for arch in x64 arm64; do
-            dotnet vpk download github --repoUrl "$REPO_URL" --channel "linux-$arch" --outputDir "artifacts/linux/$arch/releases" \
+            dotnet vpk download github --repoUrl "$REPO_URL" --token "$GITHUB_TOKEN" --channel "linux-$arch" --outputDir "artifacts/linux/$arch/releases" \
               || echo "No previous linux-$arch release: full package only"
           done
       - run: packaging/linux/build.sh x64
