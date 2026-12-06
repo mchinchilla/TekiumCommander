@@ -20,8 +20,10 @@ un nombre nuevo. El usuario pidió renombrar la entrada seleccionada, con un ata
   es otra herramienta (renombrado múltiple) y queda fuera.
 - Sobre `..` no hace nada. Dentro de un archivo comprimido se rechaza como cualquier escritura (ADR 0017).
 - **Como las demás teclas de archivos**, no actúa mientras se escribe en la barra de ruta, en Filtrar o en un diálogo.
-- **Sin botón en la barra.** Shift+F8 tampoco lo tiene, y no hay menú de operaciones. Agregarlo después es un bit más
-  en `ToolbarButtons` y la lista `offered` del ADR 0044 lo muestra a quien ya tenía la barra configurada.
+- **Botón en la barra** (agregado a pedido del usuario), entre Mover y Nueva carpeta, con el título del diálogo como
+  etiqueta y Shift+F6 en el tooltip. Es el bit `Rename` de `ToolbarButtons` (`"rename"` en `settings.json`); la lista
+  `offered` del ADR 0044 lo muestra también a quien ya tenía la barra configurada. El ícono es un campo de texto con
+  el cursor de escritura.
 
 ### 2. El diálogo
 

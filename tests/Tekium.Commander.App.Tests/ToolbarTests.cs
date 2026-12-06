@@ -33,7 +33,7 @@ public sealed class ToolbarTests
             .Select(c => c is Button b ? b.Name! : "|").ToArray()));
 
         Assert.Equal(
-            ["ToolBack", "ToolForward", "ToolUp", "ToolRefresh", "ToolConnections", "|", "ToolCopy", "ToolMove", "ToolNewFolder", "ToolDelete", "|", "ToolPack", "ToolUnpack", "ToolTestArchives", "|", "ToolUndo"],
+            ["ToolBack", "ToolForward", "ToolUp", "ToolRefresh", "ToolConnections", "|", "ToolCopy", "ToolMove", "ToolRename", "ToolNewFolder", "ToolDelete", "|", "ToolPack", "ToolUnpack", "ToolTestArchives", "|", "ToolUndo"],
             items);
     }
 
@@ -81,8 +81,43 @@ public sealed class ToolbarTests
             return (count, Toolbar(harness).Children.Count);
         });
 
-        Assert.Equal(16, shown);
+        Assert.Equal(17, shown);
         Assert.Equal(0, hidden);
+    }
+
+    /// <summary>docs/adr/0053: the button asks what Shift+F6 asks, about the entry under the cursor, and renames it.</summary>
+    [Fact]
+    public async Task TheRenameButtonRenamesTheEntryUnderTheCursor()
+    {
+        var fs = new Tekium.Commander.Testing.MemoryFileSystem();
+        fs.AddDirectory("/here");
+        fs.AddFile("/here/notes.txt", "n");
+
+        string offered = await KeyboardTests.Session().Dispatch(
+            async () =>
+            {
+                using var harness = new WindowHarness(fs, fs.Path("/here"), Shown);
+                await harness.ShowAsync();
+                Window window = harness.Window;
+                harness.ViewModel.Left.SelectedIndex = 1;   // notes.txt
+                Snapshots.Save(window, "toolbar-rename");
+                Click(harness, "ToolRename");
+                await WindowHarness.Until(() => window.OwnedWindows.Count == 1 && window.OwnedWindows[0].IsVisible);
+                Window dialog = window.OwnedWindows[0];
+                TextBox box = dialog.FindControl<TextBox>("InputBox")!;
+                await WindowHarness.Until(() => box.IsFocused);
+                string text = box.Text ?? string.Empty;
+                box.SelectionStart = 0;
+                box.SelectionEnd = 5;
+                dialog.KeyTextInput("ideas");
+                dialog.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                await WindowHarness.Until(() => window.OwnedWindows.Count == 0 && fs.Exists("/here/ideas.txt"));
+                return text;
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal("notes.txt", offered);
+        Assert.False(fs.Exists("/here/notes.txt"));
     }
 
     [Fact]

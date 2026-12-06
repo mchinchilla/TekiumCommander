@@ -324,6 +324,7 @@ internal sealed partial class MainWindow : Window
         AddGroup(toolbar, [
             (ToolbarButtons.Copy, "TcCopyGlyph", _viewModel.CopyCommand, "F5"),
             (ToolbarButtons.Move, "TcMoveGlyph", _viewModel.MoveCommand, "F6"),
+            (ToolbarButtons.Rename, "TcRenameGlyph", _viewModel.RenameCommand, mac ? "⇧F6" : "Shift+F6"),
             (ToolbarButtons.NewFolder, "TcNewFolderGlyph", _viewModel.NewFolderCommand, "F7"),
             (ToolbarButtons.Delete, "TcDeleteGlyph", _viewModel.DeleteCommand, "F8"),
         ]);

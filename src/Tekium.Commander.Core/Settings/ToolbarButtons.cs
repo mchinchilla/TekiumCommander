@@ -19,4 +19,5 @@ internal enum ToolbarButtons
     TestArchives = 1 << 10,
     Undo = 1 << 11,
     Connections = 1 << 12,
+    Rename = 1 << 13,
 }
