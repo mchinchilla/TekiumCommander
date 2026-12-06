@@ -104,6 +104,20 @@ internal sealed class OperationDialogs(RowFormat format)
             HasInput = true,
         };
 
+    /// <summary>+ and − (docs/adr/0050): the pattern, how to write one, and whether folders count.</summary>
+    public DialogViewModel MarkPattern(bool mark, string suggestion, bool folders) =>
+        new(
+            mark ? Strings.DialogMarkTitle : Strings.DialogUnmarkTitle,
+            mark ? Strings.DialogMarkPrompt : Strings.DialogUnmarkPrompt,
+            [Go(Strings.DialogOk), Stop(Strings.DialogCancel)])
+        {
+            Lines = [Strings.DialogMarkHint],
+            HasInput = true,
+            Input = suggestion,
+            ForAllLabel = Strings.DialogMarkFolders,
+            ForAll = folders,
+        };
+
     public DialogViewModel Delete(DeleteKind kind, int count) => kind switch
     {
         // To the trash is undoable: Enter may confirm it.

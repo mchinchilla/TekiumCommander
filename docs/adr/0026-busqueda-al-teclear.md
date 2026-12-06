@@ -44,6 +44,8 @@ la lista. El panel no lo hacía: lo más cercano era el filtro (la caja junto a 
   - sin ella, marca como siempre (ADR 0014);
   - una búsqueda no puede empezar con espacio en blanco. Así, si una plataforma entrega igual el texto de un Space ya
     usado para marcar, no arranca una búsqueda que impida marcar el siguiente.
+- **`+` y `-`:** con una búsqueda en curso son parte del nombre; sin ella marcan y desmarcan por patrón (ADR 0050) y
+  no empiezan una búsqueda.
 - **Backspace:** con una búsqueda en curso borra el último carácter tal como se ve (un elemento de texto entero, no
   media pareja UTF-16); sin ella, sube de carpeta como siempre.
 - **Esc** termina la búsqueda.

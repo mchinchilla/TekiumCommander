@@ -43,6 +43,12 @@ internal sealed class WindowPrompts(Window owner, RowFormat format) : IOperation
         return answer.Choice == OperationDialogs.Accept ? answer.Input : null;
     }
 
+    public async Task<MarkChoice?> AskMarkPatternAsync(bool mark, string suggestion, bool folders)
+    {
+        DialogAnswer answer = await ShowAsync(_dialogs.MarkPattern(mark, suggestion, folders));
+        return answer.Choice == OperationDialogs.Accept ? new MarkChoice(answer.Input ?? string.Empty, answer.ForAll) : null;
+    }
+
     public async Task<bool> ConfirmDeleteAsync(DeleteKind kind, int count) =>
         (await ShowAsync(_dialogs.Delete(kind, count))).Choice == OperationDialogs.Accept;
 

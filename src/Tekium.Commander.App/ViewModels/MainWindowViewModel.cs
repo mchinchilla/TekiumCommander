@@ -8,6 +8,7 @@ using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
 using Tekium.Commander.App.Startup;
 using Tekium.Commander.App.Viewing;
+using Tekium.Commander.Core.Listing;
 using Tekium.Commander.Core.Localization;
 using Tekium.Commander.Core.Settings;
 
@@ -20,6 +21,11 @@ namespace Tekium.Commander.App.ViewModels;
 internal sealed partial class MainWindowViewModel : ObservableObject
 {
     private readonly LanguageCatalogs _catalogs;
+
+    /// <summary>The last pattern + or − used, offered again (docs/adr/0050); for this session only.</summary>
+    private string _markPattern = "*";
+
+    private bool _markFolders;
     private bool _showingSaved;
 
     public MainWindowViewModel(PanelViewModel left, PanelViewModel right, OperationsViewModel operations, RowFormat format, LanguageCatalogs catalogs, SettingsViewModel settings, UpdatesViewModel? updates = null, ViewersViewModel? viewers = null)
@@ -324,6 +330,29 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
     [RelayCommand]
     public Task NewFolder() => Operations.NewFolderAsync(Active, Inactive);
+
+    /// <summary>
+    /// + and − (docs/adr/0050): asks for a pattern and marks (or unmarks) the active panel's shown entries that match.
+    /// The dialog starts with the last pattern and check box of this session, so + then Enter repeats it.
+    /// </summary>
+    public async Task MarkByPatternAsync(bool mark)
+    {
+        if (Operations.Prompts is not { } prompts)
+        {
+            return;
+        }
+
+        PanelViewModel panel = Active;
+        if (await prompts.AskMarkPatternAsync(mark, _markPattern, _markFolders) is not { } choice
+            || !MarkPattern.TryParse(choice.Pattern, out MarkPattern? pattern))
+        {
+            return;
+        }
+
+        _markPattern = choice.Pattern.Trim();
+        _markFolders = choice.Folders;
+        panel.MarkMatching(pattern, mark, choice.Folders);
+    }
 
     [RelayCommand]
     public Task Delete() => Operations.DeleteAsync(Active, Inactive, permanent: false);

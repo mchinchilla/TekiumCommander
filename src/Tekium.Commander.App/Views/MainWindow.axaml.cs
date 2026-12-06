@@ -608,10 +608,20 @@ internal sealed partial class MainWindow : Window
     /// Printable text typed anywhere but a text box goes to the active panel's search (docs/adr/0026). Text, not keys:
     /// it arrives composed (dead keys, Option combinations, input methods) and in the keyboard's own layout.
     /// </summary>
-    private void OnTextInputTunnel(object? sender, TextInputEventArgs e)
+    private async void OnTextInputTunnel(object? sender, TextInputEventArgs e)
     {
         if (_viewModel is null || e.Source is TextBox || string.IsNullOrEmpty(e.Text))
         {
+            return;
+        }
+
+        // + and − mark and unmark by pattern (docs/adr/0050): the character, not the key, so it works on every layout
+        // and on the numeric keypad. While typing ahead they are part of the name, as Space is.
+        if (e.Text is "+" or "-" && !_viewModel.Active.IsTypingAhead)
+        {
+            e.Handled = true;
+            await _viewModel.MarkByPatternAsync(mark: e.Text == "+");
+            ActiveView.FocusRows();
             return;
         }
 

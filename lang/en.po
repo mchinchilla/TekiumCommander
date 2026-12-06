@@ -368,6 +368,36 @@ msgctxt "dialog.new_folder.prompt"
 msgid "Name of the new folder:"
 msgstr ""
 
+#. Mark-by-pattern dialog title (the + key)
+msgctxt "dialog.mark.title"
+msgid "Mark"
+msgstr ""
+
+#. Mark-by-pattern dialog
+msgctxt "dialog.mark.prompt"
+msgid "Mark the names that match:"
+msgstr ""
+
+#. Unmark-by-pattern dialog title (the - key)
+msgctxt "dialog.unmark.title"
+msgid "Unmark"
+msgstr ""
+
+#. Unmark-by-pattern dialog
+msgctxt "dialog.unmark.prompt"
+msgid "Unmark the names that match:"
+msgstr ""
+
+#. Mark and unmark dialogs: how to write a pattern; keep * ? and ; as they are
+msgctxt "dialog.mark.hint"
+msgid "* stands for any text and ? for one character; separate several patterns with ;. Without * or ?, any name containing the text matches."
+msgstr ""
+
+#. Mark and unmark dialogs: check box
+msgctxt "dialog.mark.folders"
+msgid "Folders too"
+msgstr ""
+
 #. Delete (to trash) dialog title
 msgctxt "dialog.delete.title"
 msgid "Move to trash"

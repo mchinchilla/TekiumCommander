@@ -237,6 +237,46 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Marks (or unmarks) every shown entry whose name matches (docs/adr/0050): + and −. Only what the view shows, so
+    /// the filter and the hidden switch hold, and never "..". Folders only when asked, as in other commanders.
+    /// One pass over the view: a string is made only for a name newly marked.
+    /// </summary>
+    /// <returns>How many entries changed.</returns>
+    public int MarkMatching(MarkPattern pattern, bool mark, bool folders)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+        if (_listing is null || _view is null)
+        {
+            return 0;
+        }
+
+        EndTypeAhead();
+        int before = _marked.Count;
+        HashSet<string>.AlternateLookup<ReadOnlySpan<char>> lookup = _marked.GetAlternateLookup<ReadOnlySpan<char>>();
+        for (int i = 0; i < _view.Count && (mark || _marked.Count > 0); i++)
+        {
+            ReadOnlySpan<char> name = _view.NameAt(i);
+            if ((!folders && _listing[_view.ListingIndex(i)].IsDirectory) || !pattern.Matches(name))
+            {
+                continue;
+            }
+
+            if (mark)
+            {
+                lookup.Add(name);
+            }
+            else
+            {
+                lookup.Remove(name);
+            }
+        }
+
+        Rows.RefreshRealizedMarks();
+        MarkedCount = _marked.Count;
+        return Math.Abs(_marked.Count - before);
+    }
+
+    /// <summary>
     /// Adds <paramref name="text"/> to the search and moves the cursor to the first name starting with it, or to the
     /// next one when the same character is typed again (docs/adr/0026). The parent row is never a match.
     /// </summary>

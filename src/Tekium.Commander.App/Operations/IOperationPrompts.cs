@@ -37,6 +37,13 @@ internal interface IOperationPrompts
     /// <returns>The name, or null when cancelled.</returns>
     Task<string?> AskFolderNameAsync();
 
+    /// <summary>The names to mark (+) or unmark (−) in the active panel (docs/adr/0050).</summary>
+    /// <param name="mark">True for +, false for −.</param>
+    /// <param name="suggestion">Pre-filled and selected: the last pattern, or <c>*</c>.</param>
+    /// <param name="folders">The check box as it starts.</param>
+    /// <returns>The choice, or null when cancelled.</returns>
+    Task<MarkChoice?> AskMarkPatternAsync(bool mark, string suggestion, bool folders);
+
     /// <returns>True to go ahead.</returns>
     Task<bool> ConfirmDeleteAsync(DeleteKind kind, int count);
 

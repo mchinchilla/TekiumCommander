@@ -66,6 +66,14 @@ internal sealed class ScriptedPrompts : IOperationPrompts
         return Task.FromResult(Next(FolderNames));
     }
 
+    public Queue<MarkChoice?> MarkPatterns { get; } = new();
+
+    public Task<MarkChoice?> AskMarkPatternAsync(bool mark, string suggestion, bool folders)
+    {
+        Asked.Add($"{(mark ? "mark" : "unmark")} {suggestion} {folders}");
+        return Task.FromResult(Next(MarkPatterns));
+    }
+
     public Task<bool> ConfirmDeleteAsync(DeleteKind kind, int count)
     {
         Asked.Add($"delete {kind} {count}");
