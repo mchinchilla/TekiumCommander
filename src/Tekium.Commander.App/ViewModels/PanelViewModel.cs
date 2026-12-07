@@ -67,6 +67,20 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// <summary>Its tab was closed: whatever still asks it to list (an operation ending) lists nothing.</summary>
     private bool _disposed;
 
+    /// <summary>The OS watch on the folder shown, while it is on screen (docs/adr/0054).</summary>
+    private PanelWatch? _watch;
+
+    /// <summary>Its tab went off screen: it follows nothing until shown again, which lists it again anyway.</summary>
+    private bool _offScreen;
+
+    /// <summary>An operation of the app runs: it follows nothing, and the operation lists it again when it ends.</summary>
+    private bool _held;
+
+    /// <summary>It was following, or would have, when the hold began: it follows again when the hold ends.</summary>
+    private bool _resume;
+
+    private Task _followed = Task.CompletedTask;
+
     /// <summary>Every module loaded: file systems, remote schemes, archive formats.</summary>
     public ModuleCatalog Catalog => _catalog;
 
@@ -82,10 +96,67 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// <summary>Raised after new rows are shown and the selection is set, so the view can focus the cursor row.</summary>
     public event EventHandler? RowsShown;
 
+    /// <summary>
+    /// The rows just shown came from a change made outside (docs/adr/0054), not from the user: the view keeps where it
+    /// was scrolled instead of bringing the cursor row into sight.
+    /// </summary>
+    public bool RowsShownForChange { get; private set; }
+
+    /// <summary>Set while a listing for a change made outside is shown.</summary>
+    private bool _showingChange;
+
     public Strings Strings => _format.Strings;
 
     /// <summary>The clock the pause between typed keys is measured with; tests move it by hand.</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;
+
+    /// <summary>
+    /// A change outside lists the folder again once no notice has come for this long (docs/adr/0054): a burst (an
+    /// unpack, a <c>git checkout</c>) is one listing, not one per file.
+    /// </summary>
+    public TimeSpan WatchQuiet { get; init; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    /// A burst that never pauses (a copy into the folder, a log written all the time) still lists again after this
+    /// long, or after 20 times what the last listing took, whichever is longer, so listing takes at most 5% of the time.
+    /// </summary>
+    public TimeSpan WatchLongest { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// While an operation of the app runs (docs/adr/0054): every change is its own, and it lists both panels again when it
+    /// ends, so following would only list twice; on Windows the watch's open handle could also stop it from renaming or
+    /// deleting a folder above the one shown. When the hold ends, the operation's own listing starts a new watch.
+    /// </summary>
+    public bool HoldWatch
+    {
+        get => _held;
+        set
+        {
+            if (_held == value)
+            {
+                return;
+            }
+
+            _held = value;
+            if (value)
+            {
+                _resume |= _watch is not null;
+                StopWatching();
+            }
+            else if (_resume && SynchronizationContext.Current is { } ui)
+            {
+                // After the operation's own listing has started, if it lists this panel at all (a test of archives, a
+                // cancelled question do not): only then is one needed here.
+                ui.Post(static state => ((PanelViewModel)state!).Resume(), this);
+            }
+        }
+    }
+
+    /// <summary>Whether the folder shown is followed for changes made outside (docs/adr/0054). For tests.</summary>
+    public bool IsWatching => _watch is not null;
+
+    /// <summary>Completes when the last change followed has been listed again. For tests.</summary>
+    public Task Followed => _followed;
 
     /// <summary>What has been typed ahead, shown under the rows while the search lasts; empty otherwise.</summary>
     [ObservableProperty]
@@ -465,7 +536,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// </summary>
     public PanelViewModel Twin()
     {
-        var twin = new PanelViewModel(_catalog, _format) { Time = Time, ShowHidden = ShowHidden };
+        var twin = new PanelViewModel(_catalog, _format) { Time = Time, ShowHidden = ShowHidden, WatchQuiet = WatchQuiet, WatchLongest = WatchLongest, HoldWatch = HoldWatch };
         twin.UseSort(_sort);
         return twin;
     }
@@ -661,6 +732,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _disposed = true;
+        StopWatching();
         _format.Strings.LanguageChanged -= OnLanguageChanged;
         if (_early is not null)
         {
@@ -683,6 +755,19 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(MarkedSummary));
         OnPropertyChanged(nameof(HasMarks));
+    }
+
+    /// <summary>
+    /// Off screen it stops following: a hidden tab costs no watch, and showing it lists it again (docs/adr/0041). On
+    /// screen again, the listing that follows starts a new watch.
+    /// </summary>
+    partial void OnIsCurrentTabChanged(bool value)
+    {
+        _offScreen = !value;
+        if (!value)
+        {
+            StopWatching();
+        }
     }
 
     partial void OnSelectedIndexChanged(int value)
@@ -739,10 +824,20 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 #pragma warning disable CA2000
         var loading = new CancellationTokenSource();
 #pragma warning restore CA2000
-        _early = new EarlyLoad(path, _sort, ShowHidden, FilterText, loading, Fetch(provider, path, _sort, Filter, _format.Collation, namesFirst: true, loading.Token));
+        _early = new EarlyLoad(path, _sort, ShowHidden, FilterText, loading, Fetch(provider, path, _sort, Filter, _format.Collation, namesFirst: true, watch: true, loading.Token));
     }
 
-    private async Task NavigateAsync(VfsPath path, bool record, string? focus = null, int fallbackIndex = 0)
+    /// <summary>Lists <paramref name="path"/> and shows it, unless a newer navigation supersedes it.</summary>
+    /// <param name="path">Folder to list.</param>
+    /// <param name="record">Whether it goes into the history.</param>
+    /// <param name="focus">Name for the cursor; by default the folder just left, when going up.</param>
+    /// <param name="fallbackIndex">Cursor row when that name is not there.</param>
+    /// <param name="follow">
+    /// Listing again for a change made outside (docs/adr/0054), which the user did not ask for: the full listing at once
+    /// (no names-only first look whose sizes and dates would blink), and the cursor kept where it is when the listing
+    /// arrives, not where it was when it was asked for.
+    /// </param>
+    private async Task NavigateAsync(VfsPath path, bool record, string? focus = null, int fallbackIndex = 0, bool follow = false)
     {
         if (_disposed)
         {
@@ -767,6 +862,9 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
         var loading = early?.Loading ?? new CancellationTokenSource();
         _loading = loading;
+
+        // A location typed in the bar and not sent: a listing nobody asked for leaves it there.
+        string? typed = follow && Location != VfsPaths.Display(_path) ? Location : null;
         string? focusName = focus ?? (VfsPaths.TryGetParent(_path, out VfsPath parent, out string? child) && parent == path ? child : null);
         Location = VfsPaths.Display(path);
         State = new PanelLoading();
@@ -775,12 +873,28 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         if (!_catalog.TryGetFileSystem(path.Scheme, out IFileSystemProvider? provider))
         {
             Trace.TraceWarning("panel: no provider for scheme '{0}'", path.Scheme);
-            Arrive(path, record, null, null, new PanelNoProvider(path.Scheme), null, 0);
+            Arrive(path, record, null, null, new PanelNoProvider(path.Scheme), null, 0, null);
             return;
         }
 
-        PanelFetch fetch = await (early?.Work ?? Fetch(provider, path, _sort, Filter, _format.Collation, namesFirst: true, loading.Token));
-        if (!Show(fetch, path, record, focusName, loading, fallbackIndex))
+        // The folder already followed keeps its watch; any other gets one, started before it is read.
+        bool watch = !_offScreen && !_held && _watch?.Path != path;
+        PanelFetch fetch = await (early?.Work ?? Fetch(provider, path, _sort, Filter, _format.Collation, namesFirst: !follow, watch, loading.Token));
+        if (follow)
+        {
+            focusName = (uint)SelectedIndex < (uint)Rows.Count ? Rows[SelectedIndex].Name : null;
+            fallbackIndex = Math.Max(SelectedIndex, 0);
+        }
+
+        _showingChange = follow;
+        bool shown = Show(fetch, path, record, focusName, loading, fallbackIndex);
+        _showingChange = false;
+        if (typed is not null && _path == path)
+        {
+            Location = typed;
+        }
+
+        if (!shown)
         {
             return;
         }
@@ -799,7 +913,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     private async Task CompleteAsync(IFileSystemProvider provider, VfsPath path, CancellationTokenSource loading)
     {
         int generation = _viewGeneration;
-        PanelFetch fetch = await Fetch(provider, path, _sort, Filter, _format.Collation, namesFirst: false, loading.Token);
+        PanelFetch fetch = await Fetch(provider, path, _sort, Filter, _format.Collation, namesFirst: false, watch: false, loading.Token);
         string? keep = (uint)SelectedIndex < (uint)Rows.Count ? Rows[SelectedIndex].Name : null;
         bool resort = generation != _viewGeneration;
         if (Show(fetch, path, record: false, keep, loading, Math.Max(SelectedIndex, 0)) && resort)
@@ -818,6 +932,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             // A newer navigation superseded this one: drop whatever came back.
             fetch.View?.Dispose();
             ListingOf(result)?.Dispose();
+            fetch.Watch?.Dispose();
             return false;
         }
 
@@ -836,6 +951,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
         if (result.Value is Cancelled)
         {
+            fetch.Watch?.Dispose();
             return false;
         }
 
@@ -844,7 +960,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             Trace.TraceWarning("panel: listing {0} ended as {1}", path, result.Value?.GetType().Name);
         }
 
-        Arrive(path, record, listing, fetch.View, state, focusName, fallbackIndex);
+        Arrive(path, record, listing, fetch.View, state, focusName, fallbackIndex, fetch.Watch);
         return true;
     }
 
@@ -853,10 +969,13 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// <paramref name="namesFirst"/>: ask for names first and keep them as a provisional first look when the directory is
     /// large and the order needs no metadata; otherwise go on to the full listing in the same job (docs/adr/0012).
     /// </summary>
-    private static Task<PanelFetch> Fetch(IFileSystemProvider provider, VfsPath path, SortSpec sort, ViewFilter filter, CompareInfo collation, bool namesFirst, CancellationToken cancellationToken) =>
+    /// <paramref name="watch"/>: start following the folder first (docs/adr/0054), so a change made while it is read
+    /// is not lost between the listing and the watch.
+    private static Task<PanelFetch> Fetch(IFileSystemProvider provider, VfsPath path, SortSpec sort, ViewFilter filter, CompareInfo collation, bool namesFirst, bool watch, CancellationToken cancellationToken) =>
         Task.Run(async () =>
         {
             long started = Stopwatch.GetTimestamp();
+            PanelWatch? watching = watch && !cancellationToken.IsCancellationRequested ? PanelWatch.Start(provider, path) : null;
             bool provisional = false;
             ListResult result;
             if (namesFirst)
@@ -880,7 +999,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             long listed = Stopwatch.GetTimestamp();
             DirectoryListing? read = ListingOf(result);
             SortedView? view = read is null ? null : SortedView.Create(read, sort, filter, collation);
-            return new PanelFetch(result, view, started, listed, Stopwatch.GetTimestamp(), provisional);
+            return new PanelFetch(result, view, started, listed, Stopwatch.GetTimestamp(), provisional, watching);
         }, CancellationToken.None);
 
     /// <summary>Releases what an abandoned early load brings back, whenever it does.</summary>
@@ -893,14 +1012,16 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
                 {
                     done.Result.View?.Dispose();
                     ListingOf(done.Result.Result)?.Dispose();
+                    done.Result.Watch?.Dispose();
                 }
             },
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
 
-    private void Arrive(VfsPath path, bool record, DirectoryListing? listing, SortedView? view, PanelState state, string? focusName, int fallbackIndex)
+    private void Arrive(VfsPath path, bool record, DirectoryListing? listing, SortedView? view, PanelState state, string? focusName, int fallbackIndex, PanelWatch? watch)
     {
+        Follow(path, listing is not null, watch);
         if (record)
         {
             _history.Visit(path);
@@ -923,6 +1044,116 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         Present(focusName, fallbackIndex);
         State = state;
         Release(previousView, previousListing);
+    }
+
+    /// <summary>
+    /// After a listing: keeps the watch on the same folder, adopts the one started with it, or stops following when
+    /// nothing was listed (a folder gone, refused) or the panel went off screen meanwhile.
+    /// </summary>
+    private void Follow(VfsPath path, bool listed, PanelWatch? watch)
+    {
+        if (watch is null)
+        {
+            if (!listed || _watch?.Path != path)
+            {
+                StopWatching();
+            }
+
+            // Listed during a hold: it follows this folder once the hold ends.
+            _resume |= _held && listed && !_offScreen && _catalog.TryGetFileSystem(path.Scheme, out IFileSystemProvider? provider)
+                && provider is IWatchableFileSystemProvider;
+            return;
+        }
+
+        StopWatching();
+        if (listed && !_offScreen && !_held && !_disposed && SynchronizationContext.Current is { } ui)
+        {
+            _resume = false;
+            _watch = watch;
+            watch.Attach(ui, OnWatchSignal);
+        }
+        else
+        {
+            watch.Dispose();
+        }
+    }
+
+    private void StopWatching()
+    {
+        _watch?.Dispose();
+        _watch = null;
+    }
+
+    /// <summary>The hold ended and nothing has listed this panel since: list it, which starts following again.</summary>
+    private void Resume()
+    {
+        if (!_held && _resume && !_disposed && !_offScreen && _watch is null && _state.Value is PanelReady or PanelPartial)
+        {
+            _resume = false;
+            _followed = RelistAsync();
+        }
+    }
+
+    /// <summary>The first notice of the watch, on the UI thread.</summary>
+    private void OnWatchSignal(PanelWatch watch)
+    {
+        if (!ReferenceEquals(_watch, watch) || watch.Following)
+        {
+            return;
+        }
+
+        watch.Following = true;
+        _followed = FollowChangesAsync(watch);
+    }
+
+    /// <summary>
+    /// Waits for the burst of notices to pause, then lists the folder again as a reload does: cursor and marks kept, and a
+    /// location typed in the bar and not yet sent left there. Not while a navigation is under way or a search is typed
+    /// over the rows, which the listing would end.
+    /// </summary>
+    private async Task FollowChangesAsync(PanelWatch watch)
+    {
+        long first = Time.GetTimestamp();
+        TimeSpan longest = LastLoad.Started == 0 ? WatchLongest : TimeSpan.FromTicks(Math.Max(WatchLongest.Ticks, 20 * Stopwatch.GetElapsedTime(LastLoad.Started, LastLoad.Presented).Ticks));
+        int seen = watch.Changes;
+        while (true)
+        {
+            await Task.Delay(WatchQuiet, Time);
+            if (!ReferenceEquals(_watch, watch))
+            {
+                return;
+            }
+
+            int now = watch.Changes;
+            bool paused = now == seen || Time.GetElapsedTime(first) >= longest;
+            seen = now;
+            bool busy = _state.Value is PanelLoading || IsTypingAhead;
+            if (paused && !busy)
+            {
+                break;
+            }
+        }
+
+        await RelistAsync();
+    }
+
+    /// <summary>
+    /// Lists the folder again for a change made outside, as nobody asked for it (docs/adr/0054); if it is gone, opens the
+    /// nearest one above. A new watch comes with the new listing, started before it is read: the notice may have been
+    /// the end of the old one (the folder deleted, even if made again since under the same name; an overflow), and a
+    /// watch that ended says nothing more.
+    /// </summary>
+    private async Task RelistAsync()
+    {
+        StopWatching();
+        VfsPath at = _path;
+        await NavigateAsync(_path, record: false, follow: true);
+
+        // The folder itself is gone: to the nearest one above that is still there, as a restored tab does.
+        if (_state.Value is PanelNotFound && _path == at && !_disposed && VfsPaths.TryGetParent(at, out VfsPath parent, out _))
+        {
+            await OpenNearestAsync(parent);
+        }
     }
 
     private async Task RefreshViewAsync()
@@ -987,6 +1218,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         Rows = rows;
         SelectedIndex = target;
         Summary = Summarize();
+        RowsShownForChange = _showingChange;
         RowsShown?.Invoke(this, EventArgs.Empty);
     }
 

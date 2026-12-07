@@ -26,6 +26,8 @@ abrían en la carpeta de inicio (o la que llegaba por la línea de comandos).
 - **Al volver a una pestaña, se lee su carpeta otra vez** (`ReloadAsync`, que conserva cursor y marcas).
   - No hay vigilancia de cambios, y una operación solo recarga los dos paneles que se ven. Por eso, sin releer, una
     pestaña de fondo en la misma carpeta quedaría desactualizada.
+  - Enmendado por ADR 0054: la pestaña en pantalla sí sigue los cambios de su carpeta; una de fondo no vigila nada, y
+    por eso se sigue releyendo al mostrarse.
   - Nada se guarda en disco: la invariante de no cachear listados sigue en pie.
 
 ### 2. Teclas y ratón

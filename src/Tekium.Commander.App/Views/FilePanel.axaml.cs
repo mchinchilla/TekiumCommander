@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -120,10 +121,39 @@ internal sealed partial class FilePanel : UserControl
     {
         // Typing in the path or filter box re-sorts on every key: the caret must stay where the user is typing.
         // A listing that completes behind Settings or a question leaves the keyboard there.
-        if (_panel?.IsActive == true && !HasOpenWindowOver() && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox)
+        bool focus = _panel?.IsActive == true && !HasOpenWindowOver() && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox;
+
+        // A change made outside (docs/adr/0054): the user may be reading rows far from the cursor, and nothing they did
+        // asked to see it. The view stays where it was scrolled.
+        if (_panel?.RowsShownForChange == true && RowsList.Scroll is { } scroll)
+        {
+            Vector offset = scroll.Offset;
+            Dispatcher.UIThread.Post(() => KeepView(offset, focus), DispatcherPriority.Loaded);
+            return;
+        }
+
+        if (focus)
         {
             // After layout, so the container for the cursor row exists.
             Dispatcher.UIThread.Post(FocusRows, DispatcherPriority.Loaded);
+        }
+    }
+
+    /// <summary>
+    /// Puts the view back where it was scrolled. The cursor row still takes the keyboard: it is brought into sight to
+    /// exist and be focused, then the view goes back, in the same job, before anything is drawn. The list keeps a focused
+    /// row alive out of sight, so the next arrow moves on from it.
+    /// </summary>
+    private void KeepView(Vector offset, bool focus)
+    {
+        if (focus)
+        {
+            FocusRows();
+        }
+
+        if (RowsList.Scroll is { } scroll)
+        {
+            scroll.Offset = offset;
         }
     }
 

@@ -2,8 +2,10 @@ using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Listing;
+using Tekium.Commander.Abstractions.Watching;
 using Tekium.Commander.FileSystem.Files;
 using Tekium.Commander.FileSystem.Reading;
+using Tekium.Commander.FileSystem.Watching;
 
 namespace Tekium.Commander.FileSystem;
 
@@ -16,7 +18,7 @@ internal sealed class LocalFileSystemProvider(
     IDirectoryReader? names = null,
     ILocalFiles? files = null,
     Func<ILocalFiles, ILocalTrash>? trash = null)
-    : ITrashFileSystemProvider
+    : ITrashFileSystemProvider, IWatchableFileSystemProvider
 {
     private readonly ILocalFiles _files = files ?? LocalFiles.ForCurrentOs();
     private ILocalTrash? _trash;
@@ -62,6 +64,14 @@ internal sealed class LocalFileSystemProvider(
 
     public ValueTask<RestoreResult> RestoreAsync(TrashedEntry entry, CancellationToken cancellationToken) =>
         Local(entry.Original) ? Trash.RestoreAsync(entry, cancellationToken) : default;
+
+    /// <summary>Follows a folder a panel shows (docs/adr/0054).</summary>
+    public WatchResult Watch(VfsPath directory, Action changed)
+    {
+        Local(directory);
+        ArgumentNullException.ThrowIfNull(changed);
+        return LocalDirectoryWatch.Start(directory, changed);
+    }
 
     /// <summary>A path of another scheme reaching this provider is a routing bug, not an I/O result.</summary>
     private static bool Local(VfsPath path) =>

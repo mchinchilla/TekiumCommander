@@ -50,6 +50,13 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         LeftTabs.PropertyChanged += (_, e) => Follow(e, nameof(Left));
         RightTabs.PropertyChanged += (_, e) => Follow(e, nameof(Right));
         Operations = operations;
+        operations.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(OperationsViewModel.IsBusy))
+            {
+                HoldWatches();
+            }
+        };
         Strings = strings;
         _catalogs = catalogs;
         Active = left;
@@ -299,6 +306,28 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         else
         {
             Activate(tab);
+        }
+    }
+
+    /// <summary>
+    /// A question of an operation opened or closed: while one is open no panel follows changes, so the folder the answer
+    /// is about stays the panel's folder (docs/adr/0054).
+    /// </summary>
+    public void QuestionOpen(bool open)
+    {
+        _asking = open;
+        HoldWatches();
+    }
+
+    private bool _asking;
+
+    /// <summary>No panel follows changes while an operation of the app runs or asks something (docs/adr/0054).</summary>
+    private void HoldWatches()
+    {
+        bool hold = Operations.IsBusy || _asking;
+        foreach (PanelViewModel panel in AllPanels)
+        {
+            panel.HoldWatch = hold;
         }
     }
 

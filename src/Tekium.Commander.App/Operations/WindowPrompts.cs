@@ -85,6 +85,14 @@ internal sealed class WindowPrompts(Window owner, RowFormat format) : IOperation
         return cancellationToken.IsCancellationRequested ? new Cancelled() : OperationDialogs.ToSecret(answer);
     }
 
+    private int _open;
+
+    /// <summary>
+    /// Whether a question is open (true) or the last one closed (false). The panels follow nothing meanwhile
+    /// (docs/adr/0054): an operation reads its panel's folder after the answer, and it must still be the one asked about.
+    /// </summary>
+    public Action<bool>? Asking { get; set; }
+
     /// <summary>
     /// One question at a time: a conflict arriving while the user types a target waits, so their Enter never answers a
     /// question they have not read. UI thread only.
@@ -94,6 +102,8 @@ internal sealed class WindowPrompts(Window owner, RowFormat format) : IOperation
         Task previous = _shown;
         var done = new TaskCompletionSource();
         _shown = done.Task;
+        _open++;
+        Asking?.Invoke(true);
         try
         {
             await previous;
@@ -108,6 +118,8 @@ internal sealed class WindowPrompts(Window owner, RowFormat format) : IOperation
         }
         finally
         {
+            _open--;
+            Asking?.Invoke(_open > 0);
             done.SetResult();
         }
     }

@@ -54,7 +54,7 @@ internal sealed partial class MainWindow : Window
         _options = options;
         _plugins = plugins;
         DataContext = viewModel;
-        _prompts = new WindowPrompts(this, viewModel.Format);
+        _prompts = new WindowPrompts(this, viewModel.Format) { Asking = viewModel.QuestionOpen };
         viewModel.Operations.Prompts = _prompts;
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
         AddHandler(TextInputEvent, OnTextInputTunnel, RoutingStrategies.Tunnel);

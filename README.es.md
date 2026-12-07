@@ -59,7 +59,7 @@ Las instrucciones paso a paso para cada sistema están en la página
 - **Dos paneles, teclado primero.** Tab cambia de panel, y cada panel tiene pestañas que se recuerdan entre sesiones.
   F5–F8 copian, mueven, crean y borran; Mayús+F6, F2 o el botón Renombrar de la barra renombran. Se marcan archivos con Insert, Espacio o Mayús+flechas, o un grupo entero por patrón con + (y se desmarca con −); * invierte y Ctrl/⌘+A marca todo. Al escribir un nombre,
   el cursor salta a ese archivo. También hay filtro de la vista e historial para ir atrás y adelante. Enter abre un
-  archivo con su aplicación de siempre.
+  archivo con su aplicación de siempre. Lo que cambia en el disco por otro programa aparece solo en el panel.
 - **Una sola cola de operaciones.** Copiar, mover, borrar y crear carpetas, con progreso, cancelación, resolución de
   conflictos y deshacer. Una copia masiva con conflictos nunca pierde un archivo.
 - **Archivos comprimidos como carpetas.** Con Enter sobre un `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tar.bz2` o
@@ -116,7 +116,7 @@ wiki.
 | Ctrl/⌘+Z | Deshacer |
 | Alt+F5 · Alt+F9 | Empaquetar · Desempaquetar |
 | Alt+Mayús+F9 | Probar archivos comprimidos |
-| Ctrl/⌘+R | Recargar |
+| Ctrl/⌘+R | Recargar (el disco local ya se actualiza solo; útil en SFTP y unidades de red) |
 | Ctrl/⌘+F | Conexiones (servidores SFTP guardados y los hosts de `~/.ssh/config`) |
 | Ctrl/⌘+T · Ctrl/⌘+W | Pestaña nueva · Cerrar pestaña |
 | Ctrl+Tab · Ctrl+Mayús+Tab | Pestaña siguiente · anterior |

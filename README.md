@@ -57,7 +57,8 @@ Step-by-step instructions for each system are in the wiki's
 
 - **Two panels, keyboard first.** Switch panels with Tab; each panel has tabs, remembered between sessions. Copy, move,
   create and delete with F5–F8; rename with Shift+F6, F2 or the toolbar's Rename button. Mark files with Insert, Space or Shift+arrows, or a whole group by pattern with + (and unmark with −); * inverts, Ctrl/⌘+A marks all. Start typing a name to jump to it,
-  filter the view, and go back and forward through your history. Enter opens a file in its usual application.
+  filter the view, and go back and forward through your history. Enter opens a file in its usual application. Changes
+  other programs make on disk show up in the panel by themselves.
 - **One operations queue.** Copy, move, delete and create folders, with progress, cancellation, conflict resolution
   and undo. Bulk copies with conflicts never lose a file.
 - **Archives as folders.** Press Enter on a `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tar.bz2` or `.tar.xz` to browse
@@ -110,7 +111,7 @@ The essentials. On macOS, ⌘ replaces Ctrl and Alt is the ⌥ Option key. The
 | Ctrl/⌘+Z | Undo |
 | Alt+F5 · Alt+F9 | Pack · Unpack |
 | Alt+Shift+F9 | Test archives |
-| Ctrl/⌘+R | Reload |
+| Ctrl/⌘+R | Reload (local folders update by themselves; useful over SFTP and network drives) |
 | Ctrl/⌘+F | Connections (saved SFTP servers and the hosts of `~/.ssh/config`) |
 | Ctrl/⌘+T · Ctrl/⌘+W | New tab · Close tab |
 | Ctrl+Tab · Ctrl+Shift+Tab | Next tab · Previous tab |
