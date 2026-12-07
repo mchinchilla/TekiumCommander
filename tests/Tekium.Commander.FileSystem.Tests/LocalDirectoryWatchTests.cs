@@ -43,6 +43,8 @@ public sealed class LocalDirectoryWatchTests
     [Fact]
     public async Task AFileThatGrowsIsReported()
     {
+        // Windows reports a new size only when its cache writes it to the disk: late, or not within any fixed wait.
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "ReadDirectoryChangesW reports size changes only after the cache is flushed (docs/adr/0054).");
         using var temp = new TempDirectory();
         string log = temp.File("log.txt", 10);
         var notices = new Notices();
@@ -57,6 +59,7 @@ public sealed class LocalDirectoryWatchTests
     [Fact]
     public async Task TheWatchedFolderDeletedIsReported()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "ReadDirectoryChangesW says nothing when the watched folder itself is deleted (docs/adr/0054).");
         using var temp = new TempDirectory();
         string folder = temp.Directory("watched");
         var notices = new Notices();
@@ -71,6 +74,8 @@ public sealed class LocalDirectoryWatchTests
     [Fact]
     public async Task ChangesInsideASubfolderAreNotReported()
     {
+        // Windows reports the subfolder's own time when something inside it is written: one harmless listing more.
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "ReadDirectoryChangesW reports a subfolder whose content was written (docs/adr/0054).");
         using var temp = new TempDirectory();
         string sub = temp.Directory("sub");
         var notices = new Notices();

@@ -78,7 +78,12 @@ public sealed class PanelWatchTests : IDisposable
     {
         _provider.Listings.Answer(new Listed(Listings.With(Here, "a.txt")));
         await _panel.LoadAsync(Here);
-        _provider.Listings.Answer(new Listed(Listings.With(Here, "a.txt", "b.txt")));
+
+        // Notices sent while the first listing starts reach its new watch, and may list once more.
+        for (int i = 0; i < 4; i++)
+        {
+            _provider.Listings.Answer(new Listed(Listings.With(Here, "a.txt", "b.txt")));
+        }
 
         // A notice every 5 ms, more often than the 20 ms pause: still listed once WatchLongest has passed.
         DateTime giveUp = DateTime.UtcNow + TimeSpan.FromSeconds(10);
@@ -89,6 +94,7 @@ public sealed class PanelWatchTests : IDisposable
             await Task.Delay(TimeSpan.FromMilliseconds(5), TestContext.Current.CancellationToken);
         }
 
+        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
         await _panel.Followed;
         Assert.Equal(["..", "a.txt", "b.txt"], Names());
     });

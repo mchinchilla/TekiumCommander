@@ -106,9 +106,21 @@ dicho: «No hay vigilancia de cambios».
 - **Búsqueda indexada (M7):** vigilar todo el disco y reconciliar tras perder eventos es trabajo de `IFileIndex`, no de
   un panel.
 
+## Windows
+
+Lo que se vio en la CI (`windows-latest`), y las tres pruebas de `LocalDirectoryWatchTests` que allí se omiten por eso:
+
+- **El caso del usuario funciona:** las pruebas del panel sobre el disco real pasan, también borrar la carpeta mostrada
+  y crearla otra vez.
+- **Un archivo que crece puede no avisarse a tiempo.** ReadDirectoryChangesW informa un tamaño nuevo cuando la caché lo
+  escribe al disco: un log que crece puede verse con su tamaño viejo hasta el siguiente aviso o Ctrl+R.
+- **Borrar la carpeta vigilada no siempre se avisa** a nivel del watcher (la prueba aislada no recibió nada en 10 s),
+  aunque en la del panel sí se siguió. Si no llega, el panel queda en la carpeta borrada hasta Ctrl+R.
+- **Escribir dentro de una subcarpeta sí se avisa** (cambia la hora de la subcarpeta): una relectura de más, inofensiva.
+
 ## Sin verificar
 
-- **Windows**, porque no hay una máquina con Windows:
+- **Windows**, en lo que la CI no prueba:
   - el handle de una carpeta vigilada podría impedir renombrar o borrar una carpeta superior desde otro programa, o
     expulsar la unidad;
   - un desbordamiento del búfer (8 KB) llega como `Error` y se relee, lo cual es correcto.
