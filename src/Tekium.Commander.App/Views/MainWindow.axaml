@@ -29,6 +29,42 @@
       <Grid Name="TopGrid" ColumnDefinitions="*,Auto" ColumnSpacing="12">
       <StackPanel Name="ToolbarPanel" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" ClipToBounds="True" />
       <StackPanel Name="ViewOptions" Grid.Column="1" Orientation="Horizontal" Spacing="12">
+        <!-- The servers in use (docs/adr/0055): only while there is one; each can be disconnected from here. -->
+        <DropDownButton Name="OpenConnectionsButton" Focusable="False" Background="Transparent"
+                        IsVisible="{Binding OpenConnections.HasAny}" ToolTip.Tip="{Binding Strings.OpenConnectionsTitle}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{StaticResource TcConnectionsGlyph}" Width="14" Height="14" Foreground="{StaticResource TcAccentBrush}" />
+            <TextBlock Text="{Binding OpenConnections.CountText}" VerticalAlignment="Center" />
+          </StackPanel>
+          <DropDownButton.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+              <StackPanel Name="OpenConnectionsList" Spacing="6" MinWidth="320" MaxWidth="520">
+                <TextBlock Text="{Binding Strings.OpenConnectionsTitle}" FontWeight="SemiBold" />
+                <ItemsControl ItemsSource="{Binding OpenConnections.Items}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:OpenConnection">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,4">
+                        <StackPanel Spacing="1" ToolTip.Tip="{Binding Address}">
+                          <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Address}" FontFamily="{StaticResource TcMonoFont}" FontSize="11"
+                                     Foreground="{StaticResource TcMutedBrush}" TextTrimming="PrefixCharacterEllipsis" />
+                          <TextBlock Text="{Binding State}" FontSize="11" Foreground="{StaticResource TcAccentBrush}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="choice" VerticalAlignment="Center" Focusable="False"
+                                Content="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).Strings.OpenConnectionsDisconnect, FallbackValue=''}"
+                                Command="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).OpenConnections.DisconnectCommand, FallbackValue={x:Null}}"
+                                CommandParameter="{Binding}"
+                                IsEnabled="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).OpenConnections.CanDisconnect, FallbackValue=False}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding Strings.OpenConnectionsBusy}" TextWrapping="Wrap" FontSize="12"
+                           Foreground="{StaticResource TcWarningBrush}" IsVisible="{Binding !OpenConnections.CanDisconnect}" />
+              </StackPanel>
+            </Flyout>
+          </DropDownButton.Flyout>
+        </DropDownButton>
         <CheckBox Content="{Binding Strings.ToolbarShowHidden}" IsChecked="{Binding ShowHidden}" Focusable="False" />
         <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" MinWidth="140"
                   ToolTip.Tip="{Binding Strings.ToolbarLanguage}" Focusable="False">
@@ -112,7 +148,14 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:PanelViewModel">
               <Button Classes="tab" Classes.current="{Binding IsCurrentTab}" ToolTip.Tip="{Binding Location}">
-                <TextBlock Text="{Binding TabTitle}" TextTrimming="CharacterEllipsis" MaxWidth="200" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{Binding TabTitle}" TextTrimming="CharacterEllipsis" MaxWidth="200" VerticalAlignment="Center" />
+                  <!-- Closes this tab (also Ctrl/Cmd+W and a middle click). -->
+                  <Button Classes="tabclose"
+                          ToolTip.Tip="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).CloseTabTip, FallbackValue=''}">
+                    <PathIcon Data="{StaticResource TcCloseGlyph}" Width="9" Height="9" />
+                  </Button>
+                </StackPanel>
               </Button>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
@@ -130,7 +173,14 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:PanelViewModel">
               <Button Classes="tab" Classes.current="{Binding IsCurrentTab}" ToolTip.Tip="{Binding Location}">
-                <TextBlock Text="{Binding TabTitle}" TextTrimming="CharacterEllipsis" MaxWidth="200" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{Binding TabTitle}" TextTrimming="CharacterEllipsis" MaxWidth="200" VerticalAlignment="Center" />
+                  <!-- Closes this tab (also Ctrl/Cmd+W and a middle click). -->
+                  <Button Classes="tabclose"
+                          ToolTip.Tip="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).CloseTabTip, FallbackValue=''}">
+                    <PathIcon Data="{StaticResource TcCloseGlyph}" Width="9" Height="9" />
+                  </Button>
+                </StackPanel>
               </Button>
             </DataTemplate>
           </ItemsControl.ItemTemplate>

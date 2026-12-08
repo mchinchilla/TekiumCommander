@@ -57,6 +57,15 @@ public interface IModuleRegistry
     void AddConnectionSource(IConnectionSource source);
 
     /// <summary>
+    /// Lets the user see and end the sessions of a remote scheme (docs/adr/0055, contract 0.17). One per scheme: a
+    /// second for the same scheme is refused.
+    /// </summary>
+    /// <param name="sessions">The sessions.</param>
+    /// <returns>Whether the scheme was free.</returns>
+    /// <exception cref="ArgumentException">No scheme.</exception>
+    RegistrationResult AddRemoteSessions(IRemoteSessions sessions);
+
+    /// <summary>
     /// Asks the user what only they can answer: trusting a server's key, a password or a passphrase. Safe to keep for
     /// the module's life; with no window to ask in, every question is declined (docs/adr/0022).
     /// </summary>

@@ -145,6 +145,23 @@
     <Setter Property="BorderBrush" Value="{StaticResource TcAccentBrush}" />
   </Style>
 
+  <!-- A tab's close button (docs/adr/0041): faint until the pointer is on it; never takes the keyboard. -->
+  <Style Selector="Button.tabclose">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="2" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Opacity" Value="0.55" />
+  </Style>
+  <Style Selector="Button.tabclose:pointerover">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Button.tabclose:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource TcHairlineBrush}" />
+  </Style>
+
   <!-- Raised strips (toolbar, progress): the panel layer, rounded. -->
   <Style Selector="Border.strip">
     <Setter Property="Background" Value="{DynamicResource TcPanelBrush}" />

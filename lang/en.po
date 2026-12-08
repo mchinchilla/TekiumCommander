@@ -1293,3 +1293,38 @@ msgstr ""
 msgctxt "connections.unreadable"
 msgid "{0} couldn't be read."
 msgstr ""
+
+#. Button over the panels, shown only while a server is in use, its tooltip, and the heading of its list
+msgctxt "open_connections.title"
+msgid "Open connections"
+msgstr ""
+
+#. Open connections: the server has a session
+msgctxt "open_connections.connected"
+msgid "Connected"
+msgstr ""
+
+#. Open connections: the session is still being set up (a password may be asked)
+msgctxt "open_connections.connecting"
+msgid "Connecting…"
+msgstr ""
+
+#. Open connections: no session, but a panel or tab is located on that server
+msgctxt "open_connections.idle"
+msgid "Not connected (a panel is there)"
+msgstr ""
+
+#. Open connections and connections window: button that ends the session and moves the panels on that server to the home folder
+msgctxt "open_connections.disconnect"
+msgid "Disconnect"
+msgstr ""
+
+#. Open connections: why the Disconnect buttons are disabled
+msgctxt "open_connections.busy"
+msgid "Disconnecting waits until the running operation ends."
+msgstr ""
+
+#. Tooltip of the small button that closes a panel tab
+msgctxt "tabs.close"
+msgid "Close tab"
+msgstr ""

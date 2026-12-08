@@ -24,7 +24,7 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
 {
     private readonly Lock _gate = new();
     private volatile Snapshot _snapshot = new(
-        new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), [], [], [], []);
+        new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), [], [], [], [], []);
 
     /// <summary>A catalog whose modules keep nothing on disk and whose questions are declined until a window attaches.</summary>
     public ModuleCatalog()
@@ -49,6 +49,15 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
     /// <summary>The servers modules offer for the connections window, in registration order (docs/adr/0052).</summary>
     public IReadOnlyList<RegisteredConnectionSource> ConnectionSources => _snapshot.ConnectionSources;
 
+    /// <summary>The sessions remote schemes hold open, in registration order (docs/adr/0055).</summary>
+    public IReadOnlyList<RegisteredRemoteSessions> RemoteSessions => _snapshot.RemoteSessions;
+
+    /// <summary>
+    /// Raised on any thread when a module's sessions may have changed, and when sessions come or go with a module
+    /// (docs/adr/0055). The handler reads <see cref="RemoteSessions"/> again.
+    /// </summary>
+    public event EventHandler? SessionsChanged;
+
     /// <summary>Lets <paramref name="module"/> register its contributions.</summary>
     /// <param name="module">The module to load.</param>
     public void Load(ITekiumModule module)
@@ -68,6 +77,7 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
     /// <returns>Whether it was loaded.</returns>
     public bool Unload(string moduleId)
     {
+        RegisteredRemoteSessions[] leaving;
         lock (_gate)
         {
             Snapshot current = _snapshot;
@@ -77,6 +87,7 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
                 return false;
             }
 
+            leaving = Array.FindAll(current.RemoteSessions, sessions => sessions.ModuleId == moduleId);
             _snapshot = new Snapshot(
                 Without(current.FileSystems, moduleId),
                 Without(current.Formats, moduleId),
@@ -84,10 +95,44 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
                 Array.FindAll(current.Viewers, viewer => viewer.ModuleId != moduleId),
                 Array.FindAll(current.Packers, packer => packer.ModuleId != moduleId),
                 Array.FindAll(current.ConnectionSources, source => source.ModuleId != moduleId),
+                Array.FindAll(current.RemoteSessions, sessions => sessions.ModuleId != moduleId),
                 [.. current.ModuleIds[..index], .. current.ModuleIds[(index + 1)..]]);
-            return true;
         }
+
+        // Nothing of the host stays on the module's objects: they must not outlive its unloading through us.
+        foreach (RegisteredRemoteSessions registered in leaving)
+        {
+            registered.Sessions.Changed -= OnSessionsChanged;
+        }
+
+        if (leaving.Length > 0)
+        {
+            OnSessionsChanged(this, EventArgs.Empty);
+        }
+
+        return true;
     }
+
+    /// <summary>The sessions of <paramref name="scheme"/>, if a module registered them (docs/adr/0055).</summary>
+    /// <param name="scheme">Scheme, case-insensitive.</param>
+    /// <param name="sessions">The sessions when found.</param>
+    /// <returns>Whether any are registered.</returns>
+    public bool TryGetRemoteSessions(string scheme, [NotNullWhen(true)] out IRemoteSessions? sessions)
+    {
+        foreach (RegisteredRemoteSessions registered in _snapshot.RemoteSessions)
+        {
+            if (string.Equals(registered.Sessions.Scheme, scheme, StringComparison.OrdinalIgnoreCase))
+            {
+                sessions = registered.Sessions;
+                return true;
+            }
+        }
+
+        sessions = null;
+        return false;
+    }
+
+    private void OnSessionsChanged(object? sender, EventArgs e) => SessionsChanged?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Provider registered for <paramref name="scheme"/>, if any.</summary>
     /// <param name="scheme">Scheme, case-insensitive.</param>
@@ -321,6 +366,34 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
         }
     }
 
+    private RegistrationResult AddRemoteSessions(string moduleId, IRemoteSessions sessions)
+    {
+        ArgumentNullException.ThrowIfNull(sessions);
+        string scheme = sessions.Scheme;
+        if (string.IsNullOrEmpty(scheme))
+        {
+            throw new ArgumentException("Sessions belong to a scheme.", nameof(sessions));
+        }
+
+        lock (_gate)
+        {
+            Snapshot current = _snapshot;
+            foreach (RegisteredRemoteSessions existing in current.RemoteSessions)
+            {
+                if (string.Equals(existing.Sessions.Scheme, scheme, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new SchemeTaken(scheme, existing.ModuleId);
+                }
+            }
+
+            _snapshot = current with { RemoteSessions = [.. current.RemoteSessions, new RegisteredRemoteSessions(sessions, moduleId)] };
+            sessions.Changed += OnSessionsChanged;
+        }
+
+        OnSessionsChanged(this, EventArgs.Empty);
+        return new Registered();
+    }
+
     private static Dictionary<string, Owned<T>> With<T>(Dictionary<string, Owned<T>> source, string key, Owned<T> value) =>
         new(source, StringComparer.OrdinalIgnoreCase) { [key] = value };
 
@@ -346,6 +419,7 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
         RegisteredViewer[] Viewers,
         RegisteredPacker[] Packers,
         RegisteredConnectionSource[] ConnectionSources,
+        RegisteredRemoteSessions[] RemoteSessions,
         string[] ModuleIds);
 
     private readonly record struct Owned<T>(T Value, string OwnerModuleId);
@@ -366,6 +440,8 @@ internal sealed class ModuleCatalog(PromptRelay prompts, string? storageRoot) : 
         public RegistrationResult AddPacker(IArchivePacker packer) => catalog.AddPacker(moduleId, packer);
 
         public void AddConnectionSource(IConnectionSource source) => catalog.AddConnectionSource(moduleId, source);
+
+        public RegistrationResult AddRemoteSessions(IRemoteSessions sessions) => catalog.AddRemoteSessions(moduleId, sessions);
 
         public IUserPrompts Prompts => catalog.Prompts;
 

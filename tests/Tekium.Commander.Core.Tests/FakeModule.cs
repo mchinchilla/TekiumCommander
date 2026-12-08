@@ -1,3 +1,4 @@
+using Tekium.Commander.Abstractions.Connections;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Modules;
 using Tekium.Commander.Abstractions.Packing;
@@ -18,6 +19,9 @@ internal sealed class FakeModule(string id, params IFileSystemProvider[] provide
 
     /// <summary>Remote schemes to register last.</summary>
     public List<RemoteScheme> Remotes { get; init; } = [];
+
+    /// <summary>Session lists to register after the remote schemes.</summary>
+    public List<IRemoteSessions> Sessions { get; init; } = [];
 
     /// <summary>The registry handed over, to check what the host offers.</summary>
     public IModuleRegistry? Registry { get; private set; }
@@ -47,6 +51,11 @@ internal sealed class FakeModule(string id, params IFileSystemProvider[] provide
         foreach (RemoteScheme remote in Remotes)
         {
             Results.Add(registry.AddRemoteScheme(remote));
+        }
+
+        foreach (IRemoteSessions sessions in Sessions)
+        {
+            Results.Add(registry.AddRemoteSessions(sessions));
         }
     }
 }

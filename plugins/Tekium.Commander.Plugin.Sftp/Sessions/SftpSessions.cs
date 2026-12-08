@@ -1,5 +1,7 @@
+using System.Runtime.CompilerServices;
 using Renci.SshNet;
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.Connections;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Plugin.Sftp.Files;
 
@@ -31,6 +33,9 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
 
     private readonly Lock _lock = new();
     private readonly Dictionary<VfsAuthority, Task<ConnectResult>> _sessions = [];
+
+    /// <summary>Attempts still connecting, each cancellable on its own so disconnecting stops one (docs/adr/0055).</summary>
+    private readonly Dictionary<VfsAuthority, PendingAttempt> _attempts = [];
     private readonly CancellationTokenSource _closing = new();
     private readonly List<Task> _dropping = [];
     /// <summary>
@@ -39,6 +44,115 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
     /// </summary>
     private readonly Dictionary<object, SessionUsage> _usage = new(ReferenceEqualityComparer.Instance);
     private bool _closed;
+
+    /// <summary>
+    /// Raised off the caller's thread, never under the lock, when <see cref="Open"/> may have changed (docs/adr/0055).
+    /// </summary>
+    public event EventHandler? Changed;
+
+    /// <summary>The servers connected or connecting now (docs/adr/0055).</summary>
+    public IReadOnlyList<RemoteSession> Open
+    {
+        get
+        {
+            lock (_lock)
+            {
+                if (_closed || _sessions.Count == 0)
+                {
+                    return [];   // no connection yet: SSH.NET stays unloaded
+                }
+
+                var open = new List<RemoteSession>(_sessions.Count);
+                foreach ((VfsAuthority authority, Task<ConnectResult> attempt) in _sessions)
+                {
+                    if (!attempt.IsCompleted)
+                    {
+                        open.Add(new RemoteSession(authority, IsConnected: false));
+                    }
+                    else if (IsLive(attempt))
+                    {
+                        open.Add(new RemoteSession(authority, IsConnected: true));
+                    }
+                }
+
+                return open;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ends what this holds for <paramref name="authority"/> (docs/adr/0055): an attempt still connecting is cancelled,
+    /// and a connection closes at once; leases still out on it end as a lost connection. Nothing there: nothing done.
+    /// </summary>
+    public async ValueTask DisconnectAsync(VfsAuthority authority, CancellationToken cancellationToken)
+    {
+        CancellationTokenSource? cancelling = null;
+        Task<ConnectResult>? connected = null;
+        lock (_lock)
+        {
+            if (_closed)
+            {
+                return;
+            }
+
+            if (_attempts.Remove(authority, out PendingAttempt? attempt))
+            {
+                // Ours from here: the attempt no longer disposes it, and closes what it connects, if anything.
+                attempt.Abandoned = true;
+                cancelling = attempt.Cancel;
+                _sessions.Remove(authority);
+            }
+            else if (_sessions.TryGetValue(authority, out Task<ConnectResult>? done))
+            {
+                if (done.IsCompletedSuccessfully && IsLive(done))
+                {
+                    connected = done;
+                }
+                else
+                {
+                    _sessions.Remove(authority);   // failed, or dropped: nothing to close
+                }
+            }
+        }
+
+        if (cancelling is not null)
+        {
+            await cancelling.CancelAsync().ConfigureAwait(false);
+            cancelling.Dispose();
+        }
+
+        Task? closing = connected is null ? null : CloseConnected(await connected.ConfigureAwait(false));
+        Notify();
+        if (closing is not null)
+        {
+            try
+            {
+                await closing.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Closed anyway, off the caller's time.
+            }
+        }
+    }
+
+    /// <summary>Apart, so reading <see cref="Open"/> before any connection does not load SSH.NET.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool IsLive(Task<ConnectResult> attempt) =>
+        attempt.IsCompletedSuccessfully && attempt.Result.Value is Connected connected && connected.Client.IsConnected;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private Task? CloseConnected(ConnectResult result) =>
+        result.Value is Connected connected ? CloseIfCurrent(connected.Client) : null;
+
+    /// <summary>On the pool: never under the lock, never on the caller's thread (which may be SSH.NET's).</summary>
+    private void Notify()
+    {
+        if (Changed is not null)
+        {
+            _ = Task.Run(() => Changed?.Invoke(this, EventArgs.Empty));
+        }
+    }
 
     /// <summary>
     /// A use of the server's connection, connecting if needed: the connection, held until the lease is disposed, or why
@@ -104,6 +218,7 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
     {
         Task<ConnectResult> pending;
         SftpClient? dropped = null;
+        bool started = false;
         lock (_lock)
         {
             if (_closed)
@@ -113,9 +228,19 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
 
             if (!_sessions.TryGetValue(authority, out pending!) || IsSpent(pending, out dropped))
             {
-                pending = BoundedAsync(connect(authority, _closing.Token));
+#pragma warning disable CA2000 // Disposed by the attempt when it ends, or by DisconnectAsync once abandoned.
+                var attempt = new PendingAttempt(CancellationTokenSource.CreateLinkedTokenSource(_closing.Token));
+#pragma warning restore CA2000
+                _attempts[authority] = attempt;
+                pending = BoundedAsync(authority, attempt);
                 _sessions[authority] = pending;
+                started = true;
             }
+        }
+
+        if (started)
+        {
+            Notify();
         }
 
         if (dropped is not null)
@@ -164,6 +289,7 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
     /// </returns>
     internal Task RetireAndRelease(SftpClient client, SessionUsage usage)
     {
+        Notify();
         lock (_lock)
         {
             Forget(client);
@@ -210,6 +336,7 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
             // Leases still out end as a lost connection: it was lost.
             SessionUsage usage = _usage.GetValueOrDefault(client) ?? new SessionUsage(0);
             StartClosing(client, usage);
+            Notify();
             return usage.Closed.Task;
         }
     }
@@ -252,6 +379,7 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
             _closed = true;
             sessions = [.. _sessions.Values];
             _sessions.Clear();
+            _attempts.Clear();   // each disposes its own once the closing token stops it
 
             // Retired connections still waiting for their last lease: shutting down does not wait for leases.
             foreach ((object client, SessionUsage usage) in _usage.ToArray())
@@ -279,6 +407,7 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
 
         await Task.WhenAll(closing).ConfigureAwait(false);
         _closing.Dispose();
+        Notify();
     }
 
     private static async Task CloseWhenConnectedAsync(Task<ConnectResult> session)
@@ -293,13 +422,46 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
     /// Every accepted connection gets the same bounds, set here so no connector can forget them: a server that stops
     /// answering without closing the connection must end a call, not hang it.
     /// </summary>
-    private async Task<ConnectResult> BoundedAsync(Task<ConnectResult> attempt)
+    private async Task<ConnectResult> BoundedAsync(VfsAuthority authority, PendingAttempt attempt)
     {
-        ConnectResult result = await attempt.ConfigureAwait(false);
+        ConnectResult result;
+        bool abandoned;
+        try
+        {
+            result = await connect(authority, attempt.Cancel.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_lock)
+            {
+                abandoned = attempt.Abandoned;
+                if (!abandoned && _attempts.TryGetValue(authority, out PendingAttempt? current) && ReferenceEquals(current, attempt))
+                {
+                    _attempts.Remove(authority);
+                }
+            }
+
+            if (!abandoned)
+            {
+                attempt.Cancel.Dispose();
+            }
+
+            Notify();
+        }
+
         if (result.Value is Connected connected)
         {
+            if (abandoned)
+            {
+                // Disconnected while it was connecting, and it connected anyway: nobody will hand it out.
+                await Task.Run(() => Close(connected.Client)).ConfigureAwait(false);
+                return new Cancelled();
+            }
+
             connected.Client.OperationTimeout = operationTimeout;
             connected.Client.KeepAliveInterval = KeepAlive;
+            // A keep-alive that finds the connection dead: the list of sessions says so without waiting for a call.
+            connected.Client.ErrorOccurred += (_, _) => Notify();
         }
 
         return result;
@@ -348,5 +510,14 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
         }
 
         return true;
+    }
+
+    /// <summary>An attempt still connecting, and who disposes its cancellation: the attempt, unless abandoned.</summary>
+    private sealed class PendingAttempt(CancellationTokenSource cancel)
+    {
+        public CancellationTokenSource Cancel { get; } = cancel;
+
+        /// <summary>Disconnected while connecting; changed only under the lock.</summary>
+        public bool Abandoned { get; set; }
     }
 }

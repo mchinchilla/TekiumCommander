@@ -151,10 +151,26 @@ public sealed class SftpPluginTests
         VfsAuthority authority = VfsAuthority.TryCreate(SshTestServer.User, SshTestServer.Host, port, out VfsAuthority? a) ? a : throw new InvalidOperationException();
 
         // Waited synchronously: an async helper's state would outlive the call and could root the plugin.
-        ListResult listed = provider.ListAsync(new VfsPath("sftp", SshTestServer.Home) { Authority = authority }, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        int changes = 0;
+        catalog.SessionsChanged += (_, _) => Interlocked.Increment(ref changes);   // as the window listens
+        var home = new VfsPath("sftp", SshTestServer.Home) { Authority = authority };
+        ListResult listed = provider.ListAsync(home, CancellationToken.None).AsTask().GetAwaiter().GetResult();
         using (Assert.IsType<Listed>(listed.Value).Listing)
         {
         }
+
+        // Seen as connected, ended, and connected again on the next listing (docs/adr/0055).
+        Assert.True(catalog.TryGetRemoteSessions("sftp", out IRemoteSessions? sessions));
+        Assert.Equal([new RemoteSession(authority, IsConnected: true)], sessions.Open);
+        sessions.DisconnectAsync(authority, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        Assert.Empty(sessions.Open);
+        listed = provider.ListAsync(home, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        using (Assert.IsType<Listed>(listed.Value).Listing)
+        {
+        }
+
+        Assert.Single(sessions.Open);
+        sessions = null;
 
         PluginUnloading unloading = Assert.IsType<PluginUnloading>(host.UnloadAsync("tekium.sftp").GetAwaiter().GetResult().Value);
         Assert.Null(unloading.ShutdownProblem);
@@ -173,6 +189,9 @@ public sealed class SftpPluginTests
         Assert.Equal(new PluginLoaded("tekium.sftp"), host.Load(Folder).Value);
         Assert.True(catalog.TryGetDefaultPort("sftp", out int port));
         Assert.Equal(22, port);
+        // Asking which sessions are open, as the window does when a module loads, loads no SSH.NET either (docs/adr/0055).
+        Assert.True(catalog.TryGetRemoteSessions("sftp", out IRemoteSessions? sessions));
+        Assert.Empty(sessions.Open);
         Inspect();
         return Assert.IsType<PluginUnloading>((await host.UnloadAsync("tekium.sftp")).Value).Context;
     }

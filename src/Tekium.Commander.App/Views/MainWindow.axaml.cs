@@ -326,7 +326,7 @@ internal sealed partial class MainWindow : Window
             (ToolbarButtons.Move, "TcMoveGlyph", _viewModel.MoveCommand, "F6"),
             (ToolbarButtons.Rename, "TcRenameGlyph", _viewModel.RenameCommand, mac ? "⇧F6" : "Shift+F6"),
             (ToolbarButtons.NewFolder, "TcNewFolderGlyph", _viewModel.NewFolderCommand, "F7"),
-            (ToolbarButtons.Delete, "TcDeleteGlyph", _viewModel.DeleteCommand, "F8"),
+            (ToolbarButtons.Delete, "TcDeleteGlyph", _viewModel.DeleteCommand, DeleteKeys.TrashShortcut(mac)),
         ]);
         AddGroup(toolbar, [
             (ToolbarButtons.Pack, "TcPackGlyph", _viewModel.PackCommand, mac ? "⌥F5" : "Alt+F5"),
@@ -579,7 +579,7 @@ internal sealed partial class MainWindow : Window
         }
 
         _viewModel.Active.EndTypeAhead();
-        var connections = new ConnectionsViewModel(_viewModel.Strings, _viewModel.Settings, _viewModel.Active.Catalog, Environment.UserName);
+        var connections = new ConnectionsViewModel(_viewModel.Strings, _viewModel.Settings, _viewModel.Active.Catalog, Environment.UserName, _viewModel.OpenConnections);
         var window = new ConnectionsWindow(connections) { FlowDirection = FlowDirection };
         WindowLook.ApplyShape(window, _viewModel.Settings.Appearance);
         _connectionsWindow = window;
@@ -590,6 +590,7 @@ internal sealed partial class MainWindow : Window
             window.Close();
         };
         await window.ShowDialog(this);
+        connections.Detach();
         _connectionsWindow = null;
         ActiveView.FocusRows();
         if (chosen is { } location)
@@ -681,13 +682,22 @@ internal sealed partial class MainWindow : Window
     /// <summary>A click on a tab shows it and makes its side the active one (docs/adr/0041).</summary>
     private async void OnTabClick(object? sender, RoutedEventArgs e)
     {
-        if (_viewModel is null || e.Source is not Control { DataContext: PanelViewModel tab })
+        if (_viewModel is null || e.Source is not Control { DataContext: PanelViewModel tab } source)
         {
             return;
         }
 
         e.Handled = true;
-        await _viewModel.SelectTabAsync(tab);
+        // The tab's own close button; a side's last tab stays (its strip is hidden then anyway).
+        if (source.Classes.Contains("tabclose"))
+        {
+            await _viewModel.CloseTabAsync(tab);
+        }
+        else
+        {
+            await _viewModel.SelectTabAsync(tab);
+        }
+
         ActiveView.FocusRows();
     }
 
@@ -834,14 +844,10 @@ internal sealed partial class MainWindow : Window
                 await _viewModel.NewFolder();
                 ActiveView.FocusRows();
                 break;
-            case Key.F8 when !inTextBox && e.KeyModifiers == KeyModifiers.None:
+            // F8 and Shift+F8 everywhere; Delete and Shift+Delete on Windows and Linux; ⌘⌫ and ⌘⌥⌫ on macOS (docs/adr/0055).
+            case Key.F8 or Key.Delete or Key.Back when !inTextBox && DeleteKeys.Of(e.Key, e.KeyModifiers, OperatingSystem.IsMacOS()) is { } kind:
                 e.Handled = true;
-                await _viewModel.Delete();
-                ActiveView.FocusRows();
-                break;
-            case Key.F8 when !inTextBox && e.KeyModifiers == KeyModifiers.Shift:
-                e.Handled = true;
-                await _viewModel.DeletePermanently();
+                await (kind == DeleteKind.Permanent ? _viewModel.DeletePermanently() : _viewModel.Delete());
                 ActiveView.FocusRows();
                 break;
             // Ctrl+Z, or Cmd+Z on macOS. In a text box it undoes typing instead.

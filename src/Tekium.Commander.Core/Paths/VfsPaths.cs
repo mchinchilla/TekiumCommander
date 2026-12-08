@@ -1,4 +1,5 @@
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.Core.Connections;
 
 namespace Tekium.Commander.Core.Paths;
 
@@ -9,6 +10,21 @@ namespace Tekium.Commander.Core.Paths;
 /// </summary>
 internal static class VfsPaths
 {
+    /// <summary>
+    /// The server <paramref name="path"/> lives on: its own, or that of the archive holding it, outermost first
+    /// (docs/adr/0055). Null on the local disk and in archives there.
+    /// </summary>
+    public static RemoteServer? ServerOf(VfsPath path)
+    {
+        VfsPath outermost = path;
+        while (outermost.Container is { } container)
+        {
+            outermost = container.File;
+        }
+
+        return outermost.Authority is { } authority ? new RemoteServer(outermost.Scheme, authority) : null;
+    }
+
     public static bool TryGetParent(VfsPath path, out VfsPath parent, out string? childName)
     {
         if (IsLocal(path))

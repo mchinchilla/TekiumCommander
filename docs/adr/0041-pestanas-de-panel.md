@@ -41,7 +41,7 @@ abrían en la carpeta de inicio (o la que llegaba por la línea de comandos).
 - **Ctrl+Tab también en macOS**: ⌘Tab es del sistema. El Finder y Safari usan Ctrl+Tab igual.
 - **Ctrl+T y Ctrl+W no actúan dentro de un cuadro de texto**, como Ctrl+R.
 - **Un clic en una pestaña la muestra y activa su lado.** Un clic con el botón del medio la cierra, como en los
-  navegadores.
+  navegadores. También la cierra la × pequeña de cada pestaña (ADR 0055).
 - **Las pestañas nunca toman el foco**: el teclado vuelve a las filas.
 - **La tira de pestañas solo aparece con más de una** pestaña en ese lado.
   - Con una sola no se ve ni se mide, y no le cuesta nada al primer cuadro.

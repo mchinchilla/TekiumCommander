@@ -68,7 +68,9 @@ Las instrucciones paso a paso para cada sistema están en la página
   `.DS_Store`, `__MACOSX` y archivos `._`.
 - **Remoto por SFTP.** Conexiones guardadas (Ctrl/⌘+F) y los hosts de tu `~/.ssh/config`, con sus claves; agente
   SSH y verificación de claves de host. Al copiar muchos archivos pequeños hace hasta 16 transferencias a la vez, así
-  que en enlaces con mucha latencia supera al cliente de OpenSSH.
+  que en enlaces con mucha latencia supera al cliente de OpenSSH. Mientras un servidor está en uso, un botón sobre los
+  paneles lo muestra, y Desconectar (ahí o en la ventana Conexiones) cierra la sesión, olvida su contraseña y lleva a
+  la carpeta personal los paneles que estaban en él.
 - **Visores.** F3 muestra cualquier archivo de texto, se llame como se llame, imágenes (PNG, JPEG, GIF, BMP, WebP, ICO)
   derechas y ajustadas a la ventana, documentos PDF dibujados con PDFium, documentos de Word (`.docx`) como texto
   con formato ajustado a la ventana, Markdown (`.md`) con formato, con sus títulos, listas, tablas, código y las
@@ -111,14 +113,14 @@ wiki.
 | F3 | Ver el archivo bajo el cursor |
 | F5 · F6 | Copiar · Mover |
 | Mayús+F6 · F2 | Renombrar la entrada bajo el cursor (también hay botón en la barra) |
-| F7 · F8 | Nueva carpeta · Enviar a la papelera |
-| Mayús+F8 | Borrar definitivamente |
+| F7 · F8 | Nueva carpeta · Enviar a la papelera (también Supr en Windows y Linux, ⌘⌫ en macOS) |
+| Mayús+F8 | Borrar definitivamente (también Mayús+Supr en Windows y Linux, ⌘⌥⌫ en macOS) |
 | Ctrl/⌘+Z | Deshacer |
 | Alt+F5 · Alt+F9 | Empaquetar · Desempaquetar |
 | Alt+Mayús+F9 | Probar archivos comprimidos |
 | Ctrl/⌘+R | Recargar (el disco local ya se actualiza solo; útil en SFTP y unidades de red) |
 | Ctrl/⌘+F | Conexiones (servidores SFTP guardados y los hosts de `~/.ssh/config`) |
-| Ctrl/⌘+T · Ctrl/⌘+W | Pestaña nueva · Cerrar pestaña |
+| Ctrl/⌘+T · Ctrl/⌘+W | Pestaña nueva · Cerrar pestaña (o la × de la pestaña, o clic con el botón central) |
 | Ctrl+Tab · Ctrl+Mayús+Tab | Pestaña siguiente · anterior |
 | Ctrl/⌘+, | Configuración |
 | F10 | Salir |

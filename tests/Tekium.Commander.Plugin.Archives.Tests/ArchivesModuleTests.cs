@@ -91,6 +91,9 @@ public sealed class ArchivesModuleTests
         public void AddConnectionSource(Abstractions.Connections.IConnectionSource source) =>
             throw new InvalidOperationException("The archives module offers no server.");
 
+        public RegistrationResult AddRemoteSessions(Abstractions.Connections.IRemoteSessions sessions) =>
+            throw new InvalidOperationException("The archives module holds no session.");
+
         public IUserPrompts Prompts { get; } = new NoPrompts();
 
         public string? StorageDirectory => null;

@@ -66,7 +66,8 @@ Step-by-step instructions for each system are in the wiki's
   test archives for damage with Alt+Shift+F9. On macOS, packing can leave out `.DS_Store`, `__MACOSX` and `._` files.
 - **Remote over SFTP.** Saved connections (Ctrl/⌘+F) and the hosts of your `~/.ssh/config`, with their keys; SSH
   agent support and host-key verification. Copying many small files runs up to 16 transfers at a time, so on
-  high-latency links it beats the OpenSSH client.
+  high-latency links it beats the OpenSSH client. While a server is in use, a button above the panels lists it, and
+  Disconnect (there or in the Connections window) closes the session, forgets its password and takes the panels on it home.
 - **Viewers.** F3 shows any text file, whatever its name, images (PNG, JPEG, GIF, BMP, WebP, ICO) upright and
   fitted to the window, PDF documents drawn by PDFium, Word documents (`.docx`) as formatted text reflowed to
   the window, Markdown (`.md`) formatted, with its headings, lists, tables, code and the pictures beside it,
@@ -106,14 +107,14 @@ The essentials. On macOS, ⌘ replaces Ctrl and Alt is the ⌥ Option key. The
 | F3 | View the file under the cursor |
 | F5 · F6 | Copy · Move |
 | Shift+F6 · F2 | Rename the entry under the cursor (also a toolbar button) |
-| F7 · F8 | New folder · Move to trash |
-| Shift+F8 | Delete permanently |
+| F7 · F8 | New folder · Move to trash (also Delete on Windows and Linux, ⌘⌫ on macOS) |
+| Shift+F8 | Delete permanently (also Shift+Delete on Windows and Linux, ⌘⌥⌫ on macOS) |
 | Ctrl/⌘+Z | Undo |
 | Alt+F5 · Alt+F9 | Pack · Unpack |
 | Alt+Shift+F9 | Test archives |
 | Ctrl/⌘+R | Reload (local folders update by themselves; useful over SFTP and network drives) |
 | Ctrl/⌘+F | Connections (saved SFTP servers and the hosts of `~/.ssh/config`) |
-| Ctrl/⌘+T · Ctrl/⌘+W | New tab · Close tab |
+| Ctrl/⌘+T · Ctrl/⌘+W | New tab · Close tab (or the × on the tab, or a middle click) |
 | Ctrl+Tab · Ctrl+Shift+Tab | Next tab · Previous tab |
 | Ctrl/⌘+, | Settings |
 | F10 | Quit |

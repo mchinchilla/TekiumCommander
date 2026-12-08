@@ -62,6 +62,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         Active = left;
         left.IsActive = true;
         FlowDirection = DirectionOf(strings.Language);
+        strings.LanguageChanged += (_, _) => OnPropertyChanged(nameof(CloseTabTip));
+        OpenConnections = new OpenConnectionsViewModel(left.Catalog, LeftTabs, RightTabs, operations, settings, strings);
         ShowHidden = settings.ShowHidden;   // before the left panel starts listing in Main; saving the same value writes nothing
     }
 
@@ -407,6 +409,12 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>The folder holding the active panel's (toolbar, Backspace).</summary>
     [RelayCommand]
     public Task Up() => Active.UpAsync();
+
+    /// <summary>A tab's close button: what it does and its key, never translated (invariant 11).</summary>
+    public string CloseTabTip => Strings.ToolbarTip(Strings.TabsClose, OperatingSystem.IsMacOS() ? "⌘W" : "Ctrl+W");
+
+    /// <summary>The servers in use, to see and disconnect (docs/adr/0055).</summary>
+    public OpenConnectionsViewModel OpenConnections { get; }
 
     /// <summary>Opens the connections window (docs/adr/0052); set by the main window, which owns it.</summary>
     public Func<Task>? ShowConnections { get; set; }

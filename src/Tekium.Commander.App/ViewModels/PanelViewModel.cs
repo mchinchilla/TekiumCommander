@@ -549,6 +549,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     {
         _deferred = true;
         _path = path;
+        OnPropertyChanged(nameof(Path));
         Location = VfsPaths.Display(path);
         TabTitle = TitleOf(path);
     }
@@ -647,6 +648,22 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         }
 
         return NavigateAsync(target, record: true, focus);
+    }
+
+    /// <summary>
+    /// Its server is being disconnected (docs/adr/0055): home, so nothing here connects to it again. A tab not on screen
+    /// only changes where it will open.
+    /// </summary>
+    public Task LeaveServerAsync()
+    {
+        VfsPath home = VfsPath.Local(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        if (_deferred)
+        {
+            Defer(home);
+            return Task.CompletedTask;
+        }
+
+        return NavigateAsync(home, record: true);
     }
 
     /// <summary>Out of an archive to the folder holding it, if that folder is still served; off a server, home.</summary>
@@ -1033,6 +1050,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         }
 
         _path = path;
+        OnPropertyChanged(nameof(Path));
         Location = VfsPaths.Display(path);
         TabTitle = TitleOf(path);
         _viewGeneration++;

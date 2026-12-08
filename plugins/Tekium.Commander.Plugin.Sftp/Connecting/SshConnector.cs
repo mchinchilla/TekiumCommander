@@ -255,8 +255,9 @@ internal sealed class SshConnector(HostKeyStore store, IUserPrompts prompts, Ssh
         }
     }
 
+    /// <summary>Forgets the password kept for <paramref name="authority"/>: disconnecting asks it again (docs/adr/0055).</summary>
     /// <returns>Whether there was one.</returns>
-    private bool Forget(VfsAuthority authority)
+    public bool Forget(VfsAuthority authority)
     {
         lock (_lock)
         {

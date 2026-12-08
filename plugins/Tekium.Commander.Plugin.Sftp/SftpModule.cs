@@ -60,6 +60,7 @@ public sealed class SftpModule : ITekiumModule, IAsyncDisposable
         {
             registry.AddRemoteScheme(new RemoteScheme(SchemeName, DefaultPort));
             registry.AddConnectionSource(new SshConfigSource(ReadConfig, SchemeName, DefaultPort));
+            registry.AddRemoteSessions(new SftpOpenSessions(SchemeName, _sessions, connector.Forget));
         }
     }
 

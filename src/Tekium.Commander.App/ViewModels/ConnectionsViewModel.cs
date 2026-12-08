@@ -21,11 +21,17 @@ internal sealed partial class ConnectionsViewModel : ObservableObject
     private readonly SettingsViewModel _settings;
     private readonly ModuleCatalog _catalog;
     private readonly string _defaultUser;
+    private readonly OpenConnectionsViewModel? _open;
 
     /// <summary>Offered servers shown, at most.</summary>
     private const int MaxOffered = 512;
 
-    public ConnectionsViewModel(Strings strings, SettingsViewModel settings, ModuleCatalog catalog, string defaultUser)
+    /// <param name="strings">The window's words.</param>
+    /// <param name="settings">Where the saved servers are kept.</param>
+    /// <param name="catalog">The loaded modules: the protocols and the servers they offer.</param>
+    /// <param name="defaultUser">The local user, for an empty user field.</param>
+    /// <param name="open">The servers in use, to mark and disconnect (docs/adr/0055); null shows none.</param>
+    public ConnectionsViewModel(Strings strings, SettingsViewModel settings, ModuleCatalog catalog, string defaultUser, OpenConnectionsViewModel? open = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         Strings = strings;
@@ -38,6 +44,64 @@ internal sealed partial class ConnectionsViewModel : ObservableObject
         {
             Saved.Add(new ConnectionItem(connection.Name, connection.Location));
         }
+
+        _open = open;
+        if (open is not null)
+        {
+            open.Changed += OnOpenChanged;
+            open.PropertyChanged += OnOpenPropertyChanged;
+            open.Refresh();   // a connection that died quietly says nothing: asked again now
+            Mark();
+        }
+    }
+
+    /// <summary>The window closed: it stops following the servers in use.</summary>
+    public void Detach()
+    {
+        if (_open is not null)
+        {
+            _open.Changed -= OnOpenChanged;
+            _open.PropertyChanged -= OnOpenPropertyChanged;
+        }
+    }
+
+    /// <summary>The selected server is in use and can be disconnected now.</summary>
+    public bool CanDisconnect => _open is { CanDisconnect: true } && (Selected ?? SelectedOffered) is { IsInUse: true };
+
+    /// <summary>Ends the selected server's session, moving off it the panels on it (docs/adr/0055).</summary>
+    [RelayCommand]
+    public Task Disconnect() =>
+        _open is not null && (Selected ?? SelectedOffered) is { IsInUse: true } item && Core.Paths.VfsPaths.ServerOf(item.Location) is { } server
+            ? _open.DisconnectAsync(server)
+            : Task.CompletedTask;
+
+    private void OnOpenChanged(object? sender, EventArgs e) => Mark();
+
+    private void OnOpenPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(OpenConnectionsViewModel.CanDisconnect))
+        {
+            OnPropertyChanged(nameof(CanDisconnect));
+        }
+    }
+
+    /// <summary>Each listed server says whether it is in use.</summary>
+    private void Mark()
+    {
+        if (_open is null)
+        {
+            return;
+        }
+
+        foreach (ObservableCollection<ConnectionItem> list in (ReadOnlySpan<ObservableCollection<ConnectionItem>>)[Saved, Offered])
+        {
+            foreach (ConnectionItem item in list)
+            {
+                item.State = _open.Find(item.Location)?.State;
+            }
+        }
+
+        OnPropertyChanged(nameof(CanDisconnect));
     }
 
     /// <summary>Connect was chosen with a valid form: the window closes and the active panel goes there.</summary>
@@ -154,6 +218,7 @@ internal sealed partial class ConnectionsViewModel : ObservableObject
             }
         }
 
+        Mark();
         OfferedHeading = Offered.Count > 0 ? Strings.ConnectionsFrom(string.Join(", ", origins)) : null;
         OfferedProblem = unreadable.Count > 0 ? string.Join(" ", unreadable) : null;
     }
@@ -161,6 +226,7 @@ internal sealed partial class ConnectionsViewModel : ObservableObject
     /// <summary>Picking a saved server puts it in the form, to connect, change or delete.</summary>
     partial void OnSelectedChanged(ConnectionItem? value)
     {
+        OnPropertyChanged(nameof(CanDisconnect));
         if (value is null)
         {
             return;
@@ -173,6 +239,7 @@ internal sealed partial class ConnectionsViewModel : ObservableObject
     /// <summary>Picking an offered server puts it in the form; Save then keeps it as a new one of the user's.</summary>
     partial void OnSelectedOfferedChanged(ConnectionItem? value)
     {
+        OnPropertyChanged(nameof(CanDisconnect));
         if (value is null)
         {
             return;
@@ -239,6 +306,7 @@ internal sealed partial class ConnectionsViewModel : ObservableObject
 
         Selected = item;
         Persist();
+        Mark();
     }
 
     /// <summary>Clears the form for another server.</summary>

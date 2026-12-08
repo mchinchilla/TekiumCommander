@@ -283,6 +283,48 @@ public sealed class KeyboardTests
     }
 
     /// <summary>
+    /// The system's own delete keys ask the same question as F8 and Shift+F8 (docs/adr/0055): ⌘⌫ and ⌘⌥⌫ on macOS,
+    /// Delete and Shift+Delete elsewhere. In a text box they edit text.
+    /// </summary>
+    [Fact]
+    public async Task TheSystemsDeleteKeysAskAsF8Does()
+    {
+        var fs = new MemoryFileSystem();
+        fs.AddDirectory("/here");
+        fs.AddFile("/here/a.txt", "a");
+        bool mac = OperatingSystem.IsMacOS();
+        (PhysicalKey key, RawInputModifiers trash, RawInputModifiers permanent) = mac
+            ? (PhysicalKey.Backspace, RawInputModifiers.Meta, RawInputModifiers.Meta | RawInputModifiers.Alt)
+            : (PhysicalKey.Delete, RawInputModifiers.None, RawInputModifiers.Shift);
+
+        (List<string> asked, int afterTextBox) = await Session().Dispatch(
+            async () =>
+            {
+                using var harness = new WindowHarness(fs, fs.Path("/here"));
+                var prompts = new ScriptedPrompts();
+                prompts.Deletes.Enqueue(false);
+                prompts.Deletes.Enqueue(false);
+                harness.Operations.Prompts = prompts;
+                await harness.ShowAsync();
+
+                Press(harness, PhysicalKey.ArrowDown);   // a.txt
+                Press(harness, key, trash);
+                Press(harness, key, permanent);
+                await WindowHarness.Until(() => prompts.Asked.Count == 2);
+
+                TextBox box = harness.Window.GetVisualDescendants().OfType<TextBox>()
+                    .First(t => t.Name != "LocationBox" && ReferenceEquals(t.DataContext, harness.ViewModel.Left));
+                box.Focus();
+                Press(harness, key, trash);
+                return (prompts.Asked, prompts.Asked.Count);
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(["delete Trash 1", "delete Permanent 1"], asked);
+        Assert.Equal(2, afterTextBox);
+    }
+
+    /// <summary>
     /// Shift+F6 in the real window (docs/adr/0053): the dialog offers the name with only its stem selected, so what is
     /// typed keeps the extension; Enter renames and the cursor stays on the entry.
     /// </summary>

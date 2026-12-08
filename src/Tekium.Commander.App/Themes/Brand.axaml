@@ -66,5 +66,6 @@
   <StreamGeometry x:Key="TcUndoGlyph">M2.5,9 L9,3 L9,15 Z M8,7.5 L14,7.5 A6.5,6.5 0 0 1 14,20.5 L9,20.5 L9,17.5 L14,17.5 A3.5,3.5 0 0 0 14,10.5 L8,10.5 Z</StreamGeometry>
   <!-- Two stacked servers, a light on each (docs/adr/0052). -->
   <StreamGeometry x:Key="TcConnectionsGlyph">M3,3 L21,3 L21,10.5 L3,10.5 Z M15.5,5.75 L18,5.75 L18,7.75 L15.5,7.75 Z M3,13.5 L21,13.5 L21,21 L3,21 Z M15.5,16.25 L18,16.25 L18,18.25 L15.5,18.25 Z</StreamGeometry>
+  <StreamGeometry x:Key="TcCloseGlyph">M5,6.4 L6.4,5 L12,10.6 L17.6,5 L19,6.4 L13.4,12 L19,17.6 L17.6,19 L12,13.4 L6.4,19 L5,17.6 L10.6,12 Z</StreamGeometry>
   <StreamGeometry x:Key="TcWarningGlyph">M12,2 L23,21 L1,21 Z M11,9 L13,9 L13,15 L11,15 Z M11,17 L13,17 L13,19 L11,19 Z</StreamGeometry>
 </ResourceDictionary>
