@@ -175,16 +175,18 @@ public sealed class FolderSizeTests : IDisposable
     {
         await ShowAsync();
         var gate = new TaskCompletionSource();
+        var walking = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _fs.BeforeCall = call =>
         {
             if (call == "list /home/music")
             {
+                walking.TrySetResult();
                 gate.Task.Wait(TestContext.Current.CancellationToken);
             }
         };
 
         _panel.MeasureAllFolders();   // music first, in name order
-        _fs.BeforeCall = null;
+        await walking.Task;           // held inside music, so photos is still to come when the panel leaves
         Task leaving = _panel.LoadAsync(_fs.Path("/home/photos/2025"));
         gate.SetResult();
         await leaving;
