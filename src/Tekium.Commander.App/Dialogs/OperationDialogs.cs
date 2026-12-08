@@ -104,6 +104,14 @@ internal sealed class OperationDialogs(RowFormat format)
             HasInput = true,
         };
 
+    /// <summary>A favorite's name (docs/adr/0056): never empty, so OK waits for something typed.</summary>
+    public DialogViewModel FavoriteName(string current) =>
+        new(Strings.DialogFavoriteTitle, Strings.DialogFavoritePrompt, [new DialogChoice(Accept, Strings.DialogOk) { IsDefault = true, NeedsInput = true }, Stop(Strings.DialogCancel)])
+        {
+            HasInput = true,
+            Input = current,
+        };
+
     /// <summary>Shift+F6 (docs/adr/0053): the current name, with only <paramref name="selected"/> characters selected.</summary>
     public DialogViewModel NewName(string current, int selected, string? problem) =>
         new(Strings.DialogRenameTitle, Strings.DialogRenamePrompt(current), [Go(Strings.DialogOk), Stop(Strings.DialogCancel)])

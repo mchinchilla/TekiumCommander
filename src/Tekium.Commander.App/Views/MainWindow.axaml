@@ -16,11 +16,13 @@
   <!-- Title: product name, accepted exception to invariant 8 (brand, not translatable text). -->
   <DockPanel>
     <Border Name="TopStrip" DockPanel.Dock="Top" Classes="strip" Padding="8,4" Margin="6,6,6,0">
-      <!-- Right-click: show, hide or customize the toolbar (docs/adr/0033). -->
+      <!-- Right-click: show, hide or customize the toolbar (docs/adr/0033); show or hide the favorites bar (docs/adr/0056). -->
       <Border.ContextMenu>
         <ContextMenu>
           <MenuItem Name="ToolbarToggleItem" />
           <MenuItem Name="ToolbarCustomizeItem" Header="{Binding Strings.ToolbarMenuCustomize}" />
+          <Separator />
+          <MenuItem Name="FavoritesToggleItem" />
         </ContextMenu>
       </Border.ContextMenu>
       <!-- The toolbar's buttons at the start, built from code only while it is shown (docs/adr/0033); the view
@@ -81,6 +83,37 @@
       </StackPanel>
       </Grid>
     </Border>
+
+    <!-- Favorites (docs/adr/0056): one thin line over the panels, only when chosen in Settings. A click opens one in the
+         active panel, a middle click in a new tab; right-click to rename, point elsewhere, move or remove; drag to reorder.
+         What does not fit goes to », never to a second line. Ctrl/Cmd+D opens them all as a menu, bar or not. -->
+    <Grid Name="FavoritesBar" DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="4" Margin="8,6,8,0"
+          IsVisible="{Binding Favorites.BarVisible}">
+      <ItemsControl Name="FavoritesStrip" ItemsSource="{Binding Favorites.Items}" ClipToBounds="True">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <views:FavoritesPanel Spacing="4" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:FavoriteItem">
+            <Button Classes="favorite" ToolTip.Tip="{Binding Address}">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <PathIcon Data="{StaticResource TcFolderGlyph}" Width="11" Height="11" IsVisible="{Binding IsLocal}" />
+                <PathIcon Data="{StaticResource TcConnectionsGlyph}" Width="11" Height="11" IsVisible="{Binding IsRemote}" />
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="180" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Text="{Binding FavoritesHint}" IsVisible="{Binding !Favorites.HasAny}" FontSize="12" VerticalAlignment="Center"
+                 Foreground="{StaticResource TcMutedBrush}" />
+      <Button Name="FavoritesMoreButton" Grid.Column="1" Classes="favorite" IsVisible="False"
+              ToolTip.Tip="{Binding Strings.FavoritesTitle}">
+        <PathIcon Data="{StaticResource TcMoreGlyph}" Width="10" Height="10" />
+      </Button>
+    </Grid>
 
     <!-- Function keys: F3 views (docs/adr/0035), F5-F8 run the operations (docs/adr/0013); F4 stays disabled until the editor. -->
     <UniformGrid DockPanel.Dock="Bottom" Rows="1" Margin="4,6">

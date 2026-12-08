@@ -29,4 +29,10 @@ internal sealed class SettingsDocument
 
     /// <summary>An element: connections of the wrong shape cost only the connections (docs/adr/0052).</summary>
     public JsonElement? Connections { get; set; }
+
+    /// <summary>An element: favorites of the wrong shape cost only the favorites (docs/adr/0056).</summary>
+    public JsonElement? Favorites { get; set; }
+
+    /// <summary>An element, not a bool: a value of another type costs only this field.</summary>
+    public JsonElement FavoritesBar { get; set; }
 }

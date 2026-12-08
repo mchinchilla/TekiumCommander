@@ -59,6 +59,9 @@ Step-by-step instructions for each system are in the wiki's
   create and delete with F5–F8; rename with Shift+F6, F2 or the toolbar's Rename button. Mark files with Insert, Space or Shift+arrows, or a whole group by pattern with + (and unmark with −); * inverts, Ctrl/⌘+A marks all. Start typing a name to jump to it,
   filter the view, and go back and forward through your history. Enter opens a file in its usual application. Changes
   other programs make on disk show up in the panel by themselves.
+- **Favorites.** Ctrl/⌘+D opens your favorite places (folders, servers, inside archives) as a menu and keeps the
+  current folder. Turn on the thin favorites bar in Settings, or from the top strip's right-click menu: click a
+  favorite to open it, middle-click for a new tab, drag to reorder, right-click to rename, repoint, move or remove it.
 - **One operations queue.** Copy, move, delete and create folders, with progress, cancellation, conflict resolution
   and undo. Bulk copies with conflicts never lose a file.
 - **Archives as folders.** Press Enter on a `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tar.bz2` or `.tar.xz` to browse
@@ -113,6 +116,7 @@ The essentials. On macOS, ⌘ replaces Ctrl and Alt is the ⌥ Option key. The
 | Alt+F5 · Alt+F9 | Pack · Unpack |
 | Alt+Shift+F9 | Test archives |
 | Ctrl/⌘+R | Reload (local folders update by themselves; useful over SFTP and network drives) |
+| Ctrl/⌘+D | Favorites (open one, or keep the current folder) |
 | Ctrl/⌘+F | Connections (saved SFTP servers and the hosts of `~/.ssh/config`) |
 | Ctrl/⌘+T · Ctrl/⌘+W | New tab · Close tab (or the × on the tab, or a middle click) |
 | Ctrl+Tab · Ctrl+Shift+Tab | Next tab · Previous tab |

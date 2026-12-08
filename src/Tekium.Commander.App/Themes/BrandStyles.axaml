@@ -145,6 +145,23 @@
     <Setter Property="BorderBrush" Value="{StaticResource TcAccentBrush}" />
   </Style>
 
+  <!-- A favorite on the bar (docs/adr/0056): quieter than a tab, the pointer brings it up. Never takes the keyboard. -->
+  <Style Selector="Button.favorite">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{StaticResource TcMutedBrush}" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Focusable" Value="False" />
+  </Style>
+  <Style Selector="Button.favorite:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TcChipBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TcAccentBrush}" />
+  </Style>
+  <Style Selector="Button.favorite.dragging">
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
+
   <!-- A tab's close button (docs/adr/0041): faint until the pointer is on it; never takes the keyboard. -->
   <Style Selector="Button.tabclose">
     <Setter Property="Background" Value="Transparent" />

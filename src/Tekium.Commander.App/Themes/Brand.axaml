@@ -39,6 +39,8 @@
        (marked rows) ship; scripts it lacks (Arabic, Hebrew, CJK) fall back to the system's fonts. -->
   <FontFamily x:Key="TcMonoFont">avares://Tekium.Commander.App/Assets/Fonts/OpenMono#OpenMono</FontFamily>
   <!-- Glyphs: shapes, not text. -->
+  <!-- Favorites that do not fit on the bar (docs/adr/0056): two chevrons, mirrored with the window in RTL. -->
+  <StreamGeometry x:Key="TcMoreGlyph">M5,6 L11,12 L5,18 L3.6,16.6 L8.2,12 L3.6,7.4 Z M13,6 L19,12 L13,18 L11.6,16.6 L16.2,12 L11.6,7.4 Z</StreamGeometry>
   <StreamGeometry x:Key="TcFolderGlyph">M2,4 L9,4 L11,6 L22,6 L22,20 L2,20 Z</StreamGeometry>
   <StreamGeometry x:Key="TcSortUpGlyph">M2,9 L6,3 L10,9 Z</StreamGeometry>
   <StreamGeometry x:Key="TcSortDownGlyph">M2,3 L10,3 L6,9 Z</StreamGeometry>

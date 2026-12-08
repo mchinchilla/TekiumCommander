@@ -76,6 +76,14 @@ internal sealed class ScriptedPrompts : IOperationPrompts
 
     public Queue<MarkChoice?> MarkPatterns { get; } = new();
 
+    public Queue<string?> FavoriteNames { get; } = new();
+
+    public Task<string?> AskFavoriteNameAsync(string current)
+    {
+        Asked.Add($"favorite {current}");
+        return Task.FromResult(Next(FavoriteNames));
+    }
+
     public Task<MarkChoice?> AskMarkPatternAsync(bool mark, string suggestion, bool folders)
     {
         Asked.Add($"{(mark ? "mark" : "unmark")} {suggestion} {folders}");

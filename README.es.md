@@ -60,6 +60,10 @@ Las instrucciones paso a paso para cada sistema están en la página
   F5–F8 copian, mueven, crean y borran; Mayús+F6, F2 o el botón Renombrar de la barra renombran. Se marcan archivos con Insert, Espacio o Mayús+flechas, o un grupo entero por patrón con + (y se desmarca con −); * invierte y Ctrl/⌘+A marca todo. Al escribir un nombre,
   el cursor salta a ese archivo. También hay filtro de la vista e historial para ir atrás y adelante. Enter abre un
   archivo con su aplicación de siempre. Lo que cambia en el disco por otro programa aparece solo en el panel.
+- **Favoritos.** Ctrl/⌘+D abre tus lugares favoritos (carpetas, servidores, dentro de archivos comprimidos) como un
+  menú y guarda la carpeta actual. La barra de favoritos, delgada, se activa en Configuración o con clic derecho en la
+  franja superior: clic abre un favorito, clic central lo abre en una pestaña nueva, se arrastran para ordenarlos y con
+  clic derecho se renombran, se apuntan a otra carpeta, se mueven o se quitan.
 - **Una sola cola de operaciones.** Copiar, mover, borrar y crear carpetas, con progreso, cancelación, resolución de
   conflictos y deshacer. Una copia masiva con conflictos nunca pierde un archivo.
 - **Archivos comprimidos como carpetas.** Con Enter sobre un `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tar.bz2` o
@@ -119,6 +123,7 @@ wiki.
 | Alt+F5 · Alt+F9 | Empaquetar · Desempaquetar |
 | Alt+Mayús+F9 | Probar archivos comprimidos |
 | Ctrl/⌘+R | Recargar (el disco local ya se actualiza solo; útil en SFTP y unidades de red) |
+| Ctrl/⌘+D | Favoritos (abrir uno o guardar la carpeta actual) |
 | Ctrl/⌘+F | Conexiones (servidores SFTP guardados y los hosts de `~/.ssh/config`) |
 | Ctrl/⌘+T · Ctrl/⌘+W | Pestaña nueva · Cerrar pestaña (o la × de la pestaña, o clic con el botón central) |
 | Ctrl+Tab · Ctrl+Mayús+Tab | Pestaña siguiente · anterior |

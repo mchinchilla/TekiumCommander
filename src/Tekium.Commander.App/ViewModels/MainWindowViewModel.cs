@@ -62,7 +62,12 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         Active = left;
         left.IsActive = true;
         FlowDirection = DirectionOf(strings.Language);
-        strings.LanguageChanged += (_, _) => OnPropertyChanged(nameof(CloseTabTip));
+        strings.LanguageChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(CloseTabTip));
+            OnPropertyChanged(nameof(FavoritesHint));
+        };
+        Favorites = new FavoritesViewModel(settings);
         OpenConnections = new OpenConnectionsViewModel(left.Catalog, LeftTabs, RightTabs, operations, settings, strings);
         ShowHidden = settings.ShowHidden;   // before the left panel starts listing in Main; saving the same value writes nothing
     }
@@ -142,7 +147,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     /// Ctrl+T (Cmd+T): a tab right after the active one, at the same folder and in the same order, and shown
     /// (docs/adr/0041). Its history starts there.
     /// </summary>
-    public async Task NewTabAsync()
+    public async Task NewTabAsync(VfsPath? at = null)
     {
         if (ActiveTabs.Tabs.Count >= TabsCodec.MaxTabsPerSide)
         {
@@ -152,7 +157,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         PanelViewModel from = Active;
         from.EndTypeAhead();
         PanelViewModel tab = from.Twin();
-        tab.Defer(from.Path);   // its place from the start: saved, and shown again, before its listing arrives
+        tab.Defer(at ?? from.Path);   // its place from the start: saved, and shown again, before its listing arrives
         ActiveTabs.Insert(tab);
         Show(ActiveTabs, tab);
         SaveTabs();
@@ -410,8 +415,31 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public Task Up() => Active.UpAsync();
 
+    /// <summary>What the empty favorites bar says: how to add one. The key is never translated (invariant 11).</summary>
+    public string FavoritesHint => Strings.FavoritesEmpty(OperatingSystem.IsMacOS() ? "⌘D" : "Ctrl+D");
+
     /// <summary>A tab's close button: what it does and its key, never translated (invariant 11).</summary>
     public string CloseTabTip => Strings.ToolbarTip(Strings.TabsClose, OperatingSystem.IsMacOS() ? "⌘W" : "Ctrl+W");
+
+    /// <summary>The places kept at hand: the bar and the Ctrl/⌘+D menu (docs/adr/0056).</summary>
+    public FavoritesViewModel Favorites { get; }
+
+    /// <summary>
+    /// Opens a favorite in the active panel, or in a new tab beside it (a middle click). A place that no longer exists
+    /// opens at the nearest folder above it, as a restored tab does (docs/adr/0041).
+    /// </summary>
+    public async Task OpenFavoriteAsync(FavoriteItem item, bool newTab)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (newTab)
+        {
+            await NewTabAsync(item.Location);
+            return;
+        }
+
+        Active.EndTypeAhead();
+        await Active.OpenNearestAsync(item.Location);
+    }
 
     /// <summary>The servers in use, to see and disconnect (docs/adr/0055).</summary>
     public OpenConnectionsViewModel OpenConnections { get; }

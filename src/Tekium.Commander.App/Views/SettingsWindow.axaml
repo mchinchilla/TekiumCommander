@@ -13,7 +13,7 @@
   <!-- Settings (docs/adr/0028). Every change applies and is saved at once; Esc or Enter closes. Labels sit at the
        start of the reading direction, choices fill the rest: RTL mirrors it. Always solid, whatever the main window is. -->
   <StackPanel Margin="16" Spacing="12">
-    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="10">
+    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="10">
       <TextBlock Text="{Binding Strings.SettingsMaterial}" VerticalAlignment="Center" />
       <ComboBox Name="MaterialBox" Grid.Column="1" HorizontalAlignment="Stretch" SelectedIndex="{Binding MaterialIndex}">
         <ComboBoxItem Content="{Binding Strings.SettingsMaterialSolid}" />
@@ -58,16 +58,19 @@
           </ItemsControl>
         </StackPanel>
       </StackPanel>
+      <!-- Favorites (docs/adr/0056): the bar over the panels; Ctrl/Cmd+D opens them as a menu either way. -->
+      <TextBlock Grid.Row="5" Text="{Binding Strings.SettingsFavorites}" VerticalAlignment="Center" />
+      <CheckBox Name="FavoritesBarBox" Grid.Row="5" Grid.Column="1" Content="{Binding Strings.SettingsFavoritesBar}" IsChecked="{Binding FavoritesBar}" />
       <!-- Packing (docs/adr/0047): the macOS metadata an archive leaves out; offered on macOS only. -->
-      <TextBlock Grid.Row="5" Text="{Binding Strings.SettingsPacking}" VerticalAlignment="Top" Margin="0,6,0,0"
+      <TextBlock Grid.Row="6" Text="{Binding Strings.SettingsPacking}" VerticalAlignment="Top" Margin="0,6,0,0"
                  IsVisible="{Binding PackingOffered}" />
-      <StackPanel Name="PackingPanel" Grid.Row="5" Grid.Column="1" Spacing="6" IsVisible="{Binding PackingOffered}">
+      <StackPanel Name="PackingPanel" Grid.Row="6" Grid.Column="1" Spacing="6" IsVisible="{Binding PackingOffered}">
         <CheckBox Name="PackDsStoreBox" Content="{Binding Strings.SettingsPackingDsStore}" IsChecked="{Binding PackSkipsDsStore}" />
         <CheckBox Name="PackAppleDoubleBox" Content="{Binding Strings.SettingsPackingAppleDouble}" IsChecked="{Binding PackSkipsAppleDouble}" />
       </StackPanel>
       <!-- Updates (docs/adr/0032): its own data context, set from code; hidden where the app cannot update. -->
-      <TextBlock Name="UpdatesLabel" Grid.Row="6" Text="{Binding Strings.SettingsUpdates}" VerticalAlignment="Top" Margin="0,6,0,0" />
-      <StackPanel Name="UpdatesPanel" Grid.Row="6" Grid.Column="1" Spacing="6" x:DataType="vm:UpdatesViewModel">
+      <TextBlock Name="UpdatesLabel" Grid.Row="7" Text="{Binding Strings.SettingsUpdates}" VerticalAlignment="Top" Margin="0,6,0,0" />
+      <StackPanel Name="UpdatesPanel" Grid.Row="7" Grid.Column="1" Spacing="6" x:DataType="vm:UpdatesViewModel">
         <CheckBox Name="UpdatesCheckBox" Content="{Binding Strings.SettingsUpdatesAutomatic}" IsChecked="{Binding CheckAutomatically}" />
         <Button Name="CheckNowButton" Content="{Binding Strings.SettingsUpdatesCheckNow}" Command="{Binding CheckNowCommand}" />
         <TextBlock Name="UpdatesStatus" Text="{Binding Status}" Foreground="{StaticResource TcMutedBrush}" TextWrapping="Wrap"

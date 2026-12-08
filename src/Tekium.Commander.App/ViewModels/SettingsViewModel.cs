@@ -138,6 +138,35 @@ internal sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Saves the connections in this order; the same ones again write nothing.</summary>
     public void ChooseConnections(IReadOnlyList<SavedConnection> connections) => Save(_saved with { Connections = connections });
 
+    /// <summary>The places kept at hand (docs/adr/0056).</summary>
+    public IReadOnlyList<SavedFavorite> Favorites => _saved.Favorites;
+
+    /// <summary>Saves the favorites in this order; the same ones again write nothing.</summary>
+    public void ChooseFavorites(IReadOnlyList<SavedFavorite> favorites)
+    {
+        if (favorites.SequenceEqual(_saved.Favorites))
+        {
+            return;
+        }
+
+        Save(_saved with { Favorites = favorites });
+        OnPropertyChanged(nameof(Favorites));
+    }
+
+    /// <summary>The Settings check box, and the strip's right-click menu: the favorites bar over the panels (docs/adr/0056).</summary>
+    public bool FavoritesBar
+    {
+        get => _saved.FavoritesBar;
+        set
+        {
+            if (value != _saved.FavoritesBar)
+            {
+                Save(_saved with { FavoritesBar = value });
+                OnPropertyChanged();
+            }
+        }
+    }
+
     /// <summary>The toolbar as chosen (docs/adr/0033); the main window rebuilds it when this changes.</summary>
     public ToolbarSettings Toolbar => _saved.Toolbar;
 

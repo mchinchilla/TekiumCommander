@@ -37,12 +37,18 @@ internal sealed record AppSettings(AppearanceSettings Appearance)
     /// <summary>The servers kept in the connections window, in the user's order (docs/adr/0052).</summary>
     public IReadOnlyList<SavedConnection> Connections { get; init; } = [];
 
+    /// <summary>The places kept at hand, in the user's order (docs/adr/0056).</summary>
+    public IReadOnlyList<SavedFavorite> Favorites { get; init; } = [];
+
+    /// <summary>Whether the favorites bar shows over the panels; off by default, the menu (Ctrl/⌘+D) works either way.</summary>
+    public bool FavoritesBar { get; init; }
+
     /// <summary>Equal when every value is, the connections compared one by one: saving the same ones writes nothing.</summary>
     public bool Equals(AppSettings? other) =>
         other is not null && Appearance == other.Appearance && Language == other.Language && ShowHidden == other.ShowHidden
         && Toolbar == other.Toolbar && CheckForUpdates == other.CheckForUpdates && UpdateFeed == other.UpdateFeed
         && LeftTabs == other.LeftTabs && RightTabs == other.RightTabs && Packing == other.Packing && Window == other.Window
-        && Connections.SequenceEqual(other.Connections);
+        && Connections.SequenceEqual(other.Connections) && Favorites.SequenceEqual(other.Favorites) && FavoritesBar == other.FavoritesBar;
 
-    public override int GetHashCode() => HashCode.Combine(Appearance, Language, ShowHidden, Toolbar, LeftTabs, RightTabs, Window, Connections.Count);
+    public override int GetHashCode() => HashCode.Combine(Appearance, Language, ShowHidden, Toolbar, LeftTabs, RightTabs, Window, Connections.Count + Favorites.Count);
 }

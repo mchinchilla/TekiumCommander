@@ -1326,3 +1326,73 @@ msgstr "Para desconectar, espera a que termine la operación en curso."
 msgctxt "tabs.close"
 msgid "Close tab"
 msgstr "Cerrar pestaña"
+
+#. Settings: label of the favorites row
+msgctxt "settings.favorites"
+msgid "Favorites"
+msgstr "Favoritos"
+
+#. Settings: check box that shows the thin favorites bar over the panels
+msgctxt "settings.favorites.bar"
+msgid "Show the favorites bar"
+msgstr "Mostrar la barra de favoritos"
+
+#. Favorites menu (Ctrl/Cmd+D) and tooltip of the » button that lists the favorites that do not fit on the bar
+msgctxt "favorites.title"
+msgid "Favorites"
+msgstr "Favoritos"
+
+#. Favorites bar with no favorites. {0}: the shortcut, never translated (Ctrl+D or ⌘D)
+msgctxt "favorites.empty"
+msgid "No favorites yet: {0} keeps the current folder"
+msgstr "Sin favoritos aún: {0} guarda la carpeta actual"
+
+#. Favorites menu: keeps the active panel's folder as a favorite
+msgctxt "favorites.add"
+msgid "Add the current folder"
+msgstr "Agregar la carpeta actual"
+
+#. Favorite's right-click menu: opens a dialog to rename it
+msgctxt "favorites.rename"
+msgid "Rename…"
+msgstr "Renombrar…"
+
+#. Favorite's right-click menu: the favorite keeps its name and now opens the active panel's folder
+msgctxt "favorites.relocate"
+msgid "Point to the current folder"
+msgstr "Apuntar a la carpeta actual"
+
+#. Favorite's right-click menu: one place earlier on the bar (left in left-to-right languages)
+msgctxt "favorites.move_earlier"
+msgid "Move earlier"
+msgstr "Mover antes"
+
+#. Favorite's right-click menu: one place later on the bar
+msgctxt "favorites.move_later"
+msgid "Move later"
+msgstr "Mover después"
+
+#. Favorite's right-click menu: takes it off the favorites; the folder itself is untouched
+msgctxt "favorites.remove"
+msgid "Remove from favorites"
+msgstr "Quitar de favoritos"
+
+#. Menus: shows the favorites bar over the panels
+msgctxt "favorites.bar.show"
+msgid "Show the favorites bar"
+msgstr "Mostrar la barra de favoritos"
+
+#. Menus: hides the favorites bar
+msgctxt "favorites.bar.hide"
+msgid "Hide the favorites bar"
+msgstr "Ocultar la barra de favoritos"
+
+#. Dialog title: renaming a favorite
+msgctxt "dialog.favorite.title"
+msgid "Rename favorite"
+msgstr "Renombrar favorito"
+
+#. Rename-favorite dialog: label of the name field
+msgctxt "dialog.favorite.prompt"
+msgid "Name shown on the bar and in the menu:"
+msgstr "Nombre en la barra y en el menú:"

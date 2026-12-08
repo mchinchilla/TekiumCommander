@@ -51,6 +51,8 @@ internal static class SettingsCodec
             RightTabs = right,
             Window = WindowCodec.Read(document.Window ?? default),
             Connections = ConnectionsCodec.Read(document.Connections ?? default),
+            Favorites = FavoritesCodec.Read(document.Favorites ?? default),
+            FavoritesBar = document.FavoritesBar.ValueKind == JsonValueKind.True,
         };
     }
 
@@ -101,6 +103,12 @@ internal static class SettingsCodec
             document.Connections = JsonSerializer.SerializeToElement(connections, SettingsJson.Default.ConnectionDocumentArray);
         }
 
+        if (FavoritesCodec.Write(settings.Favorites) is { } favorites)
+        {
+            document.Favorites = JsonSerializer.SerializeToElement(favorites, SettingsJson.Default.FavoriteDocumentArray);
+        }
+
+        document.FavoritesBar = JsonSerializer.SerializeToElement(settings.FavoritesBar, SettingsJson.Default.Boolean);
         return JsonSerializer.Serialize(document, SettingsJson.Default.SettingsDocument);
     }
 

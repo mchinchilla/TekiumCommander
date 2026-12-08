@@ -51,6 +51,11 @@ internal interface IOperationPrompts
     /// <returns>The choice, or null when cancelled.</returns>
     Task<MarkChoice?> AskMarkPatternAsync(bool mark, string suggestion, bool folders);
 
+    /// <summary>A favorite's new name (docs/adr/0056), starting from its current one, all selected.</summary>
+    /// <param name="current">The name it has.</param>
+    /// <returns>The name typed, or null when cancelled.</returns>
+    Task<string?> AskFavoriteNameAsync(string current);
+
     /// <returns>True to go ahead.</returns>
     Task<bool> ConfirmDeleteAsync(DeleteKind kind, int count);
 

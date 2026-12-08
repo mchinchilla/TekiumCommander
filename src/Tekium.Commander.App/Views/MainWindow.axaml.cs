@@ -88,6 +88,7 @@ internal sealed partial class MainWindow : Window
         viewModel.Strings.LanguageChanged += (_, _) => BuildToolbar();
         ToolbarToggleItem.Click += (_, _) => viewModel.Settings.ToolbarVisible = !viewModel.Settings.ToolbarVisible;
         ToolbarCustomizeItem.Click += async (_, _) => await OpenSettingsAsync();
+        WireFavorites(viewModel);
         viewModel.Settings.PropertyChanged += OnSettingsChanged;
         Opened += OnOpened;
         Closing += OnClosing;
@@ -877,6 +878,11 @@ internal sealed partial class MainWindow : Window
                 e.Handled = true;
                 await _viewModel.Refresh();
                 ActiveView.FocusRows();
+                break;
+            // The favorites as a menu, bar or not: Ctrl+D as Total Commander's hotlist, Cmd+D on macOS (docs/adr/0056).
+            case Key.D when !inTextBox && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
+                e.Handled = true;
+                ShowFavoritesMenu();
                 break;
             // The saved servers: Ctrl+F as in Total Commander, Cmd+F on macOS (docs/adr/0052).
             case Key.F when !inTextBox && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:

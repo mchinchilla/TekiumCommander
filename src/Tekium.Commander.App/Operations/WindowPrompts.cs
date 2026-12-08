@@ -49,6 +49,12 @@ internal sealed class WindowPrompts(Window owner, RowFormat format) : IOperation
         return answer.Choice == OperationDialogs.Accept ? answer.Input : null;
     }
 
+    public async Task<string?> AskFavoriteNameAsync(string current)
+    {
+        DialogAnswer answer = await ShowAsync(_dialogs.FavoriteName(current));
+        return answer.Choice == OperationDialogs.Accept ? answer.Input : null;
+    }
+
     public async Task<MarkChoice?> AskMarkPatternAsync(bool mark, string suggestion, bool folders)
     {
         DialogAnswer answer = await ShowAsync(_dialogs.MarkPattern(mark, suggestion, folders));
