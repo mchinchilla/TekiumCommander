@@ -1,4 +1,4 @@
-# 0057 — Espacio mide la carpeta, como en Total Commander
+# 0057 — Espacio mide la carpeta, y Alt+Mayús+Intro todas, como en Total Commander
 
 **Estado:** aceptada · 2026-12-08 · M6
 
@@ -26,6 +26,12 @@ Sin eso, para saber cuánto ocupa lo que se va a copiar hay que abrir cada carpe
 - **Insert** y **Mayús+flechas** solo marcan, como en Total Commander. Así se marcan carpetas grandes sin
   recorrerlas.
 - La búsqueda al teclear no cambia: mientras se escribe un nombre, Espacio es parte del nombre (ADR 0026).
+- **Alt+Mayús+Intro** (Opción+Mayús+Intro en un teclado Mac), como en Total Commander, mide todas las carpetas que la
+  vista muestra y aún no tienen tamaño. No marca ni desmarca nada.
+  - Las mide una tras otra, en el orden en que se ven, y cada tamaño aparece al llegar. Así un servidor recibe un solo
+    recorrido a la vez.
+  - Deja fuera los enlaces a carpetas, porque su contenido está en otra parte. Espacio sí mide uno si se le pide.
+  - Ir a otra carpeta, o relistarla a propósito, detiene las que faltan.
 
 ### 2. El recorrido: `FolderSizer`, en Operations
 
@@ -70,8 +76,6 @@ Sin eso, para saber cuánto ocupa lo que se va a copiar hay que abrir cada carpe
 
 - **No ordena por el tamaño medido.** Ordenar por Tamaño usa lo que da el listado, como antes; el tamaño medido solo
   se muestra.
-- **No hay una tecla para medir todas las carpetas a la vez** (Alt+Mayús+Intro en Total Commander). Se agregaría si
-  se pide.
 - **No muestra progreso mientras mide.** La columna queda en blanco hasta tener el resultado.
 
 ## Consecuencias
@@ -84,11 +88,13 @@ Sin eso, para saber cuánto ocupa lo que se va a copiar hay que abrir cada carpe
   - Operations: la suma a cualquier profundidad, los enlaces, una carpeta sin permiso y la cancelación, antes de
     empezar y a mitad del recorrido (5).
   - El sistema de archivos en memoria de las pruebas ahora registra los listados y puede fallarlos.
-  - App (7):
+  - App (9):
     - Espacio marca y mide;
     - Espacio otra vez desmarca sin medir de nuevo;
     - Insert solo marca, y el resumen espera a que todas las carpetas tengan tamaño;
     - el tamaño mínimo «≥»;
     - relistar o ir a otra carpeta olvida el tamaño;
     - una medición que termina tarde no muestra nada;
-    - la tecla Espacio real en la ventana, con captura.
+    - medir todas: cada carpeta una vez, sin enlaces y sin marcar nada;
+    - medir todas se detiene al ir a otra carpeta;
+    - las teclas Espacio y Alt+Mayús+Intro reales en la ventana, con capturas.

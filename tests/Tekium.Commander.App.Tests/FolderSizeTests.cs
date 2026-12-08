@@ -150,6 +150,51 @@ public sealed class FolderSizeTests : IDisposable
     });
 
     [Fact]
+    public Task MeasuringAllGivesEveryFolderItsSizeOnceWithoutMarkingAnything() => UiThread.Run(async () =>
+    {
+        _fs.AddLink("/home/elsewhere", toDirectory: true, target: "/home/music");
+        await ShowAsync();
+        Select("photos");
+        _panel.MarkAndMeasure();   // measured already: not walked again
+        await _panel.Measured;
+
+        _panel.MeasureAllFolders();
+        await _panel.Measured;
+
+        Assert.Equal(_format.Size(1000), Row("photos").SizeText);
+        Assert.Equal(_format.Size(2000), Row("music").SizeText);
+        Assert.Equal(string.Empty, Row("elsewhere").SizeText);   // a link: its content is somewhere else
+        Assert.Single(_fs.Calls, call => call == "list /home/photos");
+        Assert.Single(_fs.Calls, call => call == "list /home/music");
+        Assert.Equal(1, _panel.MarkedCount);   // only what Space marked
+        Assert.Equal(_panel.Strings.StatusMarkedSize(1, _format.Size(1000)), _panel.MarkedSummary);
+    });
+
+    [Fact]
+    public Task MeasuringAllStopsWhenThePanelLeaves() => UiThread.Run(async () =>
+    {
+        await ShowAsync();
+        var gate = new TaskCompletionSource();
+        _fs.BeforeCall = call =>
+        {
+            if (call == "list /home/music")
+            {
+                gate.Task.Wait(TestContext.Current.CancellationToken);
+            }
+        };
+
+        _panel.MeasureAllFolders();   // music first, in name order
+        _fs.BeforeCall = null;
+        Task leaving = _panel.LoadAsync(_fs.Path("/home/photos/2025"));
+        gate.SetResult();
+        await leaving;
+        await _panel.Completed;
+        await _panel.Measured;
+
+        Assert.DoesNotContain("list /home/photos", _fs.Calls);   // the next folder was never walked
+    });
+
+    [Fact]
     public Task TheSpaceKeyInTheWindowMeasures() => UiThread.Run(async () =>
     {
         using var harness = new WindowHarness(_fs, _fs.Path("/home"));
@@ -166,6 +211,14 @@ public sealed class FolderSizeTests : IDisposable
         FileRow photos = left.Rows[IndexOf(left, "photos")];
         Assert.True(photos.IsMarked);
         Assert.Equal(harness.ViewModel.Format.Size(1000), photos.SizeText);
+
+        // Alt+Shift+Enter (Option+Shift+Enter on a Mac keyboard): the rest.
+        harness.Window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.Alt | RawInputModifiers.Shift);
+        await left.Measured;
+        Dispatcher.UIThread.RunJobs();
+        Snapshots.Save(harness.Window, "folder-size-all");
+        Assert.Equal(harness.ViewModel.Format.Size(2000), left.Rows[IndexOf(left, "music")].SizeText);
+        Assert.Equal(1, left.MarkedCount);
     });
 
     public void Dispose() => _panel.Dispose();

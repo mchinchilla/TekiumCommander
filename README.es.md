@@ -112,6 +112,7 @@ wiki.
 | Alt+← · Alt+→ | Atrás · Adelante |
 | Insert / Mayús+↑↓ | Marcar entradas |
 | Espacio | Marcar la entrada; sobre una carpeta, además muestra su tamaño |
+| Alt+Mayús+Intro | Mostrar el tamaño de todas las carpetas (Opción+Mayús+Intro en un Mac) |
 | + · − | Marcar · desmarcar por patrón (`*.jpg;*.png`) |
 | * · Ctrl/⌘+A | Invertir marcas (archivos) · Marcar todo |
 | *Escribir un nombre* | Saltar a la entrada que coincide |

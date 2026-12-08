@@ -732,6 +732,11 @@ internal sealed partial class MainWindow : Window
                 _viewModel.SwitchPanel();
                 ActiveView.FocusRows();
                 break;
+            // Every folder's size, as in Total Commander (docs/adr/0057); Option+Shift+Enter on a Mac keyboard.
+            case Key.Enter when !inTextBox && e.KeyModifiers == (KeyModifiers.Alt | KeyModifiers.Shift):
+                e.Handled = true;
+                active.MeasureAllFolders();
+                break;
             case Key.Enter when !inTextBox && e.KeyModifiers == KeyModifiers.None:
                 e.Handled = true;
                 await OpenAsync(active);

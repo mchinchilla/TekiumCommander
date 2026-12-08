@@ -494,6 +494,54 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// Alt+Shift+Enter, as in Total Commander: measures every folder the view shows that has no size yet (docs/adr/0057).
+    /// One after another, in the order shown, so a server gets one walk at a time; each size shows as it arrives. Links
+    /// to folders are left out: their content lives elsewhere, and Space still measures one asked for by name.
+    /// </summary>
+    public void MeasureAllFolders()
+    {
+        if (_listing is null || _view is null || !_catalog.TryGetFileSystem(_path.Scheme, out IFileSystemProvider? provider))
+        {
+            return;
+        }
+
+        Dictionary<string, FolderSize>.AlternateLookup<ReadOnlySpan<char>> sizes = _folderSizes.GetAlternateLookup<ReadOnlySpan<char>>();
+        HashSet<string>.AlternateLookup<ReadOnlySpan<char>> measuring = _measuringNames.GetAlternateLookup<ReadOnlySpan<char>>();
+        var names = new List<string>();
+        for (int i = 0; i < _view.Count; i++)
+        {
+            ReadOnlySpan<char> name = _view.NameAt(i);
+            if (_listing[_view.ListingIndex(i)].Kind == FileEntryKind.Directory && !sizes.ContainsKey(name) && !measuring.Contains(name))
+            {
+                string kept = name.ToString();
+                _measuringNames.Add(kept);
+                names.Add(kept);
+            }
+        }
+
+        if (names.Count == 0)
+        {
+            return;
+        }
+
+        _measuring ??= new CancellationTokenSource();
+        _measured = Task.WhenAll(_measured, MeasureEachAsync(provider, _path, names, _measuring.Token));
+    }
+
+    private async Task MeasureEachAsync(IFileSystemProvider provider, VfsPath parent, List<string> names, CancellationToken cancellationToken)
+    {
+        foreach (string name in names)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            await MeasureAsync(provider, name, VfsPaths.Child(parent, name), cancellationToken);
+        }
+    }
+
     private void MeasureCursorFolder()
     {
         if ((uint)SelectedIndex >= (uint)Rows.Count || !_catalog.TryGetFileSystem(_path.Scheme, out IFileSystemProvider? provider))
