@@ -210,7 +210,7 @@ public sealed class MarkByPatternTests : IDisposable
     });
 
     [Fact]
-    public Task InvertingFlipsTheFilesAndLeavesTheFolders() => UiThread.Run(async () =>
+    public Task InvertingFlipsFoldersAndFilesAlike() => UiThread.Run(async () =>
     {
         await ShowAsync("d/", "e/", "a.txt", "b.cs", "c.txt");   // rows: .., d, e, a.txt, b.cs, c.txt
         _panel.SelectedIndex = 1;
@@ -222,11 +222,13 @@ public sealed class MarkByPatternTests : IDisposable
         _panel.InvertMarks();
 
         Assert.Equal(
-            [Listings.Under("d"), Listings.Under("b.cs"), Listings.Under("c.txt")],
+            [Listings.Under("e"), Listings.Under("b.cs"), Listings.Under("c.txt")],
             [.. _panel.Selection().Select(p => p.Path)]);
         Assert.True(_panel.Rows[4].IsMarked);
         Assert.False(_panel.Rows[3].IsMarked);
-        Assert.False(_panel.Rows[2].IsMarked);
+        Assert.True(_panel.Rows[2].IsMarked);
+        Assert.False(_panel.Rows[1].IsMarked);
+        Assert.False(_panel.Rows[0].IsMarked);   // ".." never
     });
 
     [Fact]
@@ -263,7 +265,7 @@ public sealed class MarkByPatternTests : IDisposable
             afterAll = left.MarkedCount;
         });
 
-        Assert.Equal(2, afterStar);   // the two files, not the folder
+        Assert.Equal(3, afterStar);   // the folder too, as in Total Commander
         Assert.Equal(3, afterAll);
     }
 

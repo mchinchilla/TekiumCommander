@@ -114,7 +114,7 @@ wiki.
 | Espacio | Marcar la entrada; sobre una carpeta, además muestra su tamaño |
 | Alt+Mayús+Intro | Mostrar el tamaño de todas las carpetas (Opción+Mayús+Intro en un Mac) |
 | + · − | Marcar · desmarcar por patrón (`*.jpg;*.png`) |
-| * · Ctrl/⌘+A | Invertir marcas (archivos) · Marcar todo |
+| * · Ctrl/⌘+A | Invertir marcas (archivos y carpetas) · Marcar todo |
 | *Escribir un nombre* | Saltar a la entrada que coincide |
 | F3 | Ver el archivo bajo el cursor |
 | F5 · F6 | Copiar · Mover |

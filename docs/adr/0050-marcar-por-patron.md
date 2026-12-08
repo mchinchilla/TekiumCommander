@@ -28,9 +28,9 @@ fotos. El usuario lo pidió, y después también invertir y marcar todo.
 - **El diálogo ofrece el último patrón y la casilla de la sesión**, seleccionado: escribir lo reemplaza y Enter repite
   la anterior. Al principio, `*` (no `*.*`: con este comodín `*.*` deja afuera los nombres sin punto). No se guarda en
   `settings.json`.
-- **`*` invierte el marcado de los archivos; las carpetas conservan el suyo**, como en Total Commander: marcar unos
-  archivos y pulsar `*` deja los demás archivos, sin arrastrar todas las subcarpetas. Mismo carácter y misma regla que
-  `+`: con una búsqueda al teclear en curso es parte del nombre.
+- **`*` invierte el marcado de todo lo que se ve, carpetas incluidas**, como en Total Commander (revisado el
+  2026-12-08; ver abajo). `..` nunca se marca. Mismo carácter y misma regla que `+`: con una búsqueda al teclear en
+  curso es parte del nombre.
 - **Ctrl+A, o ⌘+A en macOS, marca todo lo que se ve, carpetas incluidas**, como en Total Commander y el Finder. Es una
   tecla, no un carácter: dentro de un cuadro de texto sigue seleccionando el texto.
 - **Rige la regla de ADR 0014: solo lo que se ve.** Se recorre la vista, así que lo que oculta el filtro o el
@@ -55,3 +55,9 @@ ya dibujadas se actualizan con `FileRowCollection.RefreshRealizedMarks`; las dem
 
 - `IOperationPrompts` gana `AskMarkPatternAsync`; las pruebas lo guionan como el resto.
 - Marcar todo cuesta una cadena por entrada no marcada aún: el mismo costo que marcarlas de a una.
+
+## Revisión · 2026-12-08
+
+La primera versión invertía solo los archivos y dejaba las carpetas como estaban, porque se creyó que así lo hacía
+Total Commander. El usuario lo usa a diario y lo corrigió: allí `*` invierte también las carpetas. Ahora `*` invierte
+todo lo que se ve.

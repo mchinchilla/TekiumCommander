@@ -107,7 +107,7 @@ The essentials. On macOS, ⌘ replaces Ctrl and Alt is the ⌥ Option key. The
 | Space | Mark the entry; on a folder, also show its size |
 | Alt+Shift+Enter | Show the size of every folder (Option+Shift+Enter on a Mac) |
 | + · − | Mark · unmark by pattern (`*.jpg;*.png`) |
-| * · Ctrl/⌘+A | Invert marks (files) · Mark all |
+| * · Ctrl/⌘+A | Invert marks (files and folders) · Mark all |
 | *Type a name* | Jump to the matching entry |
 | F3 | View the file under the cursor |
 | F5 · F6 | Copy · Move |

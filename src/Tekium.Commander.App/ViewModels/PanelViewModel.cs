@@ -407,12 +407,12 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// * (docs/adr/0050): inverts the marks of the shown files; folders keep theirs, as in Total Commander, so * after
-    /// marking a few files picks the other files and not every subfolder with them.
+    /// * (docs/adr/0050): inverts the marks of every shown entry, folders included, as in Total Commander. ".." is not
+    /// an entry of the view, so it is never marked.
     /// </summary>
     public void InvertMarks()
     {
-        if (_listing is null || _view is null)
+        if (_view is null)
         {
             return;
         }
@@ -421,11 +421,6 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         HashSet<string>.AlternateLookup<ReadOnlySpan<char>> lookup = _marked.GetAlternateLookup<ReadOnlySpan<char>>();
         for (int i = 0; i < _view.Count; i++)
         {
-            if (_listing[_view.ListingIndex(i)].IsDirectory)
-            {
-                continue;
-            }
-
             ReadOnlySpan<char> name = _view.NameAt(i);
             if (!lookup.Remove(name))
             {
