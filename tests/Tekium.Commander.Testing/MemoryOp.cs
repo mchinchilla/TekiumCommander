@@ -4,6 +4,7 @@ namespace Tekium.Commander.Testing;
 internal enum MemoryOp
 {
     Stat,
+    List,
     OpenRead,
     Read,
     CreateFile,

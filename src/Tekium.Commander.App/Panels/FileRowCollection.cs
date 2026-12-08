@@ -1,6 +1,7 @@
 using System.Collections;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Core.Listing;
+using Tekium.Commander.Operations;
 
 namespace Tekium.Commander.App.Panels;
 
@@ -18,16 +19,20 @@ internal sealed class FileRowCollection : IList, IReadOnlyList<FileRow>
     private readonly int _offset;
     private readonly FileRow?[] _rows;
     private readonly IReadOnlySet<string>? _marked;
+    private readonly IReadOnlyDictionary<string, FolderSize>? _folderSizes;
 
     /// <param name="listing">Entries, or null for an empty panel.</param>
     /// <param name="view">Order and filter over <paramref name="listing"/>.</param>
     /// <param name="withParent">Whether a ".." row comes first.</param>
     /// <param name="format">Size and date texts.</param>
     /// <param name="marked">Names marked in the panel; rows created later read it (docs/adr/0014).</param>
-    public FileRowCollection(DirectoryListing? listing, SortedView? view, bool withParent, RowFormat format, IReadOnlySet<string>? marked = null)
+    /// <param name="folderSizes">Folders measured with Space, by name; rows created later read it (docs/adr/0057).</param>
+    public FileRowCollection(
+        DirectoryListing? listing, SortedView? view, bool withParent, RowFormat format, IReadOnlySet<string>? marked = null, IReadOnlyDictionary<string, FolderSize>? folderSizes = null)
     {
         ArgumentNullException.ThrowIfNull(format);
         _marked = marked;
+        _folderSizes = folderSizes;
         _listing = listing;
         _view = view;
         _format = format;
@@ -66,7 +71,7 @@ internal sealed class FileRowCollection : IList, IReadOnlyList<FileRow>
             {
                 row = index < _offset
                     ? FileRow.Parent(index)
-                    : FileRow.FromListing(index, _listing!, _view!.ListingIndex(index - _offset), _format!, _marked);
+                    : FileRow.FromListing(index, _listing!, _view!.ListingIndex(index - _offset), _format!, _marked, _folderSizes);
                 _rows[index] = row;
                 MaterializedCount++;
             }
@@ -102,6 +107,16 @@ internal sealed class FileRowCollection : IList, IReadOnlyList<FileRow>
             {
                 row.IsMarked = _marked?.Contains(row.Name) ?? false;
             }
+        }
+    }
+
+    /// <summary>Shows a folder's measured size on its row, if the row exists yet; one created later reads it anyway.</summary>
+    public void ShowFolderSize(string name, string text)
+    {
+        int index = IndexOfName(name);
+        if (index >= 0 && _rows[index] is { } row)
+        {
+            row.ShowSize(text);
         }
     }
 

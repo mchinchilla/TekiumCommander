@@ -11,6 +11,7 @@ using Tekium.Commander.App.Panels;
 using Tekium.Commander.Core.Listing;
 using Tekium.Commander.Core.Modules;
 using Tekium.Commander.Core.Paths;
+using Tekium.Commander.Operations;
 
 namespace Tekium.Commander.App.ViewModels;
 
@@ -54,6 +55,20 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
     /// <summary>Names marked for the next operation, only ever names the view shows (docs/adr/0014).</summary>
     private readonly HashSet<string> _marked = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Folders measured with Space (docs/adr/0057), by name, in the folder shown. In memory only, and forgotten when the
+    /// panel goes elsewhere or the folder is listed again on purpose (Ctrl/⌘+R, an operation): never a stale size.
+    /// </summary>
+    private readonly Dictionary<string, FolderSize> _folderSizes = new(StringComparer.Ordinal);
+
+    /// <summary>Folders being measured now: Space again on one does not measure it twice.</summary>
+    private readonly HashSet<string> _measuringNames = new(StringComparer.Ordinal);
+
+    /// <summary>Stops every measurement of the folder shown when it is forgotten.</summary>
+    private CancellationTokenSource? _measuring;
+
+    private Task _measured = Task.CompletedTask;
 
     /// <summary>Text typed over the rows to jump to a name (docs/adr/0026).</summary>
     private readonly Core.Listing.TypeAhead _typing = new(Core.Listing.TypeAhead.DefaultPause);
@@ -195,8 +210,17 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial int MarkedCount { get; private set; }
 
-    /// <summary>"3 selected" while anything is marked; empty otherwise.</summary>
-    public string MarkedSummary => MarkedCount == 0 ? string.Empty : Strings.StatusMarked(MarkedCount);
+    /// <summary>
+    /// "3 selected" while anything is marked; with their total size once it is known, that is, once every marked folder
+    /// has been measured (docs/adr/0057). Empty otherwise.
+    /// </summary>
+    public string MarkedSummary =>
+        MarkedCount == 0 ? string.Empty
+        : MarkedBytes() is { } bytes ? Strings.StatusMarkedSize(MarkedCount, _format.Size(bytes))
+        : Strings.StatusMarked(MarkedCount);
+
+    /// <summary>Completes when the measurements started so far have ended; for tests.</summary>
+    internal Task Measured => _measured;
 
     public bool HasMarks => MarkedCount > 0;
 
@@ -283,6 +307,16 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// showing both would blink the size and date columns (docs/adr/0012).
     /// </summary>
     internal const int ProvisionalMinimum = 10_000;
+
+    /// <summary>
+    /// Space, as in Total Commander: toggles the mark of the cursor row and, on a folder not measured yet, measures it in
+    /// the background (docs/adr/0057). The size shows on the row and in the marked summary when it arrives.
+    /// </summary>
+    public void MarkAndMeasure()
+    {
+        MeasureCursorFolder();
+        ToggleMarkAndMove(0);
+    }
 
     /// <summary>
     /// Toggles the mark of the cursor row (never "..") and moves the cursor by <paramref name="step"/>, clamped:
@@ -460,6 +494,94 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void MeasureCursorFolder()
+    {
+        if ((uint)SelectedIndex >= (uint)Rows.Count || !_catalog.TryGetFileSystem(_path.Scheme, out IFileSystemProvider? provider))
+        {
+            return;
+        }
+
+        FileRow row = Rows[SelectedIndex];
+        if (!row.IsDirectory || row.IsParent || _folderSizes.ContainsKey(row.Name) || !_measuringNames.Add(row.Name))
+        {
+            return;
+        }
+
+        _measuring ??= new CancellationTokenSource();
+        _measured = Task.WhenAll(_measured, MeasureAsync(provider, row.Name, VfsPaths.Child(_path, row.Name), _measuring.Token));
+    }
+
+    /// <summary>Measures off the UI thread; back on it, keeps and shows the size unless the folder was forgotten meanwhile.</summary>
+    private async Task MeasureAsync(IFileSystemProvider provider, string name, VfsPath folder, CancellationToken cancellationToken)
+    {
+        FolderSizeResult result = await Task.Run(async () => await FolderSizer.MeasureAsync(provider, folder, cancellationToken), CancellationToken.None);
+        if (cancellationToken.IsCancellationRequested || result.Value is not FolderSize size)
+        {
+            return;   // forgotten: _measuringNames was cleared with it
+        }
+
+        _measuringNames.Remove(name);
+        _folderSizes[name] = size;
+        Rows.ShowFolderSize(name, _format.FolderSize(size));
+        OnPropertyChanged(nameof(MarkedSummary));
+    }
+
+    /// <summary>Drops every size measured here and stops the measurements still running.</summary>
+    private void ForgetFolderSizes()
+    {
+        if (_measuring is not null)
+        {
+            _measuring.Cancel();
+            _measuring.Dispose();
+            _measuring = null;
+        }
+
+        _folderSizes.Clear();
+        _measuringNames.Clear();
+    }
+
+    /// <summary>
+    /// What the marked entries add up to: files from the listing, folders as measured. Null while a marked folder has
+    /// no size yet: a partial sum would read as the whole. One pass over the view, stopping once every mark is found.
+    /// </summary>
+    private long? MarkedBytes()
+    {
+        if (_listing is null || _view is null)
+        {
+            return null;
+        }
+
+        HashSet<string>.AlternateLookup<ReadOnlySpan<char>> lookup = _marked.GetAlternateLookup<ReadOnlySpan<char>>();
+        Dictionary<string, FolderSize>.AlternateLookup<ReadOnlySpan<char>> sizes = _folderSizes.GetAlternateLookup<ReadOnlySpan<char>>();
+        long bytes = 0;
+        int found = 0;
+        for (int i = 0; i < _view.Count && found < _marked.Count; i++)
+        {
+            ReadOnlySpan<char> name = _view.NameAt(i);
+            if (!lookup.Contains(name))
+            {
+                continue;
+            }
+
+            found++;
+            ref readonly FileEntry entry = ref _listing[_view.ListingIndex(i)];
+            if (!entry.IsDirectory)
+            {
+                bytes += entry.Size;
+            }
+            else if (sizes.TryGetValue(name, out FolderSize size))
+            {
+                bytes += size.Bytes;
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        return bytes;
+    }
+
     public void ClearMarks()
     {
         _marked.Clear();
@@ -522,6 +644,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// </summary>
     public Task ReloadAsync(string? focus = null)
     {
+        ForgetFolderSizes();   // listed again on purpose: whatever changed, a size measured before may be wrong now
         string? keep = focus ?? ((uint)SelectedIndex < (uint)Rows.Count ? Rows[SelectedIndex].Name : null);
         return NavigateAsync(_path, record: false, keep, Math.Max(SelectedIndex, 0));
     }
@@ -749,6 +872,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _disposed = true;
+        ForgetFolderSizes();
         StopWatching();
         _format.Strings.LanguageChanged -= OnLanguageChanged;
         if (_early is not null)
@@ -1047,6 +1171,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         if (path != _path)
         {
             _marked.Clear();
+            ForgetFolderSizes();
         }
 
         _path = path;
@@ -1224,7 +1349,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     private void Present(string? focusName, int fallbackIndex = 0)
     {
         bool withParent = _listing is not null && VfsPaths.TryGetParent(_path, out _, out _);
-        var rows = _listing is null ? FileRowCollection.Empty : new FileRowCollection(_listing, _view, withParent, _format, _marked);
+        var rows = _listing is null ? FileRowCollection.Empty : new FileRowCollection(_listing, _view, withParent, _format, _marked, _folderSizes);
         int target = focusName is null ? -1 : rows.IndexOfName(focusName);
         if (target < 0)
         {

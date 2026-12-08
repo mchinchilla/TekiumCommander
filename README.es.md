@@ -57,7 +57,7 @@ Las instrucciones paso a paso para cada sistema están en la página
 ## Lo esencial
 
 - **Dos paneles, teclado primero.** Tab cambia de panel, y cada panel tiene pestañas que se recuerdan entre sesiones.
-  F5–F8 copian, mueven, crean y borran; Mayús+F6, F2 o el botón Renombrar de la barra renombran. Se marcan archivos con Insert, Espacio o Mayús+flechas, o un grupo entero por patrón con + (y se desmarca con −); * invierte y Ctrl/⌘+A marca todo. Al escribir un nombre,
+  F5–F8 copian, mueven, crean y borran; Mayús+F6, F2 o el botón Renombrar de la barra renombran. Se marcan archivos con Insert, Espacio o Mayús+flechas (Espacio sobre una carpeta además calcula su tamaño), o un grupo entero por patrón con + (y se desmarca con −); * invierte y Ctrl/⌘+A marca todo. Al escribir un nombre,
   el cursor salta a ese archivo. También hay filtro de la vista e historial para ir atrás y adelante. Enter abre un
   archivo con su aplicación de siempre. Lo que cambia en el disco por otro programa aparece solo en el panel.
 - **Favoritos.** Ctrl/⌘+D abre tus lugares favoritos (carpetas, servidores, dentro de archivos comprimidos) como un
@@ -110,7 +110,8 @@ wiki.
 | Enter | Abrir una carpeta o un archivo comprimido; los demás archivos se abren con su aplicación |
 | Retroceso | Subir un nivel |
 | Alt+← · Alt+→ | Atrás · Adelante |
-| Insert / Espacio / Mayús+↑↓ | Marcar entradas |
+| Insert / Mayús+↑↓ | Marcar entradas |
+| Espacio | Marcar la entrada; sobre una carpeta, además muestra su tamaño |
 | + · − | Marcar · desmarcar por patrón (`*.jpg;*.png`) |
 | * · Ctrl/⌘+A | Invertir marcas (archivos) · Marcar todo |
 | *Escribir un nombre* | Saltar a la entrada que coincide |

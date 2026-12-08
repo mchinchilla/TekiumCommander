@@ -148,6 +148,11 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
 
     public ValueTask<ListResult> ListAsync(VfsPath path, CancellationToken cancellationToken)
     {
+        lock (_gate)
+        {
+            Record($"list {path.Path}");
+        }
+
         if (cancellationToken.IsCancellationRequested)
         {
             return ValueTask.FromResult<ListResult>(new Cancelled());
@@ -163,6 +168,11 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
             if (node.Kind != FileEntryKind.Directory)
             {
                 return ValueTask.FromResult<ListResult>(new NotADirectory(path));
+            }
+
+            if (Fault(MemoryOp.List, path.Path, 0) is { } fault)
+            {
+                return ValueTask.FromResult<ListResult>(fault switch { MemoryFault.Denied => new Denied(path), MemoryFault.Unavailable => new Unavailable(path, UnavailableReason.ConnectionLost), _ => new Failed(path, 5) });
             }
 
             using var builder = new DirectoryListingBuilder();

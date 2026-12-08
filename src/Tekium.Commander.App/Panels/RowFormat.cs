@@ -1,5 +1,6 @@
 using System.Globalization;
 using Tekium.Commander.App.Localization;
+using Tekium.Commander.Operations;
 
 namespace Tekium.Commander.App.Panels;
 
@@ -42,6 +43,9 @@ internal sealed class RowFormat(Strings strings, CultureInfo culture)
             _ => Strings.SizeTerabytes(number),
         };
     }
+
+    /// <summary>A folder measured with Space (docs/adr/0057); a lower bound, marked as such, when a subfolder was unreadable.</summary>
+    public string FolderSize(FolderSize size) => size.IsComplete ? Size(size.Bytes) : Strings.SizeAtLeast(Size(size.Bytes));
 
     public string Date(DateTime utc) => utc.ToLocalTime().ToString("g", Culture);
 }

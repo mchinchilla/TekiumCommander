@@ -796,9 +796,10 @@ internal sealed partial class MainWindow : Window
                 ActiveView.MoveCursor(int.MaxValue);
                 break;
             // While typing ahead a space is part of the name: left unhandled, it arrives as text (docs/adr/0026).
+            // Space marks and, on a folder, measures it, as in Total Commander; Insert only marks (docs/adr/0057).
             case Key.Space when !inTextBox && e.KeyModifiers == KeyModifiers.None && !active.IsTypingAhead:
                 e.Handled = true;
-                active.ToggleMarkAndMove(0);
+                active.MarkAndMeasure();
                 break;
             // The file under the cursor in its viewer (docs/adr/0035).
             case Key.F3 when !inTextBox && e.KeyModifiers == KeyModifiers.None:

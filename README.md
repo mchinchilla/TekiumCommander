@@ -56,7 +56,7 @@ Step-by-step instructions for each system are in the wiki's
 ## Highlights
 
 - **Two panels, keyboard first.** Switch panels with Tab; each panel has tabs, remembered between sessions. Copy, move,
-  create and delete with F5–F8; rename with Shift+F6, F2 or the toolbar's Rename button. Mark files with Insert, Space or Shift+arrows, or a whole group by pattern with + (and unmark with −); * inverts, Ctrl/⌘+A marks all. Start typing a name to jump to it,
+  create and delete with F5–F8; rename with Shift+F6, F2 or the toolbar's Rename button. Mark files with Insert, Space or Shift+arrows (Space on a folder also works out its size), or a whole group by pattern with + (and unmark with −); * inverts, Ctrl/⌘+A marks all. Start typing a name to jump to it,
   filter the view, and go back and forward through your history. Enter opens a file in its usual application. Changes
   other programs make on disk show up in the panel by themselves.
 - **Favorites.** Ctrl/⌘+D opens your favorite places (folders, servers, inside archives) as a menu and keeps the
@@ -103,7 +103,8 @@ The essentials. On macOS, ⌘ replaces Ctrl and Alt is the ⌥ Option key. The
 | Enter | Open a folder or archive; other files open in their application |
 | Backspace | Go up one level |
 | Alt+← · Alt+→ | Back · Forward |
-| Insert / Space / Shift+↑↓ | Mark entries |
+| Insert / Shift+↑↓ | Mark entries |
+| Space | Mark the entry; on a folder, also show its size |
 | + · − | Mark · unmark by pattern (`*.jpg;*.png`) |
 | * · Ctrl/⌘+A | Invert marks (files) · Mark all |
 | *Type a name* | Jump to the matching entry |

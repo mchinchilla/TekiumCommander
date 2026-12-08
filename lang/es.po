@@ -1396,3 +1396,15 @@ msgstr "Renombrar favorito"
 msgctxt "dialog.favorite.prompt"
 msgid "Name shown on the bar and in the menu:"
 msgstr "Nombre en la barra y en el menú:"
+
+#. Status line, once every marked folder has been measured (Space). {0}: how many entries are marked (picks the plural form), {1}: their total size, already with its unit
+msgctxt "status.marked.size"
+msgid "{0} selected, {1}"
+msgid_plural "{0} selected, {1}"
+msgstr[0] "{0} seleccionado, {1}"
+msgstr[1] "{0} seleccionados, {1}"
+
+#. Size column of a folder measured with Space when some subfolder could not be read: the size is a lower bound. {0}: the size with its unit
+msgctxt "size.at_least"
+msgid "≥ {0}"
+msgstr "≥ {0}"
