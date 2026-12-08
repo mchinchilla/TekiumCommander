@@ -229,10 +229,11 @@ internal sealed class OperationDialogs(RowFormat format)
         string? problem = question.Retry ? Strings.DialogSecretRejected : null;
         return question.Kind switch
         {
-            SecretKind.Password => Masked(Strings.DialogPasswordPrompt(question.Authority.ToString()), [], problem),
-            SecretKind.KeyPassphrase => Masked(Strings.DialogPassphrasePrompt(question.Detail ?? string.Empty), [], problem),
+            // Never empty: SSH has no empty password, and a key that asks has a passphrase.
+            SecretKind.Password => Masked(Strings.DialogPasswordPrompt(question.Authority.ToString()), [], problem, required: true),
+            SecretKind.KeyPassphrase => Masked(Strings.DialogPassphrasePrompt(question.Detail ?? string.Empty), [], problem, required: true),
             // The server's words are untrusted: shown apart, as the server's, without control or direction characters.
-            SecretKind.ServerPrompt => Masked(Strings.DialogServerPromptPrompt(question.Authority.ToString()), [Printable(question.Detail)], problem),
+            SecretKind.ServerPrompt => Masked(Strings.DialogServerPromptPrompt(question.Authority.ToString()), [Printable(question.Detail)], problem, required: false),
             _ => throw new ArgumentOutOfRangeException(nameof(question), question.Kind, null),
         };
     }
@@ -241,8 +242,12 @@ internal sealed class OperationDialogs(RowFormat format)
     public static SecretAnswer ToSecret(DialogAnswer answer) =>
         answer.Choice == Accept ? new SecretGiven(answer.Input ?? string.Empty) : new Declined();
 
-    private DialogViewModel Masked(string prompt, IReadOnlyList<string> lines, string? problem) =>
-        new(Strings.DialogSignInTitle, prompt, [Go(Strings.DialogOk), Stop(Strings.DialogCancel)])
+    /// <param name="prompt">What is asked.</param>
+    /// <param name="lines">Lines under it.</param>
+    /// <param name="problem">Why the last answer was refused; null when none was.</param>
+    /// <param name="required">OK only with something typed. A server's own question may take an empty answer.</param>
+    private DialogViewModel Masked(string prompt, IReadOnlyList<string> lines, string? problem, bool required) =>
+        new(Strings.DialogSignInTitle, prompt, [new DialogChoice(Accept, Strings.DialogOk) { IsDefault = true, NeedsInput = required }, Stop(Strings.DialogCancel)])
         {
             HasInput = true,
             IsSecret = true,

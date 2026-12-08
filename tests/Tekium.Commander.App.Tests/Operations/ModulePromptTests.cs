@@ -80,6 +80,27 @@ public sealed class ModulePromptTests
         Assert.Equal(new SecretGiven("s3 cret"), Assert.IsType<SecretGiven>((await answer).Value));
     });
 
+    /// <summary>SSH has no empty password: OK and Enter wait for something typed (docs/adr/0055).</summary>
+    [Fact]
+    public Task AnEmptyPasswordCannotBeGiven() => WithOwner(async (owner, prompts) =>
+    {
+        Task<SecretAnswer> answer = AskFromThePool(() => prompts.AskSecretAsync(new SecretQuestion(Server, SecretKind.Password, null), CancellationToken.None));
+        DialogWindow dialog = await WaitOpenAsync(owner);
+        Button ok = dialog.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "OK");
+
+        Assert.False(ok.IsEffectivelyEnabled);
+        Press(dialog, PhysicalKey.Enter);
+        Assert.False(answer.IsCompleted);
+        Assert.True(dialog.IsVisible);
+
+        dialog.KeyTextInput("x");
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(ok.IsEffectivelyEnabled);
+        Press(dialog, PhysicalKey.Enter);
+
+        Assert.Equal(new SecretGiven("x"), Assert.IsType<SecretGiven>((await answer).Value));
+    });
+
     [Fact]
     public Task APasswordAskedAgainSaysTheLastOneWasNotAccepted() => WithOwner(async (owner, prompts) =>
     {

@@ -67,6 +67,10 @@ En el mismo pedido llegaron otras dos cosas:
   - Al pulsarlo se abre una lista. Cada fila tiene el nombre guardado (o la dirección), la dirección, el estado
     (conectado, conectando o «sin conexión, hay un panel ahí») y un botón Desconectar.
   - No va en la barra de herramientas, que está oculta por omisión (ADR 0033).
+  - La lista se abre centrada bajo el botón, sin un lado fijo, para que RTL no la desplace (invariante 10).
+  - **El arranque no cambia:** mediana de 725,0 ms antes y 727,3 ms después, hasta el primer cuadro. Se hicieron 16
+    corridas intercaladas de cada versión, con publicación Release, `TEKIUM_EXIT_AFTER_FIRST_RENDER` y una carpeta de
+    30 archivos recién creada. El botón oculto no se mide ni se dibuja.
 - **Desconectar sigue este orden:**
   1. primero, todo panel o pestaña en ese servidor va a la carpeta personal, como al descargar un plugin (ADR 0022);
      una pestaña restaurada que no se mostró solo cambia adónde abrirá, sin leer nada;
@@ -94,7 +98,14 @@ En el mismo pedido llegaron otras dos cosas:
   CI.
 - La ayuda del botón Borrar de la barra lo dice: «F8, ⌘⌫» en macOS y «F8, Delete» en los demás.
 
-### 5. Cerrar una pestaña con el ratón
+### 5. Una contraseña nunca es vacía
+
+- En el diálogo de inicio de sesión, OK y Enter esperan a que se escriba algo, tanto para una contraseña como para la
+  frase de paso de una clave. SSH no tiene contraseñas vacías, y una clave que pregunta tiene frase.
+- Antes, aceptar el campo vacío gastaba un intento contra el servidor y volvía con «no fue aceptada».
+- La respuesta a una pregunta propia del servidor (keyboard-interactive) sí puede ir vacía.
+
+### 6. Cerrar una pestaña con el ratón
 
 - **Cada pestaña lleva una × pequeña,** tenue hasta que el puntero pasa encima. Su ayuda dice «Cerrar pestaña» y el
   atajo (Ctrl+W o ⌘W).
@@ -117,11 +128,14 @@ En el mismo pedido llegaron otras dos cosas:
     archivo comprimido (3).
   - Plugin: desconectar mientras se conecta, desconectar una conexión real con su aviso, olvidar la contraseña y nada
     después del cierre (4).
-  - Plugin real: `Open` sin cargar SSH.NET, y conectar, desconectar, volver a conectar y descargar.
+  - Plugin real: `Open` sin cargar SSH.NET, y conectar, desconectar, volver a conectar y descargar. La contraseña se pide
+    dos veces, así que desconectar la olvidó de verdad.
   - App:
     - el botón y su lista, y el orden de desconectar, con captura;
     - una pestaña que no está en pantalla;
     - la ventana Conexiones, con captura;
-    - la × de la pestaña, con captura;
+    - la lista del botón, abierta con un clic real y su Desconectar pulsado, con captura;
+    - la × de la pestaña, con un clic real que cierra una pestaña sin mostrarla, con captura;
+    - el diálogo no acepta una contraseña vacía;
     - las teclas de borrado del sistema en la ventana real;
     - la tabla de `DeleteKeys` (10 casos).

@@ -1,6 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
-using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Tekium.Commander.Abstractions;
@@ -125,10 +125,11 @@ public sealed class OpenConnectionsTests
     });
 
     [Fact]
-    public Task ATabsCloseButtonClosesIt() => UiThread.Run(async () =>
+    public Task ATabsCloseButtonClosesItWithoutShowingIt() => UiThread.Run(async () =>
     {
         using Session session = await Session.OpenAsync();
         MainWindowViewModel vm = session.Harness.ViewModel;
+        PanelViewModel first = vm.Left;
         session.Local.Answer(new Listed(Listings.With(Listings.Here, "a.txt")));
         await vm.NewTabAsync();
         Assert.Equal(2, vm.LeftTabs.Tabs.Count);
@@ -137,14 +138,52 @@ public sealed class OpenConnectionsTests
         session.Harness.Window.UpdateLayout();
         Snapshots.Save(session.Harness.Window, "tabs-close-button");
 
+        // A real click on the × of the tab not on screen: it closes, and the tab on screen stays.
         Button close = session.Harness.Window.FindControl<ItemsControl>("LeftTabStrip")!.GetVisualDescendants().OfType<Button>()
-            .Single(b => b.Classes.Contains("tabclose") && ReferenceEquals(b.DataContext, second));
+            .Single(b => b.Classes.Contains("tabclose") && ReferenceEquals(b.DataContext, first));
         Assert.Equal(vm.CloseTabTip, ToolTip.GetTip(close));
-        session.Local.Answer(new Listed(Listings.With(Listings.Here, "a.txt")));
-        close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, close));
+        Avalonia.Point center = close.TranslatePoint(new Avalonia.Point(close.Bounds.Width / 2, close.Bounds.Height / 2), session.Harness.Window)!.Value;
+        session.Harness.Window.MouseDown(center, Avalonia.Input.MouseButton.Left);
+        session.Harness.Window.MouseUp(center, Avalonia.Input.MouseButton.Left);
         await WindowHarness.Until(() => vm.LeftTabs.Tabs.Count == 1);
 
-        Assert.DoesNotContain(second, vm.LeftTabs.Tabs);
+        Assert.Same(second, Assert.Single(vm.LeftTabs.Tabs));
+        Assert.Same(second, vm.Left);
+    });
+
+    [Fact]
+    public Task TheButtonsListOpensAndItsDisconnectButtonWorks() => UiThread.Run(async () =>
+    {
+        using Session session = await Session.OpenAsync();
+        MainWindowViewModel vm = session.Harness.ViewModel;
+        VfsPath remote = new(Scheme, "/srv") { Authority = Server("web") };
+        session.Remote.Answer(new Listed(Listings.With(remote, "index.html")));
+        await vm.Left.LoadAsync(remote);
+        session.Sessions.Add(new RemoteSession(Server("web"), IsConnected: true));
+        await WindowHarness.Until(() => vm.OpenConnections.Items is [{ IsConnected: true }]);
+        Dispatcher.UIThread.RunJobs();
+        session.Harness.Window.UpdateLayout();
+
+        // Opened with a real click, as the user would.
+        var dropDown = session.Harness.Window.FindControl<DropDownButton>("OpenConnectionsButton")!;
+        Avalonia.Point center = dropDown.TranslatePoint(new Avalonia.Point(dropDown.Bounds.Width / 2, dropDown.Bounds.Height / 2), session.Harness.Window)!.Value;
+        session.Harness.Window.MouseDown(center, Avalonia.Input.MouseButton.Left);
+        session.Harness.Window.MouseUp(center, Avalonia.Input.MouseButton.Left);
+        var list = (StackPanel)((Flyout)dropDown.Flyout!).Content!;
+        await WindowHarness.Until(() => list.IsEffectivelyVisible && list.GetVisualDescendants().OfType<Button>().Any());
+        Dispatcher.UIThread.RunJobs();
+        Snapshots.Save(session.Harness.Window, "open-connections-list");
+
+        Button disconnect = list.GetVisualDescendants().OfType<Button>().Single();
+        Assert.Equal(vm.Strings.OpenConnectionsDisconnect, disconnect.Content);
+        Assert.True(disconnect.IsEffectivelyEnabled);
+        Assert.Same(vm.OpenConnections.Items[0], disconnect.CommandParameter);
+        Assert.Single(list.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "rmt://ana@web:2200" && t.IsEffectivelyVisible);
+
+        session.Local.Answer(new Listed(Listings.With(Home, "a.txt")));
+        disconnect.Command!.Execute(disconnect.CommandParameter);
+        await WindowHarness.Until(() => session.Sessions.Disconnected.Count == 1 && !vm.OpenConnections.HasAny);
+        Assert.Equal(Home, vm.Left.Path);
     });
 
     /// <summary>Sessions a test opens by hand, recording where the panels were when it was told to disconnect.</summary>

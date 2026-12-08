@@ -15,6 +15,9 @@ internal sealed class DialogChoice(int id, string label)
     /// <summary>Esc presses it.</summary>
     public bool IsCancel { get; init; }
 
+    /// <summary>Only with something typed: an SSH password or passphrase is never empty.</summary>
+    public bool NeedsInput { get; init; }
+
     /// <summary>Shown as dangerous.</summary>
     public bool IsDanger { get; init; }
 

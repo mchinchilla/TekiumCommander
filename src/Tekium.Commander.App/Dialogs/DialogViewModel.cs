@@ -14,9 +14,30 @@ internal sealed partial class DialogViewModel : ObservableObject
         Title = title;
         Message = message;
         Choices = choices;
+        var commands = new List<RelayCommand>();
         foreach (DialogChoice choice in choices)
         {
-            choice.Command = new RelayCommand(() => Answered?.Invoke(this, new DialogAnswer(choice.Id, Input, ForAll, SelectedOption)));
+            var command = new RelayCommand(
+                () => Answered?.Invoke(this, new DialogAnswer(choice.Id, Input, ForAll, SelectedOption)),
+                () => !choice.NeedsInput || Input.Length > 0);
+            choice.Command = command;
+            if (choice.NeedsInput)
+            {
+                commands.Add(command);
+            }
+        }
+
+        _needInput = [.. commands];
+    }
+
+    /// <summary>The choices that wait for something typed: told again as the text changes.</summary>
+    private readonly RelayCommand[] _needInput;
+
+    partial void OnInputChanged(string value)
+    {
+        foreach (RelayCommand command in _needInput)
+        {
+            command.NotifyCanExecuteChanged();
         }
     }
 

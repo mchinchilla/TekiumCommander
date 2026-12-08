@@ -119,7 +119,8 @@ public sealed class SftpPluginTests
         try
         {
             var relay = new PromptRelay();
-            relay.Attach(new PasswordPrompts());
+            var prompts = new PasswordPrompts();
+            relay.Attach(prompts);
             var catalog = new ModuleCatalog(relay, Path.Combine(scratch, "modules"));
             var host = new PluginHost(catalog);
 
@@ -131,6 +132,8 @@ public sealed class SftpPluginTests
             }
 
             Assert.False(context.IsAlive, "the SFTP plugin's context is still referenced after a real connection and unloading");
+            // Once to connect, once more after disconnecting: the password was forgotten (docs/adr/0055).
+            Assert.Equal(2, prompts.Passwords);
             Assert.Equal(0, theirs.Requests);
             Assert.True(ours.Requests > 0, "the test's agent was never asked");
         }
@@ -216,7 +219,16 @@ public sealed class SftpPluginTests
         public ValueTask<HostKeyAnswer> AskHostKeyAsync(HostKeyQuestion question, CancellationToken cancellationToken) =>
             ValueTask.FromResult<HostKeyAnswer>(new Declined());
 
-        public ValueTask<SecretAnswer> AskSecretAsync(SecretQuestion question, CancellationToken cancellationToken) =>
-            ValueTask.FromResult<SecretAnswer>(new SecretGiven(SshTestServer.Password));
+        public int Passwords;
+
+        public ValueTask<SecretAnswer> AskSecretAsync(SecretQuestion question, CancellationToken cancellationToken)
+        {
+            if (question.Kind == SecretKind.Password)
+            {
+                Interlocked.Increment(ref Passwords);
+            }
+
+            return ValueTask.FromResult<SecretAnswer>(new SecretGiven(SshTestServer.Password));
+        }
     }
 }

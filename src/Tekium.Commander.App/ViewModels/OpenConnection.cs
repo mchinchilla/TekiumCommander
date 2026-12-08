@@ -16,4 +16,7 @@ internal sealed record OpenConnection(RemoteServer Server, string Title, string 
 {
     /// <summary>As the path bar would show the server's root, without the root: <c>sftp://user@host:22</c>.</summary>
     public string Address { get; } = VfsPaths.Display(new VfsPath(Server.Scheme, "/") { Authority = Server.Authority }).TrimEnd('/');
+
+    /// <summary>Saved under a name: the address shows under it, otherwise the title already is the address.</summary>
+    public bool HasName => Title != Address;
 }

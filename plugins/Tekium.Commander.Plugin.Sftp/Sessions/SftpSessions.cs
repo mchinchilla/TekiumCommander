@@ -289,7 +289,7 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
     /// </returns>
     internal Task RetireAndRelease(SftpClient client, SessionUsage usage)
     {
-        Notify();
+        Task closed = Task.CompletedTask;
         lock (_lock)
         {
             Forget(client);
@@ -298,11 +298,12 @@ internal sealed class SftpSessions(SftpConnector connect, TimeSpan operationTime
             if (usage.Count == 0 && !usage.Closing)
             {
                 StartClosing(client, usage);
-                return usage.Closed.Task;
+                closed = usage.Closed.Task;
             }
-
-            return Task.CompletedTask;
         }
+
+        Notify();   // after: no longer listed by the time anyone reads again
+        return closed;
     }
 
     /// <summary>Under the lock: closes off the caller's time, and shutting down waits for it.</summary>
