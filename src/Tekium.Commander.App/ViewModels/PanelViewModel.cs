@@ -572,6 +572,16 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// <summary>Drops every size measured here and stops the measurements still running.</summary>
     private void ForgetFolderSizes()
     {
+        StopMeasuring();
+        _folderSizes.Clear();
+    }
+
+    /// <summary>
+    /// Stops the measurements still running, keeping the sizes already shown. Leaving the folder calls it before the new
+    /// one is read: waiting for it to arrive let Alt+Shift+Enter start the next folder of the one being left.
+    /// </summary>
+    private void StopMeasuring()
+    {
         if (_measuring is not null)
         {
             _measuring.Cancel();
@@ -579,7 +589,6 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             _measuring = null;
         }
 
-        _folderSizes.Clear();
         _measuringNames.Clear();
     }
 
@@ -1070,6 +1079,11 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         }
 
         _deferred = false;
+        if (path != _path)
+        {
+            StopMeasuring();   // the walks belong to the folder being left
+        }
+
         EarlyLoad? early = _early;
         _early = null;
         if (early is not null && (early.Path != path || early.Sort != _sort || early.ShowHidden != ShowHidden || early.FilterText != FilterText))
