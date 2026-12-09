@@ -28,6 +28,12 @@ if (wanted == CopyBenchmark.Name)
     return Report(await CopyBenchmark.RunAsync(quick).ConfigureAwait(false));
 }
 
+// Find files against find and grep, on demand: it generates its tree the first time (docs/adr/0059).
+if (wanted == SearchBenchmark.Name)
+{
+    return Report(await SearchBenchmark.RunAsync(args, quick).ConfigureAwait(false));
+}
+
 // 1) Cold allocations, first thing in a fresh process so the array pools are empty. A warm benchmark reuses
 //    pooled chunks and would hide this cost.
 string directory = BenchmarkDirectory.Ensure();

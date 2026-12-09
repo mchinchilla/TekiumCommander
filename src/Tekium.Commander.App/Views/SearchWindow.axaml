@@ -1,0 +1,82 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Tekium.Commander.App.ViewModels"
+        x:Class="Tekium.Commander.App.Views.SearchWindow"
+        x:DataType="vm:SearchViewModel"
+        x:CompileBindings="True"
+        Title="{Binding Strings.SearchTitle}"
+        Width="860" Height="640" MinWidth="560" MinHeight="420"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource TcInkBrush}"
+        FontFeatures="-calt, -liga, -dlig">
+  <!-- Find files, Alt+F7 (docs/adr/0059), laid out as Total Commander's: what to look for above, results below. Enter
+       starts (or stops) the search; in the results Enter goes to the file, F3 views it; Esc stops, then closes.
+       Labels at the reading start, fields after them: RTL mirrors the whole window. -->
+  <DockPanel Margin="16">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8">
+      <TextBlock Text="{Binding Strings.SearchNames}" VerticalAlignment="Center" />
+      <TextBox Name="NamesBox" Grid.Column="1" Text="{Binding Names}" FontFamily="{StaticResource TcMonoFont}"
+               FlowDirection="LeftToRight" ToolTip.Tip="{Binding Strings.SearchNamesHint}" />
+      <CheckBox Grid.Column="2" Content="{Binding Strings.SearchRegex}" IsChecked="{Binding NamesRegex}" />
+
+      <TextBlock Grid.Row="1" Text="{Binding Strings.SearchIn}" VerticalAlignment="Center" />
+      <TextBox Name="PlacesBox" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Places}"
+               FontFamily="{StaticResource TcMonoFont}" FlowDirection="LeftToRight" ToolTip.Tip="{Binding Strings.SearchInHint}" />
+
+      <TextBlock Grid.Row="2" Text="{Binding Strings.SearchDepth}" VerticalAlignment="Center" />
+      <ComboBox Grid.Row="2" Grid.Column="1" MinWidth="240" ItemsSource="{Binding Depths}" SelectedIndex="{Binding DepthIndex}" />
+
+      <CheckBox Name="FindTextBox" Grid.Row="3" Content="{Binding Strings.SearchText}" IsChecked="{Binding FindText}" />
+      <TextBox Name="TextBox" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Text}" IsEnabled="{Binding FindText}"
+               FontFamily="{StaticResource TcMonoFont}" />
+
+      <WrapPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" ItemSpacing="16" LineSpacing="4" IsEnabled="{Binding FindText}">
+        <CheckBox Content="{Binding Strings.SearchTextCase}" IsChecked="{Binding CaseSensitive}" />
+        <CheckBox Content="{Binding Strings.SearchTextWords}" IsChecked="{Binding WholeWords}" IsEnabled="{Binding !TextRegex}" />
+        <CheckBox Content="{Binding Strings.SearchRegex}" IsChecked="{Binding TextRegex}" />
+        <CheckBox Content="{Binding Strings.SearchTextNot}" IsChecked="{Binding NotContaining}" />
+        <CheckBox Content="{Binding Strings.SearchEncodingUtf8}" IsChecked="{Binding Utf8}" />
+        <CheckBox Content="{Binding Strings.SearchEncodingUtf16}" IsChecked="{Binding Utf16}" />
+        <CheckBox Content="{Binding Strings.SearchEncodingLatin1}" IsChecked="{Binding Latin1}" />
+      </WrapPanel>
+
+      <!-- Start/Stop and New search at the end of the row, which RTL puts on the other side. -->
+      <Grid Grid.Row="5" Grid.ColumnSpan="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBlock Text="{Binding Problem}" Foreground="{StaticResource TcWarningBrush}" TextWrapping="Wrap"
+                   VerticalAlignment="Center" IsVisible="{Binding HasProblem}" />
+        <Button Name="NewButton" Grid.Column="1" Classes="choice" Content="{Binding Strings.SearchNew}" />
+        <Button Name="StartButton" Grid.Column="2" Classes="choice" Content="{Binding StartLabel}" IsDefault="True" />
+      </Grid>
+    </Grid>
+
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,8,0,0">
+      <StackPanel Spacing="2" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="16">
+          <TextBlock Name="FoundText" Text="{Binding Found}" Foreground="{StaticResource TcAccentBrush}" />
+          <TextBlock Text="{Binding Folders}" Foreground="{StaticResource TcMutedBrush}" />
+          <TextBlock Text="{Binding Unread}" Foreground="{StaticResource TcWarningBrush}" IsVisible="{Binding HasUnread}" />
+        </StackPanel>
+        <TextBlock Text="{Binding Progress}" Foreground="{StaticResource TcMutedBrush}" FontFamily="{StaticResource TcMonoFont}"
+                   FlowDirection="LeftToRight" TextTrimming="PrefixCharacterEllipsis" />
+      </StackPanel>
+      <Button Name="ViewButton" Grid.Column="1" Classes="choice">
+        <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F3" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.SearchView}" /></StackPanel>
+      </Button>
+      <Button Name="GoToButton" Grid.Column="2" Classes="choice" Content="{Binding Strings.SearchGoto}" />
+    </Grid>
+
+    <DockPanel Margin="0,12,0,0">
+      <TextBlock DockPanel.Dock="Top" Text="{Binding Strings.SearchResults}" Foreground="{StaticResource TcMutedBrush}" Margin="0,0,0,4" />
+      <!-- Virtualized: a search may find hundreds of thousands. Paths read left to right in any language. -->
+      <ListBox Name="ResultsList" ItemsSource="{Binding Results}" SelectedItem="{Binding Selected}" SelectionMode="Single"
+               Background="Transparent" FlowDirection="LeftToRight">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:SearchResult">
+            <TextBlock Text="{Binding Text}" FontFamily="{StaticResource TcMonoFont}" TextTrimming="PrefixCharacterEllipsis" />
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+  </DockPanel>
+</Window>

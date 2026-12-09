@@ -65,6 +65,7 @@ dotnet run -c Release --project tests/Tekium.Commander.Benchmarks             # 
 dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only List100k   # uno solo, aislado
 dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only TypeAheadMiss100k   # una tecla de búsqueda al teclear, sin coincidencia (ADR 0026)
 dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only Copy1GB    # copia de 1 GB contra cp (deja 1 GB en el temporal)
+dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only Search    # Alt+F7 contra find y grep (genera 200 000 archivos en el temporal la primera vez; ADR 0059)
 dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only SftpWan --rtt 50 --phase links   # SFTP en enlace lento contra sftp; necesita Docker, informativo (ADR 0023 §4)
 dotnet run -c Release --project tests/Tekium.Commander.Benchmarks -- --only SftpWan --rtt 50 --phase small --width 8   # fuerza cuántos archivos a la vez (ADR 0024)
 TEKIUM_SNAPSHOT_DIR=<dir> dotnet test tests/Tekium.Commander.App.Tests      # además guarda capturas PNG de la ventana
@@ -111,6 +112,6 @@ Editor de texto, terminal integrada, sincronización de carpetas: después de M6
 Los visores se adelantaron por pedido del usuario (ADR 0035): cada formato es un plugin que entrega un modelo y la app lo dibuja.
 
 **Búsqueda indexada: no implementar hasta M7.** `IFileIndex` existe como puerto desde el inicio y nada más.
-Hasta M7 la búsqueda es recorrido directo. Cuando llegue M7, el motor se elige midiendo contra SQLite FTS5, no por
+Hasta M7 la búsqueda es recorrido directo (Alt+F7, ADR 0059). Cuando llegue M7, el motor se elige midiendo contra SQLite FTS5, no por
 preferencia. **Nunca cachear listados de directorio en disco**: el kernel ya los cachea y una caché desactualizada en un
 gestor de archivos es un bug de corrección, no un trade-off de rendimiento.

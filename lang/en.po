@@ -1410,3 +1410,173 @@ msgstr[1] ""
 msgctxt "size.at_least"
 msgid "≥ {0}"
 msgstr ""
+
+#. Window title: Find files (Alt+F7)
+msgctxt "search.title"
+msgid "Find files"
+msgstr ""
+
+#. Find files: label of the name pattern field
+msgctxt "search.names"
+msgid "Search for:"
+msgstr ""
+
+#. Find files: tooltip of the name pattern field; the patterns are examples, keep them as they are
+msgctxt "search.names.hint"
+msgid "*.zip;*.7z — several separated by ;  ·  *.cs | *Tests.cs leaves out what follows |  ·  empty: every name"
+msgstr ""
+
+#. Find files: check box, the field before it is a regular expression
+msgctxt "search.regex"
+msgid "Regular expression"
+msgstr ""
+
+#. Find files: label of the folders to search in
+msgctxt "search.in"
+msgid "Search in:"
+msgstr ""
+
+#. Find files: tooltip of the folders field
+msgctxt "search.in.hint"
+msgid "Several folders separated by ;"
+msgstr ""
+
+#. Find files: label of the depth choice
+msgctxt "search.depth"
+msgid "Search in subfolders:"
+msgstr ""
+
+#. Find files: depth choice
+msgctxt "search.depth.all"
+msgid "all (unlimited depth)"
+msgstr ""
+
+#. Find files: depth choice
+msgctxt "search.depth.none"
+msgid "current folder only"
+msgstr ""
+
+#. Find files: check box that turns on searching inside files
+msgctxt "search.text"
+msgid "Find text:"
+msgstr ""
+
+#. Find files: text option
+msgctxt "search.text.case"
+msgid "Case sensitive"
+msgstr ""
+
+#. Find files: text option
+msgctxt "search.text.words"
+msgid "Whole words only"
+msgstr ""
+
+#. Find files: text option
+msgctxt "search.text.not"
+msgid "Find files NOT containing the text"
+msgstr ""
+
+#. Find files: encoding the text is looked for in; a technical name
+msgctxt "search.encoding.utf8"
+msgid "UTF-8"
+msgstr ""
+
+#. Find files: encoding the text is looked for in; a technical name
+msgctxt "search.encoding.utf16"
+msgid "UTF-16"
+msgstr ""
+
+#. Find files: encoding the text is looked for in: one byte per character, what Windows calls ANSI
+msgctxt "search.encoding.latin1"
+msgid "ANSI (Latin-1)"
+msgstr ""
+
+#. Find files: button that starts the search
+msgctxt "search.start"
+msgid "Search"
+msgstr ""
+
+#. Find files: button that stops a running search
+msgctxt "search.stop"
+msgid "Stop"
+msgstr ""
+
+#. Find files: button that clears the results for a new search
+msgctxt "search.new"
+msgid "New search"
+msgstr ""
+
+#. Find files: button that shows the chosen result in the active panel
+msgctxt "search.goto"
+msgid "Go to file"
+msgstr ""
+
+#. Find files: button that opens the chosen file in the viewer (F3)
+msgctxt "search.view"
+msgid "View"
+msgstr ""
+
+#. Find files: heading of the results list
+msgctxt "search.results"
+msgid "Search results:"
+msgstr ""
+
+#. Find files: status while searching. {0}: the folder being read
+msgctxt "search.searching"
+msgid "Searching {0}"
+msgstr ""
+
+#. Find files: Find text is on but nothing was typed
+msgctxt "search.error.text"
+msgid "Type the text to find, or turn off Find text."
+msgstr ""
+
+#. Find files: no encoding chosen for the text
+msgctxt "search.error.encoding"
+msgid "Choose at least one encoding."
+msgstr ""
+
+#. Find files: a regular expression that does not parse. {0}: the parser's explanation
+msgctxt "search.error.pattern"
+msgid "The regular expression is not valid: {0}"
+msgstr ""
+
+#. Find files: a place typed in Search in that cannot be searched. {0}: as typed
+msgctxt "search.error.folder"
+msgid "Not a folder that can be searched: {0}"
+msgstr ""
+
+#. Find files: depth choice. {0}: how many levels below the folder are searched (picks the plural form)
+msgctxt "search.depth.levels"
+msgid "{0} level"
+msgid_plural "{0} levels"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Find files: status. {0}: how many files and folders were found (picks the plural form)
+msgctxt "search.found"
+msgid "{0} found"
+msgid_plural "{0} found"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Find files: status. {0}: how many folders were read (picks the plural form)
+msgctxt "search.folders"
+msgid "{0} folder searched"
+msgid_plural "{0} folders searched"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Find files: status. {0}: how many folders or files could not be read (picks the plural form)
+msgctxt "search.unread"
+msgid "{0} could not be read"
+msgid_plural "{0} could not be read"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Find files: status once the search ended. {0}: milliseconds it took (picks the plural form)
+msgctxt "search.done"
+msgid "Done in {0} ms"
+msgid_plural "Done in {0} ms"
+msgstr[0] ""
+msgstr[1] ""

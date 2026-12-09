@@ -513,14 +513,23 @@ internal sealed partial class MainWindow : Window
 
     private async Task ViewAsync()
     {
-        if (_viewModel?.Viewers is not { } viewers || _prompts is null)
+        if (_viewModel is null)
         {
             return;
         }
 
         PanelViewModel active = _viewModel.Active;
         active.EndTypeAhead();
-        if (active.CursorFile() is not { } file)
+        if (active.CursorFile() is { } file)
+        {
+            await ViewFileAsync(file);
+        }
+    }
+
+    /// <summary>Opens <paramref name="file"/> in the viewer its format calls for: F3, in a panel or in Find files.</summary>
+    private async Task ViewFileAsync(VfsPath file)
+    {
+        if (_viewModel?.Viewers is not { } viewers || _prompts is null)
         {
             return;
         }
@@ -846,6 +855,11 @@ internal sealed partial class MainWindow : Window
                 e.Handled = true;
                 await _viewModel.Rename();
                 ActiveView.FocusRows();
+                break;
+            // Find files, as Total Commander's Alt+F7; Option+F7 on macOS (docs/adr/0059).
+            case Key.F7 when e.KeyModifiers == KeyModifiers.Alt:
+                e.Handled = true;
+                OpenSearch();
                 break;
             case Key.F7 when !inTextBox && e.KeyModifiers == KeyModifiers.None:
                 e.Handled = true;

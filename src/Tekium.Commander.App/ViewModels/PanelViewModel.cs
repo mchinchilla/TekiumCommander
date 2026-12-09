@@ -734,6 +734,9 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// <returns>Completion; never faults for I/O outcomes.</returns>
     public Task LoadAsync(VfsPath path) => NavigateAsync(path, record: true);
 
+    /// <summary>Lists <paramref name="folder"/>, recorded in the history, with the cursor on <paramref name="name"/>: Find files' Go to file (docs/adr/0059).</summary>
+    public Task GoToAsync(VfsPath folder, string name) => NavigateAsync(folder, record: true, focus: name);
+
     /// <summary>
     /// A new panel for a new tab (docs/adr/0041): same order, same hidden-files choice, its own history and marks. It
     /// lists nothing until told to.

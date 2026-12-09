@@ -27,4 +27,17 @@ internal static class Budgets
 
     /// <summary>Managed allocations for one cold listing of 100 000 entries (fresh process, empty pools).</summary>
     public const long List100kAllocatedBytes = 8L * 1024 * 1024;
+
+    /// <summary>
+    /// Find files by name (docs/adr/0059): <c>find -name</c>'s time over the engine's on the same warm tree. Measured
+    /// 3.6× on macOS; one thread alone gives 1.1×, so this fails if the walk stops running folders in parallel. Do not
+    /// lower it.
+    /// </summary>
+    public const double SearchNamesVersusFind = 2.0;
+
+    /// <summary>
+    /// Find files by text (docs/adr/0059): <c>grep -rlF</c>'s time over the engine's on the same warm tree. Measured
+    /// 3.1× on macOS. Do not lower it.
+    /// </summary>
+    public const double SearchTextVersusGrep = 2.0;
 }
