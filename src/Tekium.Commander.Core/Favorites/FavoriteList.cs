@@ -22,6 +22,24 @@ internal static class FavoriteList
         return [.. favorites, new SavedFavorite(NameOf(location), location)];
     }
 
+    /// <summary>
+    /// <paramref name="location"/> at <paramref name="index"/>, clamped to the list, named after its folder: a folder
+    /// dropped on the bar (docs/adr/0058). The same list when it is kept already or the list is full.
+    /// </summary>
+    public static IReadOnlyList<SavedFavorite> Insert(IReadOnlyList<SavedFavorite> favorites, VfsPath location, int index)
+    {
+        ArgumentNullException.ThrowIfNull(favorites);
+        if (favorites.Count >= FavoritesCodec.MaxFavorites || IndexOf(favorites, location) >= 0)
+        {
+            return favorites;
+        }
+
+        var inserted = new List<SavedFavorite>(favorites.Count + 1);
+        inserted.AddRange(favorites);
+        inserted.Insert(Math.Clamp(index, 0, favorites.Count), new SavedFavorite(NameOf(location), location));
+        return [.. inserted];
+    }
+
     /// <summary>Where <paramref name="location"/> is kept; -1 when it is not.</summary>
     public static int IndexOf(IReadOnlyList<SavedFavorite> favorites, VfsPath location)
     {

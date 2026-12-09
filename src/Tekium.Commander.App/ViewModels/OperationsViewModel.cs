@@ -145,16 +145,35 @@ internal sealed partial class OperationsViewModel : ObservableObject
             : 0;
     }
 
-    private async Task TransferAsync(TransferKind kind, PanelViewModel from, PanelViewModel to)
+    private Task TransferAsync(TransferKind kind, PanelViewModel from, PanelViewModel to) =>
+        TransferCoreAsync(kind, from.Selection(), from.Path, to.Path, from, from, to);
+
+    /// <summary>
+    /// Copies or moves <paramref name="sources"/> dropped on a panel (docs/adr/0058): the same question as F5/F6, with
+    /// <paramref name="target"/> filled in, so a slip of the mouse costs one Esc. <paramref name="from"/> is the panel
+    /// they were dragged from, if any (Finder's are not): its marks go once done.
+    /// </summary>
+    public Task DropAsync(TransferKind kind, IReadOnlyList<VfsPath> sources, VfsPath target, PanelViewModel? from, PanelViewModel to, PanelViewModel other)
     {
-        IReadOnlyList<VfsPath> sources = from.Selection();
+        ArgumentNullException.ThrowIfNull(sources);
+        return sources.Count == 0 || !VfsPaths.TryGetParent(sources[0], out VfsPath folder, out _)
+            ? Task.CompletedTask
+            : Track(TransferCoreAsync(kind, sources, folder, target, from, to, other));
+    }
+
+    /// <summary>Whether something can be copied or moved into <paramref name="folder"/>: not inside an archive (docs/adr/0017).</summary>
+    public bool CanWriteTo(VfsPath folder) => IsWritable(folder);
+
+    private async Task TransferCoreAsync(
+        TransferKind kind, IReadOnlyList<VfsPath> sources, VfsPath sourceFolder, VfsPath suggested, PanelViewModel? marked, PanelViewModel panel, PanelViewModel other)
+    {
         if (sources.Count == 0 || Prompts is not { } prompts)
         {
             return;
         }
 
         // A move ends by removing the sources: refused where nothing can be removed, before asking anything.
-        if (kind == TransferKind.Move && !IsWritable(from.Path))
+        if (kind == TransferKind.Move && !IsWritable(sourceFolder))
         {
             await prompts.ShowReportAsync([_strings.RefuseReadOnlyMove]);
             return;
@@ -164,13 +183,13 @@ internal sealed partial class OperationsViewModel : ObservableObject
         VfsPath target;
         while (true)
         {
-            string? typed = await prompts.AskTargetAsync(kind, sources.Count, VfsPaths.Display(to.Path), problem);
+            string? typed = await prompts.AskTargetAsync(kind, sources.Count, VfsPaths.Display(suggested), problem);
             if (typed is null)
             {
                 return;
             }
 
-            (target, problem) = await CheckTargetAsync(to.Path, typed.Trim());
+            (target, problem) = await CheckTargetAsync(suggested, typed.Trim());
             if (problem is null)
             {
                 break;
@@ -185,8 +204,8 @@ internal sealed partial class OperationsViewModel : ObservableObject
             return;
         }
 
-        from.ClearMarks();
-        await FinishAsync(from, to, _report.Lines(report));
+        marked?.ClearMarks();
+        await FinishAsync(panel, other, _report.Lines(report));
     }
 
     private async Task PackCoreAsync(PanelViewModel from, PanelViewModel to)

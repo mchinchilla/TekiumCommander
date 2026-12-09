@@ -81,8 +81,8 @@ sutil: que no ocupe espacio o que se pueda apagar desde Configuración.
 
 ## Lo que no hace
 
-- **Arrastrar una carpeta desde un panel a la barra no la agrega.** Los paneles aún no arrastran nada (no hay
-  arrastrar y soltar en la app). Se agrega con Ctrl/⌘+D.
+- ~~Arrastrar una carpeta desde un panel a la barra no la agrega.~~ Desde el ADR 0058 sí: una carpeta de un panel o de
+  Finder se guarda donde se suelta.
 - **No hay atajos numerados** (Ctrl+1…9) ni carpetas de favoritos anidadas. Se agregarían si el uso lo pide.
 - **No hay deshacer para quitar un favorito.** Se vuelve a agregar con Ctrl/⌘+D desde esa carpeta.
 

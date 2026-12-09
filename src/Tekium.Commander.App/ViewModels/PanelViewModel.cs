@@ -633,6 +633,44 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// What a drag from the row at <paramref name="rowIndex"/> carries (docs/adr/0058): the marked entries when that row
+    /// is one of them, or else that row alone, as in Total Commander. Null on "..".
+    /// </summary>
+    public DraggedEntries? DragSelection(int rowIndex)
+    {
+        if ((uint)rowIndex >= (uint)Rows.Count || Rows[rowIndex] is not { IsParent: false } pressed)
+        {
+            return null;
+        }
+
+        if (!pressed.IsMarked || _marked.Count == 0 || _view is null || _listing is null)
+        {
+            VfsPath path = VfsPaths.Child(_path, pressed.Name);
+            return new DraggedEntries(this, [path], pressed.IsDirectory ? [path] : []);
+        }
+
+        var paths = new List<VfsPath>(_marked.Count);
+        var folders = new List<VfsPath>();
+        HashSet<string>.AlternateLookup<ReadOnlySpan<char>> lookup = _marked.GetAlternateLookup<ReadOnlySpan<char>>();
+        for (int i = 0; i < _view.Count && paths.Count < _marked.Count; i++)
+        {
+            if (!lookup.TryGetValue(_view.NameAt(i), out string? name))
+            {
+                continue;
+            }
+
+            VfsPath path = VfsPaths.Child(_path, name);
+            paths.Add(path);
+            if (_listing[_view.ListingIndex(i)].IsDirectory)
+            {
+                folders.Add(path);
+            }
+        }
+
+        return new DraggedEntries(this, paths, folders);
+    }
+
+    /// <summary>
     /// What an operation acts on, snapshotted now: the marked entries in view order, or else the cursor row ("..":
     /// nothing).
     /// </summary>

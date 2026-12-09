@@ -41,6 +41,9 @@ internal sealed partial class FavoritesViewModel : ObservableObject
     /// <summary>Keeps <paramref name="location"/> at the end, named after its folder; nothing when it is kept already.</summary>
     public void Add(VfsPath location) => _settings.ChooseFavorites(FavoriteList.Add(_settings.Favorites, location));
 
+    /// <summary>Keeps <paramref name="location"/> at <paramref name="index"/>: a folder dropped on the bar (docs/adr/0058).</summary>
+    public void Insert(VfsPath location, int index) => _settings.ChooseFavorites(FavoriteList.Insert(_settings.Favorites, location, index));
+
     public void Remove(FavoriteItem item) => _settings.ChooseFavorites(FavoriteList.Remove(_settings.Favorites, IndexOf(item)));
 
     public void Rename(FavoriteItem item, string? name) => _settings.ChooseFavorites(FavoriteList.Rename(_settings.Favorites, IndexOf(item), name));

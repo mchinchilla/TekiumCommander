@@ -41,6 +41,30 @@ public sealed class FavoriteListTests
     }
 
     [Theory]
+    [InlineData(0, "new,a,b")]
+    [InlineData(1, "a,new,b")]
+    [InlineData(2, "a,b,new")]
+    [InlineData(9, "a,b,new")]
+    [InlineData(-3, "new,a,b")]
+    public void InsertingPutsItWhereItWasDroppedClampedToTheList(int at, string order)
+    {
+        IReadOnlyList<SavedFavorite> list = FavoriteList.Insert([A, B], Mem("/x/new"), at);
+
+        Assert.Equal(order, string.Join(',', list.Select(favorite => favorite.Name)));
+    }
+
+    [Fact]
+    public void InsertingAPlaceAlreadyThereOrIntoAFullListChangesNothing()
+    {
+        IReadOnlyList<SavedFavorite> list = [A, B];
+        var full = new SavedFavorite[FavoritesCodec.MaxFavorites];
+        Array.Fill(full, A);
+
+        Assert.Same(list, FavoriteList.Insert(list, Mem("/a"), 1));
+        Assert.Same(full, FavoriteList.Insert(full, Mem("/new"), 0));
+    }
+
+    [Theory]
     [InlineData("/", "mem:///")]
     [InlineData("/home/ana", "ana")]
     public void APlaceIsNamedAfterItsLastFolderAndARootAsShown(string path, string name) =>

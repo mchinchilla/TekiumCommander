@@ -89,6 +89,7 @@ internal sealed partial class MainWindow : Window
         ToolbarToggleItem.Click += (_, _) => viewModel.Settings.ToolbarVisible = !viewModel.Settings.ToolbarVisible;
         ToolbarCustomizeItem.Click += async (_, _) => await OpenSettingsAsync();
         WireFavorites(viewModel);
+        WireDragDrop();
         viewModel.Settings.PropertyChanged += OnSettingsChanged;
         Opened += OnOpened;
         Closing += OnClosing;
