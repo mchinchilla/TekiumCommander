@@ -36,6 +36,7 @@ internal sealed partial class SearchWindow : Window
             NamesBox.SelectAll();
         };
         Closing += (_, _) => viewModel.Stop();
+        Closed += (_, _) => viewModel.Detach();
     }
 
     /// <summary>Show the chosen result in the active panel, cursor on it; the window closes.</summary>

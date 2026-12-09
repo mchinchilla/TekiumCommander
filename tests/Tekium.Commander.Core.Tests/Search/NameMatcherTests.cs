@@ -19,6 +19,7 @@ public sealed class NameMatcherTests
     [Theory]
     [InlineData("", "anything.txt", true)]
     [InlineData("*", "anything.txt", true)]
+    [InlineData("*.*", "Makefile", true)]
     [InlineData("*.zip", "Backup.ZIP", true)]
     [InlineData("*.zip", "backup.zip.part", false)]
     [InlineData("*.zip;*.7z", "a.7z", true)]
@@ -48,6 +49,7 @@ public sealed class NameMatcherTests
     {
         Assert.True(Matcher("").IsAll);
         Assert.True(Matcher(" * ").IsAll);
+        Assert.True(Matcher("*.*").IsAll);
         Assert.False(Matcher("*.cs").IsAll);
     }
 }

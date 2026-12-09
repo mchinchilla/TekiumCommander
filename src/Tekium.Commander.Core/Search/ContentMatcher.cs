@@ -148,5 +148,8 @@ internal sealed class ContentMatcher
         return false;
     }
 
+    /// <summary>A regular expression over part of one line, too long to keep whole until it ends.</summary>
+    internal bool MatchesLine(ReadOnlySpan<char> line) => _regex?.IsMatch(line) == true;
+
     private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 }

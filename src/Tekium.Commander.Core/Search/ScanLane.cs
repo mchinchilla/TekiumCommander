@@ -46,21 +46,33 @@ internal sealed class ScanLane
                 return true;
             }
 
-            Keep(length);
+            if (Keep(length))
+            {
+                return true;
+            }
         }
         while (!bytes.IsEmpty);
 
         return false;
     }
 
-    /// <summary>Moves what the next read needs to the front: the end of the text, or a regular expression's unfinished line.</summary>
-    private void Keep(int length)
+    /// <summary>
+    /// Moves what the next read needs to the front: the end of the text, or a regular expression's unfinished line.
+    /// A line longer than what is kept is judged before its start is let go, so a minified file loses nothing; what
+    /// is kept overlaps it, so a match across the cut is still seen whole.
+    /// </summary>
+    /// <returns>Whether the part let go holds the text.</returns>
+    private bool Keep(int length)
     {
         int from;
         if (_matcher.IsRegex)
         {
-            int newline = _window.AsSpan(0, length).LastIndexOf('\n');
-            from = Math.Max(newline + 1, length - _matcher.Carry);
+            int line = _window.AsSpan(0, length).LastIndexOf('\n') + 1;
+            from = Math.Max(line, length - _matcher.Carry);
+            if (from > line && _matcher.MatchesLine(_window.AsSpan(line, length - line)))
+            {
+                return true;
+            }
         }
         else
         {
@@ -74,5 +86,6 @@ internal sealed class ScanLane
         }
 
         _kept = length - from;
+        return false;
     }
 }

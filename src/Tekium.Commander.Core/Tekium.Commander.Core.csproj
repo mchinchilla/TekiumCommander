@@ -9,10 +9,10 @@
     <InternalsVisibleTo Include="Tekium.Commander.Plugins" />
     <InternalsVisibleTo Include="Tekium.Commander.Plugins.Tests" />
     <InternalsVisibleTo Include="Tekium.Commander.Operations.Tests" />
-    <InternalsVisibleTo Include="Tekium.Commander.Benchmarks" />
     <!-- The Host project builds the TekiumCommander assembly. -->
     <InternalsVisibleTo Include="TekiumCommander" />
     <InternalsVisibleTo Include="Tekium.Commander.Core.Tests" />
     <InternalsVisibleTo Include="Tekium.Commander.App.Tests" />
+    <InternalsVisibleTo Include="Tekium.Commander.Benchmarks" />
   </ItemGroup>
 </Project>

@@ -83,6 +83,13 @@ internal static class SearchBenchmark
             return failures;
         }
 
+        // Measured on macOS only: GNU find and grep on Linux are other baselines, with no number behind a budget yet.
+        if (!OperatingSystem.IsMacOS())
+        {
+            Console.WriteLine($"  {Name}: reported, asserted on macOS only ({RuntimeInformationText()})");
+            return failures;
+        }
+
         if (namesRatio < Budgets.SearchNamesVersusFind)
         {
             failures.Add($"{Name} names at {namesRatio:F2}× find < {Budgets.SearchNamesVersusFind:F2}×");
@@ -208,6 +215,8 @@ internal static class SearchBenchmark
         File.WriteAllText(done, string.Empty);
         return root;
     }
+
+    private static string RuntimeInformationText() => System.Runtime.InteropServices.RuntimeInformation.OSDescription;
 
     private static double Median(double[] values)
     {

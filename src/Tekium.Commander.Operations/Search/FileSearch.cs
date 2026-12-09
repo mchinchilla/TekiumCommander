@@ -120,7 +120,10 @@ internal static class FileSearch
         private async Task VisitAsync(PendingFolder folder, ContentScanner? scanner, byte[]? buffer)
         {
             progress.Entered(folder.Path);
-            ListResult result = await provider.ListNamesAsync(folder.Path, cancellationToken).ConfigureAwait(false);
+            // The full listing, not names first: on Unix a names-only read reports a link to a folder as a folder (its
+            // kind comes from following it), and the walk would go round a link to a parent. On a warm tree the two
+            // cost the same here (93–112 ms against 89 ms for 4 200 folders, docs/adr/0059).
+            ListResult result = await provider.ListAsync(folder.Path, cancellationToken).ConfigureAwait(false);
             DirectoryListing? listing = result switch
             {
                 Listed listed => listed.Listing,

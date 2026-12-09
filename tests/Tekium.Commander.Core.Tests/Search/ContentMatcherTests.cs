@@ -134,6 +134,18 @@ public sealed class ContentMatcherTests
         Assert.False(scanner.Finish());
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100_000)]
+    public void ARegularExpressionSeesTheWholeOfALineLongerThanWhatIsKept(int at)
+    {
+        // Minified files: one line far longer than the 64 K characters kept between reads.
+        string line = new string('a', at) + "needle" + new string('b', 200_000 - at);
+
+        Assert.True(Finds(Matcher("needle", regex: true), line, 4096));
+        Assert.True(Finds(Matcher("needle", regex: true), line + "\nend", 65536));
+    }
+
     [Fact]
     public void ALongFileWithTheTextAtTheEndIsFound()
     {

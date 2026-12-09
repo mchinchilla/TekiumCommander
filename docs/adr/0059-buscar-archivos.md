@@ -17,7 +17,7 @@ El usuario pidió una búsqueda «seria en cuanto a rendimiento», como la de To
 - **Nombre**, como el campo *Search for* de Total Commander (`NameMatcher`, en `Core`):
   - comodines o texto, varios separados por `;` (`*.zip;*.7z`);
   - lo que va después de `|` queda fuera (`*.cs | *Tests.cs`);
-  - vacío o `*` acepta cualquier nombre;
+  - vacío, `*` o `*.*` acepta cualquier nombre, también uno sin punto, como en Total Commander;
   - opcionalmente, una expresión regular sobre el nombre;
   - sin distinguir mayúsculas.
 - **Texto dentro de los archivos**, opcional (`ContentMatcher`, en `Core`):
@@ -40,8 +40,10 @@ El usuario pidió una búsqueda «seria en cuanto a rendimiento», como la de To
 - **Texto simple:** búsqueda vectorizada en el span. Sin distinguir mayúsculas usa `SearchValues<string>` con
   `OrdinalIgnoreCase`, que vale para cualquier idioma.
 - **Expresión regular:**
-  - va línea por línea: solo se evalúan líneas completas y la incompleta pasa a la lectura siguiente, hasta 64 K
-    caracteres;
+  - va línea por línea: solo se evalúan líneas completas y la incompleta pasa a la lectura siguiente;
+  - de una línea más larga que 64 K caracteres (un archivo minificado) se conservan los últimos 64 K. Antes de soltar el
+    inicio, la parte de la línea que hay en memoria se evalúa, así que no se pierde nada. Lo que se conserva se solapa
+    con ella, de modo que una coincidencia cortada también se ve entera;
   - usa `RegexOptions.NonBacktracking`, así que un patrón hostil no puede colgar la búsqueda;
   - lo que ese motor no admite (referencias hacia atrás, *lookarounds*) se informa como patrón no válido;
   - un patrón que no se puede analizar es una respuesta (`ContentPatternInvalid`, `NamePatternInvalid`), no una
@@ -61,7 +63,11 @@ El usuario pidió una búsqueda «seria en cuanto a rendimiento», como la de To
     | 6–8 | ~95 ms |
     | 12 | 138 ms |
     | 14 | 168 ms |
-- **Solo nombres** (`ListNamesAsync`, ADR 0012): en el disco local es `readdir`, sin metadatos.
+- **El listado completo, no «solo nombres»** (ADR 0012):
+  - en Unix, la lectura de solo nombres informa un enlace a carpeta como carpeta, porque su tipo sale de seguirlo. La
+    búsqueda entraría en él, y un enlace al padre no terminaría. Una prueba sobre el disco real lo demuestra: con
+    `ListNamesAsync` encuentra lo que hay detrás del enlace;
+  - en un árbol en caché, los dos cuestan lo mismo: 93–112 ms contra 89 ms para 4 200 carpetas.
 - **El nombre se compara desde los bytes del listado,** decodificados en la pila. Un nombre que no coincide no asigna
   nada. Solo una subcarpeta o un resultado crean su ruta.
 - **Con texto,** los archivos candidatos de una carpeta se leen después de soltar su listado.
@@ -99,16 +105,22 @@ herramientas del sistema sobre el mismo árbol:
 
 | Búsqueda | Motor | Herramienta | Ventaja del motor |
 |---|---|---|---|
-| Por nombre (`*.log`, 20 000 resultados) | 89 ms | `find -name`: 324 ms | **3,6×** |
-| Por texto (2 062 resultados) | 1,74 s | `grep -rlF`: 5,38 s | **3,1×** |
+| Por nombre (`*.log`, 20 000 resultados) | 87 ms | `find -name`: 322 ms | **3,7×** |
+| Por texto (2 062 resultados) | 1,74 s | `grep -rlF`: 5,43 s | **3,1×** |
 
-- **Presupuestos:** al menos 2× contra `find` y 2× contra `grep`. Un solo hilo da 1,1× contra `find`, así que el
-  presupuesto falla si se pierde el paralelismo.
+- **Presupuestos:** al menos 2× contra `find` y 2× contra `grep`.
+  - Un solo hilo da 1,1× contra `find`, así que el presupuesto falla si se pierde el paralelismo.
+  - Solo se verifican en macOS, donde se midieron. En Linux, `find` y `grep` de GNU son otra referencia: se informan sin
+    presupuesto hasta medirlos.
+- **Recién generado** (la primera ronda tras crear los 200 000 archivos): motor 98 ms, `find` 333 ms. Pasa el
+  presupuesto.
+  - Antes de limitar el ancho a 8 hilos, con 14 hilos y la lectura de solo nombres, ese estado dio 683 ms contra 488 ms.
+    De ahí salió el límite.
 - **Primera visita** (sin vnodes vivos, tras `find /System /Library /usr /Applications -xdev`), sin presupuesto:
-  - nombres: motor 566–671 ms, `find` ~600 ms;
+  - nombres: motor 566–619 ms; `find`, también en frío, 1,85 s;
   - texto: motor 2,9–4,1 s, `grep` ~23 s.
-- **Recién generado,** con la escritura de 200 000 archivos aún pendiente de volcar, el motor tardó 683 ms y `find`
-  488 ms. Es el peor estado y no es el de referencia.
+- **Árbol real, `--root /usr`** (con enlaces): los mismos 2 491 resultados que `find`, en 275 ms contra 782 ms
+  (**2,8×**).
 
 ## Lo que no hace (todavía)
 
@@ -123,11 +135,14 @@ herramientas del sistema sobre el mismo árbol:
 ## Consecuencias
 
 - **Core:** `NameMatcher` y `ContentMatcher`, con `ContentScanner` y `ScanLane`, más sus unions de resultado.
-  Pruebas: 21 de texto (cortes en cualquier byte, un carácter multibyte partido, palabras, UTF-16, Latin-1,
-  expresiones regulares) y 13 de nombres.
-- **Operations:** `FileSearch`, `SearchQuery`, `SearchProgress` e `ISearchSink`. Pruebas: 11 sobre el sistema de
-  archivos en memoria (profundidad, enlaces, carpetas y archivos ilegibles, cancelar, 81 carpetas en paralelo).
-- **App:** `SearchWindow` y `SearchViewModel`. Pruebas: 3 con la ventana real (Alt+F7, nombres e Ir al archivo, texto y
+  Pruebas: 23 de texto (cortes en cualquier byte, un carácter multibyte partido, palabras, UTF-16, Latin-1,
+  expresiones regulares, una línea de 200 000 caracteres) y 14 de nombres.
+- **Operations:** `FileSearch`, `SearchQuery`, `SearchProgress` e `ISearchSink`. Pruebas:
+  - 11 sobre el sistema de archivos en memoria (profundidad, enlaces, carpetas y archivos ilegibles, cancelar, 81
+    carpetas en paralelo);
+  - 1 sobre el disco real: un enlace al padre se encuentra por nombre, pero no se entra.
+- **App:** `SearchWindow` y `SearchViewModel`. Al cerrarse, la ventana suelta el catálogo de textos (`Detach`), para que
+  no quede viva con sus resultados. Pruebas: 3 con la ventana real (Alt+F7, nombres e Ir al archivo, texto y
   patrón no válido, Esc y una sola ventana), con captura.
 - **Catálogo:** 32 claves `search.*`, en `en` y `es`. Las cantidades van con plurales CLDR.
 - **Benchmark:** `Search`, a pedido (`--only Search`; `--root <carpeta>` mide solo nombres en un árbol real, sin

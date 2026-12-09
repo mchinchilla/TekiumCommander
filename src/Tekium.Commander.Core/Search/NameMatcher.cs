@@ -5,8 +5,8 @@ namespace Tekium.Commander.Core.Search;
 
 /// <summary>
 /// Which names a search keeps (docs/adr/0059), as Total Commander reads its "Search for" box: globs or plain text
-/// separated by <c>;</c> (<c>*.zip;*.7z</c>), and after <c>|</c> what is left out (<c>*.cs | *Tests.cs</c>); empty or
-/// <c>*</c> keeps everything. Or a regular expression, anywhere in the name. Thread-safe; matching allocates nothing.
+/// separated by <c>;</c> (<c>*.zip;*.7z</c>), and after <c>|</c> what is left out (<c>*.cs | *Tests.cs</c>); empty,
+/// <c>*</c> or <c>*.*</c> keeps everything, a name without a dot too, as there. Or a regular expression, anywhere in the name. Thread-safe; matching allocates nothing.
 /// </summary>
 internal sealed class NameMatcher
 {
@@ -48,7 +48,7 @@ internal sealed class NameMatcher
         int bar = text.IndexOf('|', StringComparison.Ordinal);
         string included = (bar < 0 ? text : text[..bar]).Trim();
         string excluded = bar < 0 ? string.Empty : text[(bar + 1)..];
-        MarkPattern? include = included.Length == 0 || included == "*" || !MarkPattern.TryParse(included, out MarkPattern? parsed) ? null : parsed;
+        MarkPattern? include = included.Length == 0 || included is "*" or "*.*" || !MarkPattern.TryParse(included, out MarkPattern? parsed) ? null : parsed;
         MarkPattern? exclude = MarkPattern.TryParse(excluded, out MarkPattern? left) ? left : null;
         return new NameMatcherReady(new NameMatcher(include, exclude, null));
     }

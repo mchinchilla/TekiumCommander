@@ -35,8 +35,17 @@ internal sealed partial class SearchViewModel : ObservableObject
         _current = current;
         Places = VfsPaths.Display(current());
         BuildDepths();
-        strings.LanguageChanged += (_, _) => BuildDepths();
+        strings.LanguageChanged += OnLanguageChanged;
     }
+
+    /// <summary>Lets go of the app's strings once the window closes: they outlive it, and would keep every result alive.</summary>
+    public void Detach()
+    {
+        Stop();
+        Strings.LanguageChanged -= OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e) => BuildDepths();
 
     public Strings Strings { get; }
 
