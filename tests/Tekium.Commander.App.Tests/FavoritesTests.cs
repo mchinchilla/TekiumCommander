@@ -148,6 +148,25 @@ public sealed class FavoritesTests
     });
 
     [Fact]
+    public Task ARightClickOnTheBarsFreeSpaceOpensTheMenuOnceItHasChips() => UiThread.Run(async () =>
+    {
+        using Session session = await Session.OpenAsync(WithBar(Docs));
+        MainWindowViewModel vm = session.ViewModel;
+        Button docs = Chip(session, "docs");
+        Control bar = session.Window.FindControl<Control>("FavoritesBar")!;
+        // Past the only chip, well short of »: free space, with the hint gone.
+        Point free = docs.TranslatePoint(new Point(docs.Bounds.Width + 60, docs.Bounds.Height / 2), session.Window)!.Value;
+        Assert.True(bar.TranslatePoint(new Point(bar.Bounds.Width / 2, 0), session.Window)!.Value.X > free.X);
+
+        session.Window.MouseDown(free, MouseButton.Right);
+        session.Window.MouseUp(free, MouseButton.Right);
+        Dispatcher.UIThread.RunJobs();
+
+        MenuItem[] items = [.. ((IEnumerable<Control>)(await OpenMenu(session)).ItemsSource!).OfType<MenuItem>()];
+        Assert.Equal(vm.Strings.FavoritesAdd, items[0].Header);
+    });
+
+    [Fact]
     public Task WhatDoesNotFitGoesToTheMoreButtonNeverToASecondLine() => UiThread.Run(async () =>
     {
         var many = new VfsPath[40];
