@@ -10,9 +10,11 @@
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource TcInkBrush}"
         FontFeatures="-calt, -liga, -dlig">
-  <!-- A text file (docs/adr/0035 §6). Not modal: several can be open. Esc, F3 or F10 close it. The text runs left to
-       right whatever the interface's direction: it is the file's content, mostly code; the window around it mirrors. -->
+  <!-- A text file (docs/adr/0035 §6). Not modal: several can be open. Esc, F3 or F10 close it; F7 or Ctrl+F finds
+       text in it (docs/adr/0061), and F3 is then Find next. The text runs left to right whatever the interface's
+       direction: it is the file's content, mostly code; the window around it mirrors. -->
   <DockPanel>
+    <views:FindBar Name="Bar" DockPanel.Dock="Top" DataContext="{Binding Find}" />
     <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" BorderBrush="{StaticResource TcHairlineBrush}"
             BorderThickness="0,1,0,0" Padding="12,6">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="18">
@@ -32,7 +34,8 @@
     <Grid ColumnDefinitions="*,Auto" RowDefinitions="*,Auto" Background="{StaticResource TcFieldBrush}">
       <views:TextLinesView Name="Lines" Source="{Binding}" FlowDirection="LeftToRight" Margin="0,8"
                            FontFamily="{StaticResource TcMonoFont}" FontSize="13"
-                           Foreground="#E6E7EB" GutterForeground="{StaticResource TcMutedBrush}" />
+                           Foreground="#E6E7EB" GutterForeground="{StaticResource TcMutedBrush}"
+                           MatchBrush="{StaticResource TcFindBrush}" />
       <ScrollBar Grid.Column="1" Orientation="Vertical" AllowAutoHide="False"
                  Maximum="{Binding #Lines.MaxTopLine}" ViewportSize="{Binding #Lines.VisibleLines}"
                  SmallChange="1" LargeChange="{Binding #Lines.VisibleLines}"

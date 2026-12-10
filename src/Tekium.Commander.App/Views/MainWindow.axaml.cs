@@ -15,6 +15,7 @@ using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.App.Viewing;
 using Tekium.Commander.Core.Modules;
 using Tekium.Commander.Core.Paths;
+using Tekium.Commander.Core.Search;
 using Tekium.Commander.Core.Settings;
 
 namespace Tekium.Commander.App.Views;
@@ -529,8 +530,11 @@ internal sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>Opens <paramref name="file"/> in the viewer its format calls for: F3, in a panel or in Find files.</summary>
-    private async Task ViewFileAsync(VfsPath file)
+    /// <summary>
+    /// Opens <paramref name="file"/> in the viewer its format calls for: F3, in a panel or in Find files. From Find
+    /// files with a text, the viewer opens on that text's first match, its find bar holding it (docs/adr/0061).
+    /// </summary>
+    private async Task ViewFileAsync(VfsPath file, ContentQuery? find = null)
     {
         if (_viewModel?.Viewers is not { } viewers || _prompts is null)
         {
@@ -543,6 +547,12 @@ internal sealed partial class MainWindow : Window
                 var textWindow = new ViewerWindow(text.Viewer) { FlowDirection = FlowDirection };
                 WindowLook.CopyShape(this, textWindow);
                 textWindow.Show(this);
+                if (find is { } inText)
+                {
+                    text.Viewer.Find.Use(inText);
+                    text.Viewer.Find.Request(forward: true);
+                }
+
                 break;
             case PageViewerReady pages:
                 var pagesWindow = new PageViewerWindow(pages.Viewer) { FlowDirection = FlowDirection };

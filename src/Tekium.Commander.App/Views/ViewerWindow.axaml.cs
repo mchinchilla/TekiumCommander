@@ -21,6 +21,7 @@ internal sealed partial class ViewerWindow : Window
         viewModel.CloseRequested += OnCloseRequested;
         KeyDown += OnKeyDown;
         Opened += (_, _) => Lines.Focus();
+        Bar.Dismissed += (_, _) => Lines.Focus();
         Closed += OnClosed;
     }
 
@@ -38,6 +39,11 @@ internal sealed partial class ViewerWindow : Window
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        if (Bar.TakeKey(e))
+        {
+            return;   // the find bar's: its own keys, and whatever is typed in its box
+        }
+
         bool control = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta or KeyModifiers.Alt;
         switch (e.Key)
         {

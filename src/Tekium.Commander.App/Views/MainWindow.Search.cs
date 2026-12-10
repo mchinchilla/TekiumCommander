@@ -35,7 +35,7 @@ internal sealed partial class MainWindow
             window.Close();
             await GoToAsync(result);
         };
-        window.ViewRequested += async (_, result) => await ViewFileAsync(result.Path);
+        window.ViewRequested += async (_, result) => await ViewFileAsync(result.Path, search.SearchedText);
         window.FeedRequested += async (_, list) =>
         {
             window.Close();

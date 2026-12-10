@@ -193,5 +193,5 @@ contexto del plugin se recolecta. Las pruebas lo verifican para el visor de text
   - PDF y documentos de Office;
   - elegir la codificación a mano;
   - ajuste de línea;
-  - búsqueda dentro del visor;
+  - ~~búsqueda dentro del visor~~ (hecho: ADR 0061);
   - resaltado de sintaxis.

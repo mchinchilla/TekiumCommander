@@ -49,6 +49,10 @@ internal sealed class TextLinesView : Control
     public static readonly StyledProperty<IBrush?> GutterForegroundProperty =
         AvaloniaProperty.Register<TextLinesView, IBrush?>(nameof(GutterForeground));
 
+    /// <summary>Behind the match a search found (docs/adr/0061).</summary>
+    public static readonly StyledProperty<IBrush?> MatchBrushProperty =
+        AvaloniaProperty.Register<TextLinesView, IBrush?>(nameof(MatchBrush));
+
     private const double Gap = 12;
     private const double LineSpacing = 1.35;
 
@@ -60,9 +64,12 @@ internal sealed class TextLinesView : Control
     private double _charWidth = 8;
     private Typeface _typeface;
 
+    /// <summary>A match was found and its columns are still to bring into view: its line may not be decoded yet.</summary>
+    private bool _revealing;
+
     static TextLinesView()
     {
-        AffectsRender<TextLinesView>(TopLineProperty, LeftOffsetProperty, FontFamilyProperty, FontSizeProperty, ForegroundProperty, GutterForegroundProperty);
+        AffectsRender<TextLinesView>(TopLineProperty, LeftOffsetProperty, FontFamilyProperty, FontSizeProperty, ForegroundProperty, GutterForegroundProperty, MatchBrushProperty);
         FocusableProperty.OverrideDefaultValue<TextLinesView>(true);
         ClipToBoundsProperty.OverrideDefaultValue<TextLinesView>(true);
     }
@@ -135,6 +142,12 @@ internal sealed class TextLinesView : Control
         set => SetValue(GutterForegroundProperty, value);
     }
 
+    public IBrush? MatchBrush
+    {
+        get => GetValue(MatchBrushProperty);
+        set => SetValue(MatchBrushProperty, value);
+    }
+
     /// <summary>The first line shown, as an index.</summary>
     public int FirstLine => (int)TopLine;
 
@@ -166,11 +179,13 @@ internal sealed class TextLinesView : Control
         int first = FirstLine;
         int count = (int)Math.Ceiling(Bounds.Height / _lineHeight) + 1;
         int lineCount = source.LineCount;
+        TextFound? found = source.Found;
         for (int i = 0; i < count && first + i < lineCount; i++)
         {
             int index = first + i;
             double y = i * _lineHeight;
-            var number = Format((index + 1).ToString(CultureInfo.InvariantCulture), gutter);
+            bool matched = found is { } at && at.Line == index;
+            var number = Format((index + 1).ToString(CultureInfo.InvariantCulture), matched ? text : gutter);
             context.DrawText(number, new Point(gutterWidth - Gap - number.Width, y));
 
             string? line = source.LineAt(index);
@@ -181,7 +196,14 @@ internal sealed class TextLinesView : Control
 
             using (context.PushClip(new Rect(gutterWidth, y, Math.Max(0, Bounds.Width - gutterWidth), _lineHeight)))
             {
-                context.DrawText(Format(line, text), new Point(gutterWidth - LeftOffset, y));
+                var origin = new Point(gutterWidth - LeftOffset, y);
+                FormattedText formatted = Format(line, text);
+                if (matched && MatchBrush is { } brush && MatchGeometry(formatted, line.Length, origin, found!.Value) is { } behind)
+                {
+                    context.DrawGeometry(brush, null, behind);
+                }
+
+                context.DrawText(formatted, origin);
             }
         }
     }
@@ -195,15 +217,22 @@ internal sealed class TextLinesView : Control
             {
                 old.LinesArrived -= OnLinesArrived;
                 old.PropertyChanged -= OnSourceChanged;
+                old.FoundShown -= OnFoundShown;
             }
 
             if (change.NewValue is TextViewerViewModel source)
             {
                 source.LinesArrived += OnLinesArrived;
                 source.PropertyChanged += OnSourceChanged;
+                source.FoundShown += OnFoundShown;
             }
 
+            _revealing = false;
             UpdateExtent();
+        }
+        else if (change.Property == TopLineProperty)
+        {
+            TellSource();
         }
         else if (change.Property == FontFamilyProperty || change.Property == FontSizeProperty)
         {
@@ -248,13 +277,93 @@ internal sealed class TextLinesView : Control
     private static double CoerceLeftOffset(AvaloniaObject target, double value) =>
         Math.Clamp(value, 0, ((TextLinesView)target).MaxLeftOffset);
 
-    private void OnLinesArrived(object? sender, EventArgs e) => InvalidateVisual();
+    private void OnLinesArrived(object? sender, EventArgs e)
+    {
+        RevealColumns();
+        InvalidateVisual();
+    }
+
+    /// <summary>Brings the match into view: a third of the way down when it was off screen, where the eye lands.</summary>
+    private void OnFoundShown(object? sender, EventArgs e)
+    {
+        if (Source?.Found is not { } found)
+        {
+            return;
+        }
+
+        if (found.Line < FirstLine || found.Line >= FirstLine + (int)VisibleLines)
+        {
+            TopLine = found.Line - Math.Floor(VisibleLines / 3);
+        }
+
+        _revealing = true;
+        RevealColumns();
+        InvalidateVisual();
+    }
+
+    /// <summary>
+    /// Scrolls sideways until the match shows. It is measured on the line as drawn, never by counting characters: wide
+    /// and combining characters do not take one cell each. Waits for the line when its block is still being read.
+    /// </summary>
+    private void RevealColumns()
+    {
+        if (!_revealing || Source is not { Found: { } found } source)
+        {
+            _revealing = false;
+            return;
+        }
+
+        string? line = source.LineAt(found.Line);
+        if (line is null)
+        {
+            return;   // on its way: LinesArrived comes back here
+        }
+
+        _revealing = false;
+        if (line.Length == 0 || MatchGeometry(Format(line, Brushes.White), line.Length, default, found) is not { } match)
+        {
+            return;
+        }
+
+        Rect bounds = match.Bounds;
+        double room = Math.Max(0, TextWidth - Gap);
+        if (bounds.Right <= room)
+        {
+            LeftOffset = 0;   // it shows with the line's start in view: the best place to read it from
+        }
+        else if (bounds.Left < LeftOffset || bounds.Right > LeftOffset + room)
+        {
+            LeftOffset = bounds.Left - (room / 3);
+        }
+    }
+
+    /// <summary>The shape behind <paramref name="found"/> on its line as laid out; null when none of it is shown.</summary>
+    private static Geometry? MatchGeometry(FormattedText line, int length, Point origin, TextFound found)
+    {
+        int start = Math.Min(found.Start, length);
+        int count = Math.Min(found.Length, length - start);
+        return count > 0 ? line.BuildHighlightGeometry(origin, start, count) : null;
+    }
+
+    /// <summary>Tells the source what is on screen: a search starts there once its last match scrolled away.</summary>
+    private void TellSource()
+    {
+        if (Source is { } source)
+        {
+            source.ViewTop = FirstLine;
+            source.ViewLines = (int)VisibleLines;
+        }
+    }
 
     private void OnSourceChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(TextViewerViewModel.LineCount) or nameof(TextViewerViewModel.MaxLineLength))
         {
             UpdateExtent();
+            InvalidateVisual();
+        }
+        else if (e.PropertyName is nameof(TextViewerViewModel.Found))
+        {
             InvalidateVisual();
         }
     }
@@ -279,6 +388,7 @@ internal sealed class TextLinesView : Control
         MaxLeftOffset = Math.Max(0, ((source?.MaxLineLength ?? 0) * _charWidth) + Gap - TextWidth);
         CoerceValue(TopLineProperty);
         CoerceValue(LeftOffsetProperty);
+        TellSource();
     }
 
     /// <summary>Room for the largest line number, plus a gap before the text.</summary>

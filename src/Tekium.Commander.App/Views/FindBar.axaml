@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:viewing="using:Tekium.Commander.App.Viewing"
+             x:Class="Tekium.Commander.App.Views.FindBar"
+             x:DataType="viewing:FindBarViewModel"
+             x:CompileBindings="True"
+             IsVisible="{Binding IsOpen}">
+  <!-- Finding text in a viewer (docs/adr/0061): one bar for every viewer that has text. F7 or Ctrl+F (⌘F) opens it,
+       Enter and Shift+Enter go to the next and the previous match, F3 and Shift+F3 too while it is open, Esc stops a
+       search, then closes the bar. The choices are the ones of Find files, with the same words. -->
+  <UserControl.Styles>
+    <Style Selector="TextBlock.status">
+      <Setter Property="Foreground" Value="{StaticResource TcMutedBrush}" />
+    </Style>
+    <Style Selector="TextBlock.status.warning">
+      <Setter Property="Foreground" Value="{StaticResource TcWarningBrush}" />
+    </Style>
+    <Style Selector="Button.find">
+      <Setter Property="Padding" Value="8" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+    </Style>
+  </UserControl.Styles>
+  <Border Background="{StaticResource TcPanelBrush}" BorderBrush="{StaticResource TcHairlineBrush}" BorderThickness="0,0,0,1"
+          Padding="12,8">
+    <Grid ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="6">
+      <TextBox Name="Box" Text="{Binding Text}" PlaceholderText="{Binding Strings.ViewerFindHint}"
+               FontFamily="{StaticResource TcMonoFont}" />
+      <Button Name="PreviousButton" Grid.Column="1" Classes="find" ToolTip.Tip="{Binding Strings.ViewerFindPrevious}">
+        <PathIcon Data="{StaticResource TcSortUpGlyph}" Width="10" Height="10" />
+      </Button>
+      <Button Name="NextButton" Grid.Column="2" Classes="find" ToolTip.Tip="{Binding Strings.ViewerFindNext}">
+        <PathIcon Data="{StaticResource TcSortDownGlyph}" Width="10" Height="10" />
+      </Button>
+      <Button Name="CloseButton" Grid.Column="3" Classes="find" ToolTip.Tip="{Binding Strings.ViewerFindClose}">
+        <PathIcon Data="{StaticResource TcCloseGlyph}" Width="10" Height="10" />
+      </Button>
+      <WrapPanel Grid.Row="1" Grid.ColumnSpan="4" Orientation="Horizontal" ItemSpacing="16" LineSpacing="2">
+        <CheckBox Name="CaseBox" Content="{Binding Strings.SearchTextCase}" IsChecked="{Binding CaseSensitive}" />
+        <CheckBox Name="WordsBox" Content="{Binding Strings.SearchTextWords}" IsChecked="{Binding WholeWords}"
+                  IsEnabled="{Binding CanMatchWholeWords}" />
+        <CheckBox Name="RegexBox" Content="{Binding Strings.SearchRegex}" IsChecked="{Binding Regex}" />
+        <TextBlock Name="StatusText" Classes="status" Classes.warning="{Binding IsWarning}" Text="{Binding Status}"
+                   VerticalAlignment="Center" TextWrapping="Wrap" />
+      </WrapPanel>
+    </Grid>
+  </Border>
+</UserControl>

@@ -4,13 +4,15 @@ using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
+using Tekium.Commander.Core.Search;
 
 namespace Tekium.Commander.App.Viewing;
 
 /// <summary>
 /// One text file in a viewer window (docs/adr/0035 §6). Lines come in blocks, decoded once and kept while there is
-/// room; the file is indexed in the background so the scroll bar grows while the first screen already shows. Every
-/// await resumes on the UI thread, so the state needs no lock.
+/// room; the file is indexed in the background so the scroll bar grows while the first screen already shows. Finding
+/// text reads the file again, a few lines at a time (docs/adr/0061). Every await resumes on the UI thread, so the
+/// state needs no lock.
 /// </summary>
 internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewer, IAsyncDisposable
 {
@@ -41,6 +43,9 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewe
     private readonly TaskCompletionSource _closedSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? _closing;
 
+    /// <summary>The search that is running; a newer one, or Esc, cancels it.</summary>
+    private CancellationTokenSource? _finding;
+
     public TextViewerViewModel(ITextDocument document, string name, string location, IReadOnlyList<string> moduleIds, RowFormat format, Action<TextViewerViewModel> closed)
     {
         _document = document;
@@ -52,6 +57,10 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewe
         EncodingName = document.EncodingName;
         SizeText = format.Size(document.Length);
         LinesText = format.Strings.ViewerStatusCounting(0);
+        Find = new FindBarViewModel(format.Strings);
+        Find.Requested += (_, forward) => _ = FindAsync(forward);
+        Find.StopRequested += (_, _) => StopFinding();
+        Find.Cleared += (_, _) => Found = null;
     }
 
     /// <summary>Some lines arrived: the view draws again.</summary>
@@ -59,6 +68,22 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewe
 
     /// <summary>The viewer asks its window to close (its plugin is being unloaded).</summary>
     public event EventHandler? CloseRequested;
+
+    /// <summary>A search ended on <see cref="Found"/>, even if it is the match already shown: the view goes to it.</summary>
+    public event EventHandler? FoundShown;
+
+    /// <summary>What to find in the file, and what the last search said.</summary>
+    public FindBarViewModel Find { get; }
+
+    /// <summary>The match shown; null when there is none.</summary>
+    [ObservableProperty]
+    public partial TextFound? Found { get; private set; }
+
+    /// <summary>The first line on screen, as the view says: a search starts there once its last match scrolled away.</summary>
+    public int ViewTop { get; set; }
+
+    /// <summary>Lines that fit on screen, as the view says.</summary>
+    public int ViewLines { get; set; } = 1;
 
     public Strings Strings => _format.Strings;
 
@@ -141,6 +166,97 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewe
         return null;
     }
 
+    /// <summary>
+    /// Finds the next match, or the previous one, of what <see cref="Find"/> holds: from the match shown while it is on
+    /// screen, otherwise from the top of the screen. The file is read on the pool; the view keeps scrolling meanwhile.
+    /// Closing the viewer waits for it, as for any other read.
+    /// </summary>
+    internal Task FindAsync(bool forward)
+    {
+        Task finding = FindCoreAsync(forward);
+        Track(finding);
+        return finding;
+    }
+
+    private async Task FindCoreAsync(bool forward)
+    {
+        if (_closing is not null || _document is not { } document || !Find.TryMatcher(out ContentMatcher matcher))
+        {
+            return;
+        }
+
+        StopFinding();
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        _finding = stop;
+        TextPosition from = Found is { } shown && shown.Line >= ViewTop && shown.Line < ViewTop + Math.Max(1, ViewLines)
+            ? new TextPosition(shown.Line, forward ? shown.RawStart + shown.RawLength : shown.RawStart)
+            : new TextPosition(ViewTop, 0);
+        Find.Searching(true);
+        CancellationToken token = stop.Token;
+        TextFindResult result = await Task.Run(() => TextDocumentFinder.FindAsync(document, matcher, from, forward, token).AsTask());
+        bool latest = _finding == stop;
+        stop.Dispose();
+        if (!latest)
+        {
+            return;   // a newer search took over: this answer is to a question no longer asked
+        }
+
+        _finding = null;
+        Find.Searching(false);
+        switch (result)
+        {
+            case TextFindHit hit:
+                Show(hit, forward);
+                break;
+            case TextNotFound nowhere:
+                Found = null;
+                Find.Say(nowhere.LinesCut ? Strings.ViewerFindNotFoundWithin(TextDocumentFinder.MaxChars) : Strings.ViewerFindNotFound, warning: true);
+                break;
+            case Unreadable unreadable:
+                Find.Say(null);
+                Problem = ViewProblemText.Unreadable(Strings, unreadable.Reason);
+                break;
+            case Unavailable unavailable:
+                Find.Say(null);
+                Problem = ViewProblemText.Unavailable(Strings, unavailable.Reason);
+                break;
+            case Failed failed:
+                Find.Say(null);
+                Problem = Strings.ErrorFailed(failed.NativeErrorCode);
+                break;
+            case Cancelled:
+                Find.Say(null);
+                break;
+        }
+    }
+
+    /// <summary>Stops the search that is running: its lines are read in small steps, so it ends at once.</summary>
+    private void StopFinding() => _finding?.Cancel();
+
+    /// <summary>
+    /// Makes <paramref name="hit"/> the match shown. The view scrolls only within the lines and the width it knows of,
+    /// and the search may be ahead of both the index and the blocks decoded: both are stretched to hold the match.
+    /// </summary>
+    private void Show(TextFindHit hit, bool forward)
+    {
+        LineCount = Math.Max(LineCount, hit.Line + 1);
+        bool hidden = hit.Start >= MaxChars;
+        int start = hidden ? 0 : ShownColumn(hit.Text, hit.Start);
+        int end = hidden ? 0 : ShownColumn(hit.Text, Math.Min(hit.Start + hit.Length, MaxChars));
+        MaxLineLength = Math.Max(MaxLineLength, end);
+        Found = new TextFound(hit.Line, hit.Start, hit.Length, start, end - start);
+        if (hidden)
+        {
+            Find.Say(Strings.ViewerFindHidden(hit.Line + 1), warning: true);
+        }
+        else
+        {
+            Find.Say(!hit.Wrapped ? null : forward ? Strings.ViewerFindWrappedStart : Strings.ViewerFindWrappedEnd);
+        }
+
+        FoundShown?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Asks the window to close; the window then calls <see cref="CloseAsync"/>.</summary>
     public void RequestClose() => CloseRequested?.Invoke(this, EventArgs.Empty);
 
@@ -163,6 +279,8 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewe
         await _document!.DisposeAsync();
         _document = null;
         _stop.Dispose();
+        _finding?.Dispose();   // none is left: every search ended above and let go of its own
+        _finding = null;
         _blocks.Clear();
         _closed(this);
         _closedSource.SetResult();
@@ -201,9 +319,10 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewe
             switch (result)
             {
                 case TextIndexed indexed:
-                    LineCount = indexed.LineCount;
+                    // Never fewer than known: a search may have read past what this step counted (docs/adr/0061).
+                    LineCount = Math.Max(LineCount, indexed.LineCount);
                     IsComplete = indexed.IsComplete;
-                    LinesText = indexed.IsComplete ? Strings.ViewerStatusLines(indexed.LineCount) : Strings.ViewerStatusCounting(indexed.LineCount);
+                    LinesText = indexed.IsComplete ? Strings.ViewerStatusLines(LineCount) : Strings.ViewerStatusCounting(LineCount);
                     if (indexed.IsComplete)
                     {
                         return;
@@ -274,6 +393,18 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewe
         {
             _blocks.Remove(oldest);
         }
+    }
+
+    /// <summary>The column character <paramref name="index"/> of <paramref name="line"/> shows at, once tabs are expanded.</summary>
+    internal static int ShownColumn(string line, int index)
+    {
+        int column = 0;
+        for (int i = 0; i < index && i < line.Length; i++)
+        {
+            column += line[i] == '\t' ? TabWidth - (column % TabWidth) : 1;
+        }
+
+        return column;
     }
 
     /// <summary>Tabs to spaces at every <see cref="TabWidth"/> columns: the view measures text by character.</summary>

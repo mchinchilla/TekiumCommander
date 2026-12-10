@@ -120,6 +120,12 @@ internal sealed partial class SearchViewModel : ObservableObject
 
     public bool HasUnread => Unread.Length > 0;
 
+    /// <summary>
+    /// The text the results were found by, as it was searched: a viewer opened on one of them goes on from it
+    /// (docs/adr/0061). Null when the search was by name only, or for files that do not hold the text.
+    /// </summary>
+    public ContentQuery? SearchedText { get; private set; }
+
     /// <summary>Whether there is anything to show in a tab.</summary>
     [ObservableProperty]
     public partial bool CanFeed { get; set; }
@@ -174,6 +180,7 @@ internal sealed partial class SearchViewModel : ObservableObject
         Selected = null;
         _origin = roots[0].Root;
         _searched = Names.Trim() is { Length: > 0 } names ? names : "*";
+        SearchedText = query.Content is { } content && !query.NotContaining ? content.Query : null;
         using var running = new CancellationTokenSource();
         _running = running;
         IsSearching = true;

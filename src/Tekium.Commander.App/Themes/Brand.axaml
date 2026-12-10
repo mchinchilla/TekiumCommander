@@ -50,6 +50,8 @@
   <SolidColorBrush x:Key="TcTargetBrush" Color="{StaticResource TcTarget}" />
   <SolidColorBrush x:Key="TcMarkBrush" Color="{StaticResource TcMark}" />
   <SolidColorBrush x:Key="TcMutedBrush" Color="#8A8D99" />
+  <!-- Behind the text a viewer's search found (docs/adr/0061): the accent, thin enough for the text over it to read. -->
+  <SolidColorBrush x:Key="TcFindBrush" Color="{StaticResource TcAccent}" Opacity="0.38" />
   <!-- Toolbar (docs/adr/0033): one 24-unit grid, filled shapes with even-odd holes, like the glyphs above. Back and
        forward point along the reading direction: RTL mirrors them with the rest of the window. -->
   <StreamGeometry x:Key="TcBackGlyph">M3,12 L10,5 L10,9.5 L21,9.5 L21,14.5 L10,14.5 L10,19 Z</StreamGeometry>

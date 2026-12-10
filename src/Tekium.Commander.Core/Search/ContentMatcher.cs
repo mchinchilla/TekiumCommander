@@ -151,5 +151,82 @@ internal sealed class ContentMatcher
     /// <summary>A regular expression over part of one line, too long to keep whole until it ends.</summary>
     internal bool MatchesLine(ReadOnlySpan<char> line) => _regex?.IsMatch(line) == true;
 
+    /// <summary>
+    /// The first match that starts at <paramref name="from"/> or after it, in a text that is whole (one line, one
+    /// paragraph, one cell): what a viewer's Find next walks (docs/adr/0061). The text before <paramref name="from"/>
+    /// still counts for word boundaries and anchors. A match of no characters ("a*" where there is no a) is no match,
+    /// so searching on from a match always moves.
+    /// </summary>
+    internal bool TryFindNext(ReadOnlySpan<char> text, int from, out TextMatch match)
+    {
+        match = default;
+        if (from < 0)
+        {
+            from = 0;
+        }
+
+        if (from >= text.Length)
+        {
+            return false;
+        }
+
+        if (_regex is not null)
+        {
+            foreach (ValueMatch found in _regex.EnumerateMatches(text, from))
+            {
+                if (found.Length > 0)
+                {
+                    match = new TextMatch(found.Index, found.Length);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        int offset = from;
+        while (offset < text.Length)
+        {
+            ReadOnlySpan<char> rest = text[offset..];
+            int found = _ignoringCase is { } values ? rest.IndexOfAny(values) : rest.IndexOf(_text.AsSpan(), StringComparison.Ordinal);
+            if (found < 0)
+            {
+                return false;
+            }
+
+            int start = offset + found;
+            int end = start + _text.Length;
+            if (!Query.WholeWords || ((start == 0 || !IsWordChar(text[start - 1])) && (end == text.Length || !IsWordChar(text[end]))))
+            {
+                match = new TextMatch(start, _text.Length);
+                return true;
+            }
+
+            offset = start + 1;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The last match that starts before <paramref name="before"/>: Find previous. It walks forward from the start and
+    /// keeps the last one: non-backtracking expressions cannot run right to left. The matches it walks do not overlap,
+    /// so Find previous stops on the same ones Find next does.
+    /// </summary>
+    internal bool TryFindPrevious(ReadOnlySpan<char> text, int before, out TextMatch match)
+    {
+        match = default;
+        bool any = false;
+        int from = 0;
+        while (TryFindNext(text, from, out TextMatch found) && found.Start < before)
+        {
+            match = found;
+            any = true;
+            from = found.Start + found.Length;   // as Find next walks: matches do not overlap
+        }
+
+        return any;
+    }
+
     private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 }

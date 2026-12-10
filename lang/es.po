@@ -984,6 +984,58 @@ msgid_plural "{0} lines so far"
 msgstr[0] "{0} línea por ahora"
 msgstr[1] "{0} líneas por ahora"
 
+#. Viewers: placeholder of the box where the text to find in the open file is typed
+msgctxt "viewer.find.hint"
+msgid "Find in this file"
+msgstr "Buscar en este archivo"
+
+#. Viewers, find bar: tooltip of the button that goes to the next match
+msgctxt "viewer.find.next"
+msgid "Find next"
+msgstr "Buscar siguiente"
+
+#. Viewers, find bar: tooltip of the button that goes to the previous match
+msgctxt "viewer.find.previous"
+msgid "Find previous"
+msgstr "Buscar anterior"
+
+#. Viewers, find bar: tooltip of the button that closes the bar
+msgctxt "viewer.find.close"
+msgid "Close"
+msgstr "Cerrar"
+
+#. Viewers, find bar: status while a large file is being searched
+msgctxt "viewer.find.searching"
+msgid "Searching…"
+msgstr "Buscando…"
+
+#. Viewers, find bar: the text is nowhere in the file
+msgctxt "viewer.find.not_found"
+msgid "Not found"
+msgstr "No se encontró"
+
+#. Text viewer, find bar: the text was not found, and some line was too long to search whole. {0}: how many characters of each line are searched (picks the plural form)
+msgctxt "viewer.find.not_found_within"
+msgid "Not found in the first {0} character of each line"
+msgid_plural "Not found in the first {0} characters of each line"
+msgstr[0] "No se encontró en el primer {0} carácter de cada línea"
+msgstr[1] "No se encontró en los primeros {0} caracteres de cada línea"
+
+#. Viewers, find bar: Find next passed the end of the file and went on from its start
+msgctxt "viewer.find.wrapped.start"
+msgid "Continued from the start"
+msgstr "Siguió desde el inicio"
+
+#. Viewers, find bar: Find previous passed the start of the file and went on from its end
+msgctxt "viewer.find.wrapped.end"
+msgid "Continued from the end"
+msgstr "Siguió desde el final"
+
+#. Text viewer, find bar: the match is in a part of a very long line that the viewer does not show. {0}: the line's number
+msgctxt "viewer.find.hidden"
+msgid "Found on line {0}, past what the viewer shows of that line"
+msgstr "Está en la línea {0}, más allá de lo que el visor muestra de esa línea"
+
 #. Image viewer footer: the image's size in pixels, {0} wide by {1} high
 msgctxt "viewer.image.dimensions"
 msgid "{0} × {1}"
