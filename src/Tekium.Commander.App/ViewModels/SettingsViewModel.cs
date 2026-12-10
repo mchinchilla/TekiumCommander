@@ -27,7 +27,7 @@ internal sealed partial class SettingsViewModel : ObservableObject
         _saved = initial;
         Appearance = initial.Appearance;
         var options = new List<ToolbarButtonOption>();
-        for (var button = ToolbarButtons.Back; button <= ToolbarButtons.Rename; button = (ToolbarButtons)((int)button << 1))
+        for (var button = ToolbarButtons.Back; button <= ToolbarButtons.Search; button = (ToolbarButtons)((int)button << 1))
         {
             options.Add(new ToolbarButtonOption(button, initial.Toolbar.Buttons.HasFlag(button), strings, ChooseToolbarButton));
         }

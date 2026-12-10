@@ -7,7 +7,7 @@ internal sealed record ToolbarSettings(bool Visible, bool Labels, ToolbarButtons
     public const ToolbarButtons All = ToolbarButtons.Back | ToolbarButtons.Forward | ToolbarButtons.Up | ToolbarButtons.Refresh
         | ToolbarButtons.Copy | ToolbarButtons.Move | ToolbarButtons.NewFolder | ToolbarButtons.Delete
         | ToolbarButtons.Pack | ToolbarButtons.Unpack | ToolbarButtons.TestArchives | ToolbarButtons.Undo
-        | ToolbarButtons.Connections | ToolbarButtons.Rename;
+        | ToolbarButtons.Connections | ToolbarButtons.Rename | ToolbarButtons.Search;
 
     /// <summary>Hidden until asked for: shown, it cost about 9 ms of the first frame (docs/adr/0033).</summary>
     public static ToolbarSettings Default { get; } = new(Visible: false, Labels: true, All);

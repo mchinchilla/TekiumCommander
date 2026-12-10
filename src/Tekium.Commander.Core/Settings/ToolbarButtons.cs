@@ -20,4 +20,5 @@ internal enum ToolbarButtons
     Undo = 1 << 11,
     Connections = 1 << 12,
     Rename = 1 << 13,
+    Search = 1 << 14,
 }

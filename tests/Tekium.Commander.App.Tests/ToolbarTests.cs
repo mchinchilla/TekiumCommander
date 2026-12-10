@@ -33,7 +33,7 @@ public sealed class ToolbarTests
             .Select(c => c is Button b ? b.Name! : "|").ToArray()));
 
         Assert.Equal(
-            ["ToolBack", "ToolForward", "ToolUp", "ToolRefresh", "ToolConnections", "|", "ToolCopy", "ToolMove", "ToolRename", "ToolNewFolder", "ToolDelete", "|", "ToolPack", "ToolUnpack", "ToolTestArchives", "|", "ToolUndo"],
+            ["ToolBack", "ToolForward", "ToolUp", "ToolRefresh", "ToolConnections", "ToolSearch", "|", "ToolCopy", "ToolMove", "ToolRename", "ToolNewFolder", "ToolDelete", "|", "ToolPack", "ToolUnpack", "ToolTestArchives", "|", "ToolUndo"],
             items);
     }
 
@@ -81,7 +81,7 @@ public sealed class ToolbarTests
             return (count, Toolbar(harness).Children.Count);
         });
 
-        Assert.Equal(17, shown);
+        Assert.Equal(18, shown);
         Assert.Equal(0, hidden);
     }
 
@@ -118,6 +118,21 @@ public sealed class ToolbarTests
 
         Assert.Equal("notes.txt", offered);
         Assert.False(fs.Exists("/here/notes.txt"));
+    }
+
+    [Fact]
+    public async Task TheSearchButtonOpensFindFiles()
+    {
+        // docs/adr/0059: Alt+F7 had no button; it sits beside the navigation buttons, the toolbar's first group.
+        bool opened = await InWindow(Shown, async harness =>
+        {
+            Click(harness, "ToolSearch");
+            await WindowHarness.Until(() => harness.Window.Search is { IsVisible: true });
+            harness.Window.Search!.Close();
+            return true;
+        });
+
+        Assert.True(opened);
     }
 
     [Fact]
@@ -256,7 +271,7 @@ public sealed class ToolbarTests
             double end = toolbar.ClipToBounds ? toolbar.TranslatePoint(new Point(toolbar.Bounds.Width, 0), window)!.Value.X : double.MaxValue;
             double start = options.TranslatePoint(default, window)!.Value.X;
             bool narrow = Labels(harness).Any(l => l.IsVisible);
-            window.Width = 1600;
+            window.Width = 1800;   // every label of the fifteen buttons fits; 1600 did until Find files joined
             await WindowHarness.Until(() => Labels(harness).All(l => l.IsVisible), state);
             return (narrow, end, start, Labels(harness).All(l => l.IsVisible));
         });

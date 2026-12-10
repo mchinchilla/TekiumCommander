@@ -82,6 +82,8 @@ internal sealed partial class MainWindow : Window
         ViewButton.Click += async (_, _) => await ViewAsync();
         SettingsButton.Click += async (_, _) => await OpenSettingsAsync();
         viewModel.ShowConnections = OpenConnectionsAsync;
+        viewModel.ShowSearch = OpenSearch;
+        SearchKey.Text = OperatingSystem.IsMacOS() ? "⌥F7" : "Alt+F7";
         ApplyLook(viewModel.Settings.Appearance, initial: true);
         // The toolbar itself after the first frame (OnOpened): here only the menu's wording.
         ToolbarToggleItem.Header = viewModel.Settings.ToolbarVisible ? viewModel.Strings.ToolbarMenuHide : viewModel.Strings.ToolbarMenuShow;
@@ -322,6 +324,7 @@ internal sealed partial class MainWindow : Window
             (ToolbarButtons.Up, "TcParentGlyph", _viewModel.UpCommand, mac ? "⌫" : "Backspace"),
             (ToolbarButtons.Refresh, "TcRefreshGlyph", _viewModel.RefreshCommand, mac ? "⌘R" : "Ctrl+R"),
             (ToolbarButtons.Connections, "TcConnectionsGlyph", _viewModel.ConnectionsCommand, mac ? "⌘F" : "Ctrl+F"),
+            (ToolbarButtons.Search, "TcSearchGlyph", _viewModel.FindFilesCommand, mac ? "⌥F7" : "Alt+F7"),
         ]);
         AddGroup(toolbar, [
             (ToolbarButtons.Copy, "TcCopyGlyph", _viewModel.CopyCommand, "F5"),

@@ -17,7 +17,7 @@ public sealed class ToolbarSettingsCodecTests
             ToolbarButtons.Back | ToolbarButtons.Forward | ToolbarButtons.Up | ToolbarButtons.Refresh
                 | ToolbarButtons.Copy | ToolbarButtons.Move | ToolbarButtons.NewFolder | ToolbarButtons.Delete
                 | ToolbarButtons.Pack | ToolbarButtons.Unpack | ToolbarButtons.TestArchives | ToolbarButtons.Undo
-                | ToolbarButtons.Connections | ToolbarButtons.Rename,
+                | ToolbarButtons.Connections | ToolbarButtons.Rename | ToolbarButtons.Search,
             defaults.Buttons);
         Assert.Equal(defaults, Read("{}").Toolbar);
     }
@@ -57,7 +57,7 @@ public sealed class ToolbarSettingsCodecTests
         // settings.json from before docs/adr/0044: no "offered", so the list chose among the first nine only.
         ToolbarSettings read = Read("""{ "toolbar": { "buttons": ["copy", "undo"] } }""").Toolbar;
 
-        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Pack | ToolbarButtons.Unpack | ToolbarButtons.TestArchives | ToolbarButtons.Undo | ToolbarButtons.Connections | ToolbarButtons.Rename, read.Buttons);
+        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Pack | ToolbarButtons.Unpack | ToolbarButtons.TestArchives | ToolbarButtons.Undo | ToolbarButtons.Connections | ToolbarButtons.Rename | ToolbarButtons.Search, read.Buttons);
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class ToolbarSettingsCodecTests
         const string offered = """["back", "forward", "up", "refresh", "copy", "move", "newFolder", "delete", "pack", "undo"]""";
         ToolbarSettings read = Read($$"""{ "toolbar": { "buttons": ["copy"], "offered": {{offered}} } }""").Toolbar;
 
-        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Unpack | ToolbarButtons.TestArchives | ToolbarButtons.Connections | ToolbarButtons.Rename, read.Buttons);
+        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Unpack | ToolbarButtons.TestArchives | ToolbarButtons.Connections | ToolbarButtons.Rename | ToolbarButtons.Search, read.Buttons);
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public sealed class ToolbarSettingsCodecTests
         const string offered = """["back", "forward", "up", "refresh", "copy", "move", "newFolder", "delete", "pack", "unpack", "testArchives", "undo"]""";
         ToolbarSettings read = Read($$"""{ "toolbar": { "visible": true, "buttons": ["copy", "move"], "offered": {{offered}} } }""").Toolbar;
 
-        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Move | ToolbarButtons.Connections | ToolbarButtons.Rename, read.Buttons);
+        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Move | ToolbarButtons.Connections | ToolbarButtons.Rename | ToolbarButtons.Search, read.Buttons);
     }
 
     [Fact]
@@ -98,7 +98,28 @@ public sealed class ToolbarSettingsCodecTests
         const string offered = """["back", "forward", "up", "refresh", "copy", "move", "newFolder", "delete", "pack", "unpack", "testArchives", "undo", "connections"]""";
         ToolbarSettings read = Read($$"""{ "toolbar": { "visible": true, "buttons": ["copy", "move"], "offered": {{offered}} } }""").Toolbar;
 
-        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Move | ToolbarButtons.Rename, read.Buttons);
+        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Move | ToolbarButtons.Rename | ToolbarButtons.Search, read.Buttons);
+    }
+
+    [Fact]
+    public void AListWrittenBeforeTheSearchButtonGainsIt()
+    {
+        // settings.json from before the toolbar offered Find files (docs/adr/0059): it offered the fourteen.
+        const string offered = """["back", "forward", "up", "refresh", "copy", "move", "newFolder", "delete", "pack", "unpack", "testArchives", "undo", "connections", "rename"]""";
+        ToolbarSettings read = Read($$"""{ "toolbar": { "visible": true, "buttons": ["copy", "move"], "offered": {{offered}} } }""").Toolbar;
+
+        Assert.Equal(ToolbarButtons.Copy | ToolbarButtons.Move | ToolbarButtons.Search, read.Buttons);
+    }
+
+    [Fact]
+    public void TheSearchButtonIsWrittenByName()
+    {
+        var toolbar = new ToolbarSettings(Visible: true, Labels: true, ToolbarButtons.Search);
+
+        string json = SettingsCodec.Write(AppSettings.Default with { Toolbar = toolbar });
+
+        Assert.Contains("\"search\"", json, StringComparison.Ordinal);
+        Assert.Equal(toolbar, Read(json).Toolbar);
     }
 
     [Fact]
@@ -135,7 +156,7 @@ public sealed class ToolbarSettingsCodecTests
 
     /// <summary>Every button this version has, as it writes them: nothing is newer than the list.</summary>
     private const string Offered =
-        """["back", "forward", "up", "refresh", "copy", "move", "newFolder", "delete", "pack", "unpack", "testArchives", "undo", "connections", "rename"]""";
+        """["back", "forward", "up", "refresh", "copy", "move", "newFolder", "delete", "pack", "unpack", "testArchives", "undo", "connections", "rename", "search"]""";
 
     private static AppSettings Read(string json) => Assert.IsType<AppSettings>(SettingsCodec.Parse(json).Value);
 }

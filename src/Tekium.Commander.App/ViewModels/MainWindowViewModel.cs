@@ -451,6 +451,17 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public Task Connections() => ShowConnections?.Invoke() ?? Task.CompletedTask;
 
+    /// <summary>Opens the Find files window (docs/adr/0059); set by the main window, which owns it.</summary>
+    public Action? ShowSearch { get; set; }
+
+    /// <summary>Find files (toolbar, key bar, Alt+F7 or Option+F7, as in Total Commander).</summary>
+    [RelayCommand]
+    public Task FindFiles()
+    {
+        ShowSearch?.Invoke();
+        return Task.CompletedTask;
+    }
+
     /// <summary>The active panel's folder read again (toolbar, Ctrl+R or Cmd+R).</summary>
     [RelayCommand]
     public Task Refresh() => Active.ReloadAsync();

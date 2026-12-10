@@ -192,6 +192,11 @@ msgctxt "fkeys.delete"
 msgid "Delete"
 msgstr "Eliminar"
 
+#. Function key bar (Alt+F7, Option+F7 on macOS): opens Find files
+msgctxt "fkeys.find"
+msgid "Find"
+msgstr "Buscar"
+
 #. Function key bar (F10)
 msgctxt "fkeys.quit"
 msgid "Quit"

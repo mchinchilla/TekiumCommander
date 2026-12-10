@@ -79,6 +79,10 @@ El usuario pidió una búsqueda «seria en cuanto a rendimiento», como la de To
 ### 4. La ventana
 
 - **Alt+F7** (⌥F7 en macOS) abre una sola ventana, que no es modal. Hasta que se cierra, el panel se puede seguir usando.
+- También la abren el botón **Buscar** de la barra de herramientas (en el primer grupo, tras Conexiones; `"search"` en
+  `settings.json`, y aparece solo en una lista guardada antes de que existiera, como Renombrar en ADR 0053) y la tecla
+  **Alt+F7 Buscar** de la barra de teclas de abajo, entre F8 y F10. Con los quince botones y sus etiquetas, la barra
+  necesita más de 1 600 px de ancho (a 1 800 caben todas); más angosta, las etiquetas se quitan desde la última (ADR 0044).
 - **Los resultados llegan en lotes, cada 100 ms,** a una lista virtualizada (`AvaloniaList.AddRange`). Nunca hay una
   actualización de la interfaz por cada archivo encontrado.
 - La línea de estado muestra encontrados, carpetas revisadas y no leídas, con plurales CLDR, y la carpeta que se está

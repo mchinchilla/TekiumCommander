@@ -172,6 +172,7 @@ internal static class SettingsCodec
         (ToolbarButtons.Undo, "undo"),
         (ToolbarButtons.Connections, "connections"),
         (ToolbarButtons.Rename, "rename"),
+        (ToolbarButtons.Search, "search"),
     ];
 
     /// <summary>What a file without "offered" could choose among: the buttons of docs/adr/0033.</summary>

@@ -116,7 +116,8 @@
       </Button>
     </Grid>
 
-    <!-- Function keys: F3 views (docs/adr/0035), F5-F8 run the operations (docs/adr/0013); F4 stays disabled until the editor. -->
+    <!-- Function keys: F3 views (docs/adr/0035), F5-F8 run the operations (docs/adr/0013); F4 stays disabled until the editor.
+         Alt+F7 finds files (docs/adr/0059); its key reads ⌥F7 on macOS, so code sets it. -->
     <UniformGrid DockPanel.Dock="Bottom" Rows="1" Margin="4,6">
       <Button Classes="fkey" Name="ViewButton" Focusable="False">
         <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F3" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysView}" /></StackPanel>
@@ -135,6 +136,9 @@
       </Button>
       <Button Classes="fkey" Command="{Binding DeleteCommand}" Focusable="False">
         <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F8" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysDelete}" /></StackPanel>
+      </Button>
+      <Button Classes="fkey" Name="SearchKeyButton" Command="{Binding FindFilesCommand}" Focusable="False">
+        <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Name="SearchKey" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysFind}" /></StackPanel>
       </Button>
       <Button Classes="fkey" Name="QuitButton" Focusable="False">
         <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F10" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.FkeysQuit}" /></StackPanel>

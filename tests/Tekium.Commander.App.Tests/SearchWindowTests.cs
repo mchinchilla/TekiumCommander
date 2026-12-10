@@ -1,7 +1,9 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.App.Views;
 using Tekium.Commander.Testing;
@@ -39,6 +41,24 @@ public sealed class SearchWindowTests
     }
 
     private static SearchViewModel Model(SearchWindow window) => (SearchViewModel)window.DataContext!;
+
+    [Fact]
+    public Task TheKeyBarOpensItToo() => UiThread.Run(async () =>
+    {
+        (_, WindowHarness harness) = await OpenAsync();
+        using WindowHarness owned = harness;
+        Button key = harness.Window.FindControl<Button>("SearchKeyButton")!;
+        Assert.Contains(key.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == (OperatingSystem.IsMacOS() ? "⌥F7" : "Alt+F7"));
+
+        Point center = key.TranslatePoint(new Point(key.Bounds.Width / 2, key.Bounds.Height / 2), harness.Window)!.Value;
+        harness.Window.MouseDown(center, MouseButton.Left);
+        harness.Window.MouseUp(center, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        await WindowHarness.Until(() => harness.Window.Search is { IsVisible: true });
+
+        Assert.Equal("mem:///top", Model(harness.Window.Search!).Places);
+        Snapshots.Save(harness.Window, "key-bar-search");
+    });
 
     [Fact]
     public Task AltF7FindsNamesBelowTheActiveFolderAndEnterGoesToTheFile() => UiThread.Run(async () =>
