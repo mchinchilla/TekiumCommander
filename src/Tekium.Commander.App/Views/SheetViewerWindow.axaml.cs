@@ -23,6 +23,8 @@ internal sealed partial class SheetViewerWindow : Window
         viewModel.CloseRequested += OnCloseRequested;
         ApplyZoom(1);
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        viewModel.FoundShown += OnFoundShown;
+        Bar.Dismissed += (_, _) => Grid.Focus();
         Opened += (_, _) => Grid.Focus();
         Closed += OnClosed;
     }
@@ -44,11 +46,19 @@ internal sealed partial class SheetViewerWindow : Window
 
     private void OnCloseRequested(object? sender, EventArgs e) => Close();
 
+    /// <summary>A search selected a cell, maybe on another sheet: the grid scrolls to it once that sheet is laid out.</summary>
+    private void OnFoundShown(object? sender, EventArgs e)
+    {
+        Grid.UpdateLayout();
+        Grid.BringSelectionIntoView();
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
         if (_viewModel is not null)
         {
             _viewModel.CloseRequested -= OnCloseRequested;
+            _viewModel.FoundShown -= OnFoundShown;
             DataContext = null;
             _ = _viewModel.CloseAsync();
         }
@@ -56,9 +66,9 @@ internal sealed partial class SheetViewerWindow : Window
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (_viewModel is not { } viewer)
+        if (_viewModel is not { } viewer || Bar.TakeKey(e))
         {
-            return;
+            return;   // the find bar's keys, and whatever is typed in its box: + and −, Ctrl+C and the arrows included
         }
 
         bool plain = e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift;

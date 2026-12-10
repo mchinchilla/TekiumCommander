@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
+using Tekium.Commander.Core.Search;
 using Tekium.Commander.Core.Sheets;
 
 namespace Tekium.Commander.App.Viewing;
@@ -20,6 +21,12 @@ internal sealed partial class SheetViewerViewModel : ObservableObject, IOpenView
     private readonly CellFormat?[] _formats;
     private readonly CultureInfo _culture;
     private bool _isClosed;
+
+    /// <summary>Every cell that holds the text in the bar; null until searched, and again once the text or a choice changes.</summary>
+    private FoundMatches<SheetFound>? _matches;
+
+    /// <summary>The search that is running; a newer one, Esc or closing cancels it.</summary>
+    private CancellationTokenSource? _finding;
 
     public SheetViewerViewModel(Workbook workbook, string name, string location, RowFormat format, Action<SheetViewerViewModel> closed)
     {
@@ -51,11 +58,29 @@ internal sealed partial class SheetViewerViewModel : ObservableObject, IOpenView
         }
 
         SheetNames = names;
+        Find = new FindBarViewModel(format.Strings);
+        Find.Requested += (_, forward) => _ = FindAsync(forward);
+        Find.StopRequested += (_, _) => StopFinding();
+        Find.Cleared += (_, _) =>
+        {
+            _matches = null;
+            Found = null;
+        };
         Load(0);
     }
 
     /// <summary>The viewer asks its window to close.</summary>
     public event EventHandler? CloseRequested;
+
+    /// <summary>A search selected the cell <see cref="Found"/>: the grid brings it into view.</summary>
+    public event EventHandler? FoundShown;
+
+    /// <summary>What to find in the workbook, and what the last search said (docs/adr/0061).</summary>
+    public FindBarViewModel Find { get; }
+
+    /// <summary>The cell the last search went to; null when there is none.</summary>
+    [ObservableProperty]
+    public partial SheetFound? Found { get; private set; }
 
     public Strings Strings => _format.Strings;
 
@@ -128,9 +153,138 @@ internal sealed partial class SheetViewerViewModel : ObservableObject, IOpenView
         index >= 0 && index < Workbook.Styles.Count ? Workbook.Styles[index] : Workbook.Styles[0];
 
     /// <summary>A cell's value as the sheet shows it, with the colour its number format gives it.</summary>
-    public FormattedCell Display(in SheetCell cell)
+    public FormattedCell Display(in SheetCell cell) => Display(cell, _formats);
+
+    /// <summary>
+    /// Goes to the next cell that holds the text, or the previous one, across every sheet shown, by the text each cell
+    /// shows. The first time, every such cell is found at once, off the UI thread, so the bar can say "3 of 12"; the
+    /// first step goes on from the selected cell, as a spreadsheet's Find next does.
+    /// </summary>
+    internal async Task FindAsync(bool forward)
     {
-        CellFormat format = Format(cell.Style);
+        if (_isClosed || !Find.TryMatcher(out ContentMatcher matcher))
+        {
+            return;
+        }
+
+        if (_matches is null)
+        {
+            StopFinding();
+            using var stop = new CancellationTokenSource();
+            _finding = stop;
+            Find.Searching(true);
+            CancellationToken token = stop.Token;
+            List<SheetFound>? all = await Task.Run(() => Collect(matcher, token));
+            if (_finding != stop)
+            {
+                return;   // a newer search took over
+            }
+
+            _finding = null;
+            Find.Searching(false);
+            if (all is null || _isClosed)
+            {
+                Find.Say(null);
+                return;
+            }
+
+            _matches = new FoundMatches<SheetFound>(all);
+        }
+
+        if (_matches.Count == 0)
+        {
+            Found = null;
+            Find.Say(Strings.ViewerFindNotFound, warning: true);
+            return;
+        }
+
+        var selected = new SheetFound(SelectedSheet, SelectedRow, SelectedColumn);
+        int atOrAfter = 0;
+        while (atOrAfter < _matches.Count && _matches[atOrAfter].CompareTo(selected) < 0)
+        {
+            atOrAfter++;
+        }
+
+        int after = atOrAfter < _matches.Count && _matches[atOrAfter] == selected ? atOrAfter + 1 : atOrAfter;
+        bool wrapped = _matches.Step(forward, forward ? after : atOrAfter);
+        SheetFound found = _matches[_matches.Current];
+        SelectedSheet = found.Sheet;
+        Select(found.Row, found.Column);
+        Found = found;
+        Find.Say(_matches.Position(Strings, wrapped, forward));
+        FoundShown?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Every cell of the sheets shown whose text holds the match, sheet by sheet, row by row; null when cancelled. It
+    /// formats with a cache of its own: the grid's is used on the UI thread at the same time.
+    /// </summary>
+    private List<SheetFound>? Collect(ContentMatcher matcher, CancellationToken cancellationToken)
+    {
+        var found = new List<SheetFound>();
+        var formats = new CellFormat?[_formats.Length];
+        for (int s = 0; s < Sheets.Count; s++)
+        {
+            Worksheet sheet = Sheets[s];
+            ReadOnlyMemory<SheetCell> cells = sheet.Cells;
+            int row = 0;   // into sheet.Rows: both are sorted by row, so it only moves on
+            for (int i = 0; i < cells.Length; i++)
+            {
+                if ((i & 4095) == 0 && cancellationToken.IsCancellationRequested)
+                {
+                    return null;
+                }
+
+                SheetCell cell = cells.Span[i];
+                while (row < sheet.Rows.Count && sheet.Rows[row].Row < cell.Row)
+                {
+                    row++;
+                }
+
+                bool hidden = row < sheet.Rows.Count && sheet.Rows[row].Row == cell.Row && sheet.Rows[row].Hidden;
+                if (cell.Kind != CellKind.Blank && !hidden && !IsHiddenColumn(sheet.Columns, cell.Column) && matcher.TryFindNext(Display(cell, formats).Text, 0, out _))
+                {
+                    found.Add(new SheetFound(s, cell.Row, cell.Column));
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Whether <paramref name="column"/> is hidden: not shown, so a search does not go there.</summary>
+    private static bool IsHiddenColumn(IReadOnlyList<SheetColumns> columns, int column)
+    {
+        // The ranges do not overlap and are in order: a binary search.
+        int low = 0;
+        int high = columns.Count - 1;
+        while (low <= high)
+        {
+            int middle = (low + high) >>> 1;
+            SheetColumns range = columns[middle];
+            if (column < range.First)
+            {
+                high = middle - 1;
+            }
+            else if (column > range.Last)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                return range.Hidden;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Stops the search that is running: it looks at the token every few thousand cells, so it ends at once.</summary>
+    private void StopFinding() => _finding?.Cancel();
+
+    private FormattedCell Display(in SheetCell cell, CellFormat?[] formats)
+    {
+        CellFormat format = Format(cell.Style, formats);
         return cell.Kind switch
         {
             CellKind.Number => format.Format(cell.Value, Workbook.Date1904, _culture),
@@ -255,6 +409,9 @@ internal sealed partial class SheetViewerViewModel : ObservableObject, IOpenView
         if (!_isClosed)
         {
             _isClosed = true;
+            StopFinding();
+            _finding?.Dispose();   // the search ends on its own token: it finds itself no longer the latest and stops
+            _finding = null;
             _closed(this);
             _closedSource.SetResult();
         }
@@ -297,14 +454,14 @@ internal sealed partial class SheetViewerViewModel : ObservableObject, IOpenView
         Select(Sheet.FrozenRows, Sheet.FrozenColumns);
     }
 
-    private CellFormat Format(int style)
+    private CellFormat Format(int style, CellFormat?[] formats)
     {
-        if (style < 0 || style >= _formats.Length)
+        if (style < 0 || style >= formats.Length)
         {
             return CellFormat.General;
         }
 
-        return _formats[style] ??= CellFormat.Parse(Workbook.Styles[style].NumberFormat);
+        return formats[style] ??= CellFormat.Parse(Workbook.Styles[style].NumberFormat);
     }
 
     private string StringAt(double index) =>

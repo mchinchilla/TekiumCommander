@@ -85,7 +85,18 @@ Tres hechos del código deciden el diseño:
   afectadas: la que deja la coincidencia y la que la recibe.
 - Esc, Espacio, `+` y `−` tecleados en el cuadro se escriben; no cierran, ni pasan de página, ni cambian el zoom.
 
-### 6. Desde Alt+F7
+### 6. Excel: celda por celda, por el texto que muestra
+
+- Cada celda que contiene el texto es una coincidencia, como en una hoja de cálculo. Se recorren todas las hojas
+  visibles, por fila y columna. Las hojas, filas y columnas ocultas no se buscan, porque no se pueden mostrar.
+- **Se busca el valor como se ve, no como se guarda.** `1234.5` con formato `#,##0.00` se encuentra como «1,234.50»
+  (con el separador del idioma del usuario), no como «1234.5».
+- La primera búsqueda empieza **después de la celda seleccionada**, como «Buscar siguiente» en una hoja de cálculo.
+- Ir a una coincidencia cambia de hoja si hace falta, selecciona la celda y la lleva a la vista. La selección es el
+  resaltado.
+- El recorrido usa su propia caché de formatos: la de la cuadrícula se usa en el hilo de la interfaz al mismo tiempo.
+
+### 7. Desde Alt+F7
 
 - F3 sobre un resultado de una búsqueda **por texto** abre el visor (de texto o de Markdown) con la barra ya puesta (texto y opciones de esa
   búsqueda) y en la primera coincidencia. El teclado queda en el archivo: F3 sigue a la siguiente.

@@ -9,9 +9,11 @@
         Width="1100" Height="760" MinWidth="360" MinHeight="240"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource TcInkBrush}">
-  <!-- A workbook (docs/adr/0039 §5). Not modal: several can be open. Esc, F3 or F10 close it. The grid lays out in the
+  <!-- A workbook (docs/adr/0039 §5). Not modal: several can be open. Esc, F3 or F10 close it; F7 or
+       Ctrl+F finds text in its cells (docs/adr/0061), and F3 is then Find next. The grid lays out in the
        sheet's own direction; the tabs and the footer follow the interface's. -->
   <DockPanel>
+    <views:FindBar Name="Bar" DockPanel.Dock="Top" DataContext="{Binding Find}" />
     <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" BorderBrush="{StaticResource TcHairlineBrush}"
             BorderThickness="0,1,0,0" Padding="12,6">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="18">
