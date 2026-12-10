@@ -36,10 +36,12 @@ Lo medido antes de escribir:
 - **Versión:** `<Version>` en `Tekium.Commander.Host`, hoy `0.5.0` (M5 hecho). El resto de los ensamblados no la
   heredan: `Abstractions` fija la suya por el contrato (ADR 0015).
 - **Íconos:**
-  - `packaging/icons/render.sh` rasteriza los SVG de `assets/icons/` (PLAN §9) con QuickLook (`qlmanage`) a PNG.
-    Corre solo en macOS;
+  - `packaging/icons/render.sh` rasteriza `assets/icons/icon.svg` (PLAN §9) a PNG con AppKit
+    (`packaging/icons/rasterize.swift`), que conserva la transparencia. Corre solo en macOS. Antes usaba QuickLook
+    (`qlmanage`), que rellenaba de blanco las esquinas redondeadas: en Windows 11 oscuro se veía un cuadro blanco;
   - los PNG se guardan en `assets/icons/png/`, para que Linux y Windows se empaqueten sin un rasterizador;
-  - de 16 a 32 px salen de `icon-small.svg`, donde el canal se endereza a dos barras; desde 48 px, de `icon.svg`;
+  - todos los tamaños salen de `icon.svg`: el canal en `>` se sigue leyendo a 16 px. La variante de dos barras rectas
+    que había para 16–32 px parecía un botón de pausa y se quitó;
   - macOS tiene su propia serie en `png/macos/`, con el dibujo en 824 de 1024 como pide la grilla de Apple. Sin ese
     margen, el ícono se ve más grande que los demás en el Dock.
 
@@ -154,7 +156,7 @@ Cada bundle se comprueba así, no solo lanzándolo desde Terminal:
 - **Recursos en `Contents/Resources/`:** es lo que Apple prefiere para lo que no es código, pero obliga a buscar
   `lang/` y `plugins/` en otro lugar solo en macOS. La firma de cada archivo resuelve lo mismo sin tocar código.
 - **Binario universal:** ver §3.
-- **Rasterizar en cada empaque:** necesita un rasterizador de SVG en cada sistema. QuickLook existe solo en macOS, y
+- **Rasterizar en cada empaque:** necesita un rasterizador de SVG en cada sistema. AppKit existe solo en macOS, y
   agregar uno (librsvg, Svg.Skia) es una dependencia más para un archivo que cambia rara vez.
 
 ## Consecuencias

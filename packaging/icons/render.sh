@@ -1,5 +1,6 @@
 #!/bin/bash
-# Rasterizes assets/icons/*.svg to assets/icons/png/ (docs/adr/0025 §1). macOS only: QuickLook renders the SVG.
+# Rasterizes assets/icons/icon.svg to assets/icons/png/ (docs/adr/0025 §1). macOS only: AppKit renders the SVG, with
+# transparent corners (rasterize.swift).
 # Run after changing an SVG, and commit the PNGs with it: Linux and Windows packaging use them without a rasterizer.
 set -euo pipefail
 
@@ -9,17 +10,16 @@ out="$icons/png"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-if ! command -v qlmanage >/dev/null; then
-  echo "render.sh: needs macOS (qlmanage)" >&2
+if ! command -v swiftc >/dev/null; then
+  echo "render.sh: needs macOS with the Swift compiler (xcode-select --install)" >&2
   exit 1
 fi
 
+swiftc -O "$root/packaging/icons/rasterize.swift" -o "$work/rasterize"
+
 # render <svg> <size> <output>
 render() {
-  qlmanage -t -s "$2" -o "$work" "$1" >/dev/null 2>&1
-  local png="$work/$(basename "$1").png"
-  [ -f "$png" ] || { echo "render.sh: QuickLook did not render $1" >&2; exit 1; }
-  mv "$png" "$3"
+  "$work/rasterize" "$1" "$2" "$3"
 }
 
 # The macOS artwork sits in 824 of 1024 (Apple's icon grid): the same drawing with a wider viewBox.
@@ -31,16 +31,10 @@ padded() {
 }
 
 mkdir -p "$out/macos"
-small_padded="$(padded "$icons/icon-small.svg")"
 large_padded="$(padded "$icons/icon.svg")"
 
-# 16 to 32 px: the small drawing, whose channel straightens to two bars (PLAN.md §9).
-for size in 16 24 32; do
-  render "$icons/icon-small.svg" "$size" "$out/icon-$size.png"
-  render "$small_padded" "$size" "$out/macos/icon-$size.png"
-done
-
-for size in 48 64 128 256 512 1024; do
+# One drawing at every size: the > channel still reads at 16 px, and two straight bars looked like a pause button.
+for size in 16 24 32 48 64 128 256 512 1024; do
   render "$icons/icon.svg" "$size" "$out/icon-$size.png"
   render "$large_padded" "$size" "$out/macos/icon-$size.png"
 done

@@ -462,8 +462,7 @@ tocar el núcleo.
 
 | Archivo | Uso |
 |---|---|
-| `icon.svg` | Maestro 512×512. Origen de `.icns`, `.ico` y hicolor |
-| `icon-small.svg` | 16–24 px: el canal se endereza a dos barras |
+| `icon.svg` | Maestro 512×512. Origen de `.icns`, `.ico` y hicolor, en todos los tamaños (ADR 0025) |
 | `icon-mono.svg` | Barra de menús de macOS, bandeja, fondos con ruido |
 | `logo-horizontal.svg` | README, sitio, pantalla "Acerca de" |
 
