@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
+using Tekium.Commander.Core.Search;
 
 namespace Tekium.Commander.App.Viewing;
 
@@ -19,6 +20,12 @@ internal sealed partial class RichTextViewerViewModel : ObservableObject, IOpenV
     private readonly TaskCompletionSource _closedSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _isClosed;
 
+    /// <summary>Every match of the text in the bar; null until searched, and again once the text or a choice changes.</summary>
+    private FoundMatches<DocumentFound>? _matches;
+
+    /// <summary>The search that is running; a newer one, Esc or closing cancels it.</summary>
+    private CancellationTokenSource? _finding;
+
     public RichTextViewerViewModel(RichDocument document, string name, string location, RowFormat format, Action<RichTextViewerViewModel> closed)
     {
         _format = format;
@@ -29,10 +36,31 @@ internal sealed partial class RichTextViewerViewModel : ObservableObject, IOpenV
         SizeText = format.Size(document.Length);
         Items = Flatten(document.Blocks);
         Pictures = new DocumentPictures(format.Strings.ViewerDocumentPictureNotShown);
+        Find = new FindBarViewModel(format.Strings);
+        Find.Requested += (_, forward) => _ = FindAsync(forward);
+        Find.StopRequested += (_, _) => StopFinding();
+        Find.Cleared += (_, _) =>
+        {
+            _matches = null;
+            Found = null;
+        };
     }
 
     /// <summary>The viewer asks its window to close.</summary>
     public event EventHandler? CloseRequested;
+
+    /// <summary>A search ended on <see cref="Found"/>: the window brings it into view.</summary>
+    public event EventHandler? FoundShown;
+
+    /// <summary>What to find in the document, and what the last search said (docs/adr/0061).</summary>
+    public FindBarViewModel Find { get; }
+
+    /// <summary>The match shown; null when there is none.</summary>
+    [ObservableProperty]
+    public partial DocumentFound? Found { get; private set; }
+
+    /// <summary>The first row of the view on screen, as the window says: the first search starts there.</summary>
+    public int ViewTop { get; set; }
 
     public Strings Strings => _format.Strings;
 
@@ -68,11 +96,101 @@ internal sealed partial class RichTextViewerViewModel : ObservableObject, IOpenV
 
     public void RequestClose() => CloseRequested?.Invoke(this, EventArgs.Empty);
 
+    /// <summary>
+    /// Goes to the next match, or the previous one, of what <see cref="Find"/> holds. The first time, every match is
+    /// found at once, off the UI thread, so the bar can say "3 of 12"; then it only steps.
+    /// </summary>
+    internal async Task FindAsync(bool forward)
+    {
+        if (_isClosed || !Find.TryMatcher(out ContentMatcher matcher))
+        {
+            return;
+        }
+
+        if (_matches is null)
+        {
+            StopFinding();
+            using var stop = new CancellationTokenSource();
+            _finding = stop;
+            Find.Searching(true);
+            IReadOnlyList<DocumentItem> items = Items;
+            CancellationToken token = stop.Token;
+            List<DocumentFound>? all = await Task.Run(() => Collect(items, matcher, token));
+            if (_finding != stop)
+            {
+                return;   // a newer search took over
+            }
+
+            _finding = null;
+            Find.Searching(false);
+            if (all is null || _isClosed)
+            {
+                Find.Say(null);
+                return;
+            }
+
+            _matches = new FoundMatches<DocumentFound>(all);
+        }
+
+        if (_matches.Count == 0)
+        {
+            Found = null;
+            Find.Say(Strings.ViewerFindNotFound, warning: true);
+            return;
+        }
+
+        int first = 0;
+        while (first < _matches.Count && _matches[first].ItemIndex < ViewTop)
+        {
+            first++;
+        }
+
+        bool wrapped = _matches.Step(forward, first);
+        Found = _matches[_matches.Current];
+        Find.Say(_matches.Position(Strings, wrapped, forward));
+        FoundShown?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Stops the search that is running: it looks at the token between rows, so it ends at once.</summary>
+    private void StopFinding() => _finding?.Cancel();
+
+    /// <summary>Every match in the document, in reading order; null when cancelled.</summary>
+    private static List<DocumentFound>? Collect(IReadOnlyList<DocumentItem> items, ContentMatcher matcher, CancellationToken cancellationToken)
+    {
+        var found = new List<DocumentFound>();
+        var paragraphs = new List<DocumentParagraph>();
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return null;
+            }
+
+            paragraphs.Clear();
+            items[i].CollectParagraphs(paragraphs);
+            for (int p = 0; p < paragraphs.Count; p++)
+            {
+                string text = DocumentItem.TextOf(paragraphs[p]);
+                int from = 0;
+                while (matcher.TryFindNext(text, from, out TextMatch match))
+                {
+                    found.Add(new DocumentFound(i, items[i], p, match.Start, match.Length));
+                    from = match.Start + match.Length;
+                }
+            }
+        }
+
+        return found;
+    }
+
     public Task CloseAsync()
     {
         if (!_isClosed)
         {
             _isClosed = true;
+            StopFinding();
+            _finding?.Dispose();   // the search ends on its own token: it finds itself no longer the latest and stops
+            _finding = null;
             Pictures.Dispose();
             _closed(this);
             _closedSource.SetResult();

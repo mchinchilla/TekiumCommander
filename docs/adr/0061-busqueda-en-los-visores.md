@@ -70,9 +70,24 @@ Tres hechos del código deciden el diseño:
   Las tabulaciones se convierten de posición en el archivo a columna mostrada.
 - Cerrar el visor, o descargar su plugin, espera a la búsqueda en curso como a cualquier otra lectura.
 
-### 5. Desde Alt+F7
+### 5. Markdown y Word: el documento ya está en memoria
 
-- F3 sobre un resultado de una búsqueda **por texto** abre el visor con la barra ya puesta (texto y opciones de esa
+- La primera búsqueda encuentra **todas** las coincidencias de una vez, fuera del hilo de la interfaz, y la barra dice
+  «3 de 12». Las siguientes solo avanzan por esa lista. Cambiar el texto o una opción la descarta.
+- Se busca en el **texto del párrafo completo**, no en cada fragmento con formato. Así se encuentra «needle» aunque
+  «nee» sea normal y «dle» cursiva. El resaltado parte los fragmentos donde empieza y termina la coincidencia.
+- Las celdas de las tablas y las tablas anidadas cuentan, en el orden en que se dibujan. `DocumentItem` enumera los
+  párrafos de una fila de la vista; la vista numera los que construye en el mismo orden. Una celda que no se dibuja
+  (más celdas que columnas) tampoco se busca.
+- La primera búsqueda empieza en la primera fila visible. Desde ahí, «siguiente» sigue desde la coincidencia actual
+  aunque el usuario se haya desplazado.
+- Para mostrarla, la lista se desplaza hasta la fila y después hasta el párrafo. Solo se reconstruyen las dos filas
+  afectadas: la que deja la coincidencia y la que la recibe.
+- Esc, Espacio, `+` y `−` tecleados en el cuadro se escriben; no cierran, ni pasan de página, ni cambian el zoom.
+
+### 6. Desde Alt+F7
+
+- F3 sobre un resultado de una búsqueda **por texto** abre el visor (de texto o de Markdown) con la barra ya puesta (texto y opciones de esa
   búsqueda) y en la primera coincidencia. El teclado queda en el archivo: F3 sigue a la siguiente.
 - No aplica a una búsqueda solo por nombre, ni a «archivos que NO contienen el texto».
 
@@ -100,6 +115,8 @@ de búsqueda propia en el documento.
 
 - Solo se resalta la coincidencia actual, no todas las visibles.
 - No hay conteo («3 de 12») en el visor de texto: exigiría recorrer el archivo entero en cada búsqueda.
+- En Markdown y Word, un párrafo muy largo se lleva a la vista entero; la coincidencia puede quedar abajo, dentro de él.
+- Alt+F7 busca en los bytes del archivo: no encuentra texto dentro de un .docx (es un zip). El visor de Word sí.
 - Una coincidencia no cruza líneas.
 - En una línea de más de 65 536 caracteres, lo que pasa de ahí no se busca.
 - El ancho desplazable se calcula por número de caracteres (ADR 0035). En una línea larga de caracteres anchos (CJK),

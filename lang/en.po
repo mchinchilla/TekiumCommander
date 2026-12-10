@@ -1038,6 +1038,21 @@ msgctxt "viewer.find.hidden"
 msgid "Found on line {0}, past what the viewer shows of that line"
 msgstr ""
 
+#. Viewers, find bar: which match is shown. {0}: its number, {1}: how many there are
+msgctxt "viewer.find.position"
+msgid "{0} of {1}"
+msgstr ""
+
+#. Viewers, find bar: which match is shown, after Find next passed the end and went on from the start. {0}: its number, {1}: how many there are
+msgctxt "viewer.find.position.wrapped.start"
+msgid "{0} of {1}, continued from the start"
+msgstr ""
+
+#. Viewers, find bar: which match is shown, after Find previous passed the start and went on from the end. {0}: its number, {1}: how many there are
+msgctxt "viewer.find.position.wrapped.end"
+msgid "{0} of {1}, continued from the end"
+msgstr ""
+
 #. Image viewer footer: the image's size in pixels, {0} wide by {1} high
 msgctxt "viewer.image.dimensions"
 msgid "{0} × {1}"

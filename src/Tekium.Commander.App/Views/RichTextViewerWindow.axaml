@@ -10,9 +10,10 @@
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource TcInkBrush}">
   <!-- Formatted text, reflowed to the window (docs/adr/0038 §4). Not modal: several can be open. Esc, F3 or F10 close
-       it. The document sits on a sheet of paper; each paragraph keeps its own direction, the footer follows the
+       it; F7 or Ctrl+F finds text in it (docs/adr/0061), and F3 is then Find next. The document sits on a sheet of paper; each paragraph keeps its own direction, the footer follows the
        interface's. -->
   <DockPanel>
+    <views:FindBar Name="Bar" DockPanel.Dock="Top" DataContext="{Binding Find}" />
     <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" BorderBrush="{StaticResource TcHairlineBrush}"
             BorderThickness="0,1,0,0" Padding="12,6">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="18">

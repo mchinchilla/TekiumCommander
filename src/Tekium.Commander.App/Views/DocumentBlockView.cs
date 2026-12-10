@@ -27,6 +27,10 @@ internal sealed class DocumentBlockView : Decorator
         AvaloniaProperty.RegisterAttached<DocumentBlockView, Control, DocumentPictures?>("Pictures", inherits: true);
 
     /// <summary>Device-independent pixels per point: 100 % is the document's size on paper.</summary>
+    /// <summary>The match a search found (docs/adr/0061): the block that holds it draws it highlighted.</summary>
+    public static readonly AttachedProperty<DocumentFound?> FoundProperty =
+        AvaloniaProperty.RegisterAttached<DocumentBlockView, Control, DocumentFound?>("Found", inherits: true);
+
     internal const double PixelsPerPoint = 96.0 / 72.0;
 
     /// <summary>Body text when the document does not say, in points: Word's default.</summary>
@@ -44,6 +48,9 @@ internal sealed class DocumentBlockView : Decorator
     private DocumentPictures? _heldFrom;
     private bool _picturesLetGo;
 
+    /// <summary>Paragraphs built so far in this build: each one's number, as <see cref="DocumentItem.CollectParagraphs"/> counts.</summary>
+    private int _paragraphs;
+
     public DocumentItem? Item
     {
         get => GetValue(ItemProperty);
@@ -58,12 +65,24 @@ internal sealed class DocumentBlockView : Decorator
 
     public static void SetPictures(Control control, DocumentPictures? pictures) => control.SetValue(PicturesProperty, pictures);
 
+    public static DocumentFound? GetFound(Control control) => control.GetValue(FoundProperty);
+
+    public static void SetFound(Control control, DocumentFound? found) => control.SetValue(FoundProperty, found);
+
+    /// <summary>The paragraph that holds the match, once built: the window brings it into view.</summary>
+    public Control? Matched { get; private set; }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
         if (change.Property == ItemProperty || change.Property == ZoomProperty || change.Property == PicturesProperty)
         {
             Build();
+        }
+        else if (change.Property == FoundProperty && Item is { } item
+            && (ReferenceEquals(change.GetOldValue<DocumentFound?>()?.Item, item) || ReferenceEquals(change.GetNewValue<DocumentFound?>()?.Item, item)))
+        {
+            Build();   // only the block the match leaves and the one it goes to
         }
     }
 
@@ -86,6 +105,8 @@ internal sealed class DocumentBlockView : Decorator
     private void Build()
     {
         _picturesLetGo = false;
+        _paragraphs = 0;
+        Matched = null;
         ReleasePictures();
         DocumentItem? item = Item;
         Child = item is null ? null : Block(item.Block, item.FirstRow, item.RowCount, GetZoom(this) * PixelsPerPoint);
@@ -107,12 +128,16 @@ internal sealed class DocumentBlockView : Decorator
 
     private Control Block(DocumentBlock block, int firstRow, int rowCount, double scale) => block switch
     {
-        DocumentParagraph paragraph => Paragraph(paragraph, scale),
+        DocumentParagraph paragraph => Paragraph(paragraph, scale, MatchIn(_paragraphs++)),
         DocumentTable table => Table(table, firstRow, rowCount, scale),
         DocumentImage image => Picture(image, scale),
     };
 
-    private static Control Paragraph(DocumentParagraph paragraph, double scale)
+    /// <summary>The match, if it is in paragraph <paramref name="number"/> of this block.</summary>
+    private DocumentFound? MatchIn(int number) =>
+        GetFound(this) is { } found && ReferenceEquals(found.Item, Item) && found.Paragraph == number ? found : null;
+
+    private Control Paragraph(DocumentParagraph paragraph, double scale, DocumentFound? found)
     {
         int heading = Math.Clamp(paragraph.HeadingLevel, 0, HeadingSizes.Length);
         double size = (heading > 0 ? HeadingSizes[heading - 1] : DefaultSize) * scale;
@@ -132,9 +157,17 @@ internal sealed class DocumentBlockView : Decorator
         };
 
         InlineCollection inlines = text.Inlines ??= [];
+        int offset = 0;
+        IBrush? highlight = found is not null && Application.Current?.TryGetResource("TcFindBrush", null, out object? brush) == true ? brush as IBrush : null;
         foreach (DocumentRun run in paragraph.Runs)
         {
-            AddRun(inlines, run, size, scale);
+            AddRun(inlines, run, size, scale, offset, found, highlight);
+            offset += run.Text.Length;
+        }
+
+        if (found is not null)
+        {
+            Matched = text;
         }
 
         Control content = text;
@@ -168,17 +201,21 @@ internal sealed class DocumentBlockView : Decorator
         return content;
     }
 
-    private static void AddRun(InlineCollection inlines, DocumentRun run, double paragraphSize, double scale)
+    /// <summary>
+    /// Adds <c>run</c>, which starts at <c>offset</c> in its paragraph's text. The characters of <c>found</c>, the match
+    /// in this paragraph if there is one, get <c>highlight</c> behind them.
+    /// </summary>
+    private static void AddRun(InlineCollection inlines, DocumentRun run, double paragraphSize, double scale, int offset, DocumentFound? found, IBrush? highlight)
     {
         // Lines broken inside the paragraph become line breaks; the rest of the text stays one run.
         int start = 0;
         while (start <= run.Text.Length)
         {
             int end = run.Text.IndexOf('\n', start, StringComparison.Ordinal);
-            string piece = end < 0 ? run.Text[start..] : run.Text[start..end];
-            if (piece.Length > 0)
+            int stop = end < 0 ? run.Text.Length : end;
+            if (stop > start)
             {
-                inlines.Add(Styled(new Run(piece), run, paragraphSize, scale));
+                AddPiece(inlines, run, start, stop, paragraphSize, scale, offset, found, highlight);
             }
 
             if (end < 0)
@@ -188,6 +225,34 @@ internal sealed class DocumentBlockView : Decorator
 
             inlines.Add(new LineBreak());
             start = end + 1;
+        }
+    }
+
+    /// <summary>Characters <paramref name="start"/> to <paramref name="stop"/> of the run: split where the match begins and ends.</summary>
+    private static void AddPiece(InlineCollection inlines, DocumentRun run, int start, int stop, double paragraphSize, double scale, int offset, DocumentFound? found, IBrush? highlight)
+    {
+        int from = start;
+        if (found is { } match && highlight is not null)
+        {
+            int matchStart = Math.Clamp(match.Start - offset, start, stop);
+            int matchEnd = Math.Clamp(match.Start + match.Length - offset, start, stop);
+            if (matchEnd > matchStart)
+            {
+                if (matchStart > from)
+                {
+                    inlines.Add(Styled(new Run(run.Text[from..matchStart]), run, paragraphSize, scale));
+                }
+
+                Run matched = Styled(new Run(run.Text[matchStart..matchEnd]), run, paragraphSize, scale);
+                matched.Background = highlight;
+                inlines.Add(matched);
+                from = matchEnd;
+            }
+        }
+
+        if (stop > from)
+        {
+            inlines.Add(Styled(new Run(run.Text[from..stop]), run, paragraphSize, scale));
         }
     }
 
@@ -252,17 +317,7 @@ internal sealed class DocumentBlockView : Decorator
 
     private Grid Table(DocumentTable table, int firstRow, int rowCount, double scale)
     {
-        int columns = table.ColumnWidths.Count;
-        foreach (DocumentTableRow row in table.Rows)
-        {
-            int spans = 0;
-            foreach (DocumentTableCell cell in row.Cells)
-            {
-                spans += Math.Max(1, cell.ColumnSpan);
-            }
-
-            columns = Math.Max(columns, spans);
-        }
+        int columns = DocumentItem.ColumnsOf(table);
 
         // The grid's widths as proportions: the table takes the column's width, as Word's "autofit to window" does.
         var grid = new Grid { Margin = new Thickness(0, 0, 0, 6 * scale) };

@@ -563,6 +563,12 @@ internal sealed partial class MainWindow : Window
                 var richWindow = new RichTextViewerWindow(rich.Viewer) { FlowDirection = FlowDirection };
                 WindowLook.CopyShape(this, richWindow);
                 richWindow.Show(this);
+                if (find is { } inRich)
+                {
+                    rich.Viewer.Find.Use(inRich);
+                    rich.Viewer.Find.Request(forward: true);
+                }
+
                 break;
             case SheetViewerReady sheets:
                 var sheetWindow = new SheetViewerWindow(sheets.Viewer) { FlowDirection = FlowDirection };

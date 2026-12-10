@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Tekium.Commander.App.Viewing;
 
 namespace Tekium.Commander.App.Views;
@@ -34,6 +35,10 @@ internal sealed partial class RichTextViewerWindow : Window
         ApplyZoom(1);
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         Scroller.SizeChanged += (_, _) => LayOutSheet();
+        Scroller.ScrollChanged += (_, _) => viewModel.ViewTop = FirstShown();
+        viewModel.PropertyChanged += OnViewModelChanged;
+        viewModel.FoundShown += OnFoundShown;
+        Bar.Dismissed += (_, _) => Scroller.Focus();
         Opened += (_, _) => Scroller.Focus();
         Closed += OnClosed;
     }
@@ -93,11 +98,53 @@ internal sealed partial class RichTextViewerWindow : Window
 
     private void OnCloseRequested(object? sender, EventArgs e) => Close();
 
+    private void OnViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(RichTextViewerViewModel.Found))
+        {
+            DocumentBlockView.SetFound(Sheet, _viewModel?.Found);
+        }
+    }
+
+    /// <summary>Scrolls to the match: its row of the view first, then the paragraph inside that row.</summary>
+    private void OnFoundShown(object? sender, EventArgs e)
+    {
+        if (_viewModel?.Found is not { } found)
+        {
+            return;
+        }
+
+        Sheet.ScrollIntoView(found.ItemIndex);
+        Sheet.UpdateLayout();
+        if (Sheet.ContainerFromIndex(found.ItemIndex) is { } container
+            && container.GetVisualDescendants().OfType<DocumentBlockView>().FirstOrDefault() is { Matched: { } paragraph })
+        {
+            paragraph.BringIntoView();
+        }
+    }
+
+    /// <summary>The first row of the view that shows on screen, at least in part.</summary>
+    private int FirstShown()
+    {
+        int first = int.MaxValue;
+        foreach (Control container in Sheet.GetRealizedContainers())
+        {
+            if (container.TranslatePoint(new Point(0, container.Bounds.Height), Scroller) is { Y: > 0 })
+            {
+                first = Math.Min(first, Sheet.IndexFromContainer(container));
+            }
+        }
+
+        return first == int.MaxValue ? 0 : first;
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
         if (_viewModel is not null)
         {
             _viewModel.CloseRequested -= OnCloseRequested;
+            _viewModel.PropertyChanged -= OnViewModelChanged;
+            _viewModel.FoundShown -= OnFoundShown;
             DataContext = null;
             _ = _viewModel.CloseAsync();
         }
@@ -105,6 +152,11 @@ internal sealed partial class RichTextViewerWindow : Window
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        if (Bar.TakeKey(e))
+        {
+            return;   // the find bar's: its own keys, and whatever is typed in its box, + and − included
+        }
+
         bool plain = e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift;
         bool zoomModifiers = plain || e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
 
