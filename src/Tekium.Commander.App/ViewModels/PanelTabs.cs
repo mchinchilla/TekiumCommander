@@ -117,7 +117,7 @@ internal sealed partial class PanelTabs : ObservableObject
                 current = locations.Count;
             }
 
-            locations.Add(tab.Path);
+            locations.Add(tab.Place);   // found files are not kept: their tab comes back at the folder searched
         }
 
         return locations.Count == 0 ? null : new SavedTabs(locations, current);

@@ -145,8 +145,10 @@ internal sealed partial class OperationsViewModel : ObservableObject
             : 0;
     }
 
+    // The other panel's Place, not its Path: opposite found files (docs/adr/0060) the folder their search started in is
+    // offered, since nothing can be put into the list itself. The same in what packing and unpacking offer.
     private Task TransferAsync(TransferKind kind, PanelViewModel from, PanelViewModel to) =>
-        TransferCoreAsync(kind, from.Selection(), from.Path, to.Path, from, from, to);
+        TransferCoreAsync(kind, from.Selection(), to.Place, from, from, to);
 
     /// <summary>
     /// Copies or moves <paramref name="sources"/> dropped on a panel (docs/adr/0058): the same question as F5/F6, with
@@ -156,16 +158,16 @@ internal sealed partial class OperationsViewModel : ObservableObject
     public Task DropAsync(TransferKind kind, IReadOnlyList<VfsPath> sources, VfsPath target, PanelViewModel? from, PanelViewModel to, PanelViewModel other)
     {
         ArgumentNullException.ThrowIfNull(sources);
-        return sources.Count == 0 || !VfsPaths.TryGetParent(sources[0], out VfsPath folder, out _)
+        return sources.Count == 0 || !VfsPaths.TryGetParent(sources[0], out _, out _)
             ? Task.CompletedTask
-            : Track(TransferCoreAsync(kind, sources, folder, target, from, to, other));
+            : Track(TransferCoreAsync(kind, sources, target, from, to, other));
     }
 
     /// <summary>Whether something can be copied or moved into <paramref name="folder"/>: not inside an archive (docs/adr/0017).</summary>
     public bool CanWriteTo(VfsPath folder) => IsWritable(folder);
 
     private async Task TransferCoreAsync(
-        TransferKind kind, IReadOnlyList<VfsPath> sources, VfsPath sourceFolder, VfsPath suggested, PanelViewModel? marked, PanelViewModel panel, PanelViewModel other)
+        TransferKind kind, IReadOnlyList<VfsPath> sources, VfsPath suggested, PanelViewModel? marked, PanelViewModel panel, PanelViewModel other)
     {
         if (sources.Count == 0 || Prompts is not { } prompts)
         {
@@ -173,7 +175,8 @@ internal sealed partial class OperationsViewModel : ObservableObject
         }
 
         // A move ends by removing the sources: refused where nothing can be removed, before asking anything.
-        if (kind == TransferKind.Move && !IsWritable(sourceFolder))
+        // Asked of the entries, not of the panel: found files (docs/adr/0060) are listed away from where they live.
+        if (kind == TransferKind.Move && !IsWritable(sources[0]))
         {
             await prompts.ShowReportAsync([_strings.RefuseReadOnlyMove]);
             return;
@@ -229,7 +232,7 @@ internal sealed partial class OperationsViewModel : ObservableObject
             formats[i] = new PackFormat(packers[i].Packer.FormatName, packers[i].Packer.Suffix);
         }
 
-        string suggestion = VfsPaths.Display(VfsPaths.Child(to.Path, ArchiveName(from, sources) + formats[0].Suffix));
+        string suggestion = VfsPaths.Display(VfsPaths.Child(to.Place, ArchiveName(from, sources) + formats[0].Suffix));
         string? problem = null;
         VfsPath archive;
         while (true)
@@ -241,7 +244,7 @@ internal sealed partial class OperationsViewModel : ObservableObject
             }
 
             suggestion = typed;
-            (archive, problem) = await CheckArchiveAsync(to.Path, typed.Trim());
+            (archive, problem) = await CheckArchiveAsync(to.Place, typed.Trim());
             if (problem is null)
             {
                 break;
@@ -273,7 +276,7 @@ internal sealed partial class OperationsViewModel : ObservableObject
         }
 
         string? problem = null;
-        string suggestion = VfsPaths.Display(to.Path);
+        string suggestion = VfsPaths.Display(to.Place);
         VfsPath target;
         while (true)
         {
@@ -285,7 +288,7 @@ internal sealed partial class OperationsViewModel : ObservableObject
 
             _folderPerArchive = chosen.FolderPerArchive;
             suggestion = chosen.Target;
-            (target, problem) = await CheckTargetAsync(to.Path, chosen.Target.Trim());
+            (target, problem) = await CheckTargetAsync(to.Place, chosen.Target.Trim());
             if (problem is null)
             {
                 break;
@@ -387,7 +390,7 @@ internal sealed partial class OperationsViewModel : ObservableObject
     /// </summary>
     private static string ArchiveName(PanelViewModel from, IReadOnlyList<VfsPath> sources)
     {
-        VfsPath named = sources.Count == 1 ? sources[0] : from.Path;
+        VfsPath named = sources.Count == 1 ? sources[0] : from.Place;
         if (!VfsPaths.TryGetParent(named, out _, out string? name) || string.IsNullOrEmpty(name))
         {
             VfsPaths.TryGetParent(sources[0], out _, out name);
@@ -443,7 +446,7 @@ internal sealed partial class OperationsViewModel : ObservableObject
             return;
         }
 
-        if (!IsWritable(panel.Path))
+        if (!IsWritable(items[0]))   // the entries' own file system: found files live elsewhere (docs/adr/0060)
         {
             await prompts.ShowReportAsync([_strings.RefuseReadOnlyHere]);
             return;

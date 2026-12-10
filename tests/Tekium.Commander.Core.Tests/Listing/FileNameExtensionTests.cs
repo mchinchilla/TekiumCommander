@@ -27,6 +27,21 @@ public sealed class FileNameExtensionTests
     [InlineData("")]
     public void NoExtensionIsMinusOne(string name) => Assert.Equal(-1, FileNameExtension.Start(name));
 
+    /// <summary>A found files tab names each entry by its whole path (docs/adr/0060): only the last part has the extension.</summary>
+    [Theory]
+    [InlineData("/top/src/b.zip", 10)]
+    [InlineData("/top/v1.2/archive.tar.gz", 17)]
+    [InlineData(@"C:\work\v1.2\notes.txt", 18)]
+    [InlineData("sftp://host.example/home/a.txt", 26)]
+    public void InAPathOnlyTheLastPartCounts(string name, int start) => Assert.Equal(start, FileNameExtension.Start(name));
+
+    [Theory]
+    [InlineData("/top/v1.2/Makefile")]
+    [InlineData("/top/v1.2/.bashrc")]
+    [InlineData(@"C:\work\v1.2\README")]
+    [InlineData("/top/v1.2/")]
+    public void ADotInAFolderOfThePathIsNotAnExtension(string name) => Assert.Equal(-1, FileNameExtension.Start(name));
+
     [Theory]
     [InlineData("archive.tar.gz", "tar.gz")]
     [InlineData("report.txt", "txt")]

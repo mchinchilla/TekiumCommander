@@ -12,6 +12,7 @@ using Tekium.Commander.Core.Listing;
 using Tekium.Commander.Core.Modules;
 using Tekium.Commander.Core.Paths;
 using Tekium.Commander.Operations;
+using Tekium.Commander.Operations.Search;
 
 namespace Tekium.Commander.App.ViewModels;
 
@@ -98,6 +99,26 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
     /// <summary>Every module loaded: file systems, remote schemes, archive formats.</summary>
     public ModuleCatalog Catalog => _catalog;
+
+    /// <summary>Whether this panel shows what a search found (docs/adr/0060): entries of many folders, each under its whole path.</summary>
+    public bool IsFound => _path.Scheme == FoundFileSystem.SchemeName;
+
+    /// <summary>
+    /// The folder this panel stands for where a real one is needed (a new search, a favorite, the saved tabs): its own,
+    /// or for found files the folder their search started in.
+    /// </summary>
+    public VfsPath Place => IsFound && FoundFiles.In(_catalog) is { } found && found.TryGet(_path, out FoundList? list) ? list.Origin : _path;
+
+    /// <summary>
+    /// Where the entry listed here as <paramref name="name"/> is. Every operation, view and drag asks this, never joins
+    /// the panel's path and the name: found files (docs/adr/0060) are listed away from where they live.
+    /// </summary>
+    public VfsPath EntryPath(string name) => EntryPath(_path, name);
+
+    private VfsPath EntryPath(VfsPath folder, string name) =>
+        folder.Scheme == FoundFileSystem.SchemeName && FoundFiles.In(_catalog) is { } found && found.TryResolve(folder, name, out VfsPath? real)
+            ? real.Value
+            : VfsPaths.Child(folder, name);
 
     public PanelViewModel(ModuleCatalog catalog, RowFormat format)
     {
@@ -521,10 +542,10 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         }
 
         _measuring ??= new CancellationTokenSource();
-        _measured = Task.WhenAll(_measured, MeasureEachAsync(provider, _path, names, _measuring.Token));
+        _measured = Task.WhenAll(_measured, MeasureEachAsync(_path, names, _measuring.Token));
     }
 
-    private async Task MeasureEachAsync(IFileSystemProvider provider, VfsPath parent, List<string> names, CancellationToken cancellationToken)
+    private async Task MeasureEachAsync(VfsPath parent, List<string> names, CancellationToken cancellationToken)
     {
         foreach (string name in names)
         {
@@ -533,7 +554,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            await MeasureAsync(provider, name, VfsPaths.Child(parent, name), cancellationToken);
+            await MeasureAsync(name, EntryPath(parent, name), cancellationToken);
         }
     }
 
@@ -551,12 +572,18 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         }
 
         _measuring ??= new CancellationTokenSource();
-        _measured = Task.WhenAll(_measured, MeasureAsync(provider, row.Name, VfsPaths.Child(_path, row.Name), _measuring.Token));
+        _measured = Task.WhenAll(_measured, MeasureAsync(row.Name, EntryPath(row.Name), _measuring.Token));
     }
 
     /// <summary>Measures off the UI thread; back on it, keeps and shows the size unless the folder was forgotten meanwhile.</summary>
-    private async Task MeasureAsync(IFileSystemProvider provider, string name, VfsPath folder, CancellationToken cancellationToken)
+    private async Task MeasureAsync(string name, VfsPath folder, CancellationToken cancellationToken)
     {
+        // The folder's own file system: among found files (docs/adr/0060) it is not the panel's.
+        if (!_catalog.TryGetFileSystem(folder.Scheme, out IFileSystemProvider? provider))
+        {
+            return;
+        }
+
         FolderSizeResult result = await Task.Run(async () => await FolderSizer.MeasureAsync(provider, folder, cancellationToken), CancellationToken.None);
         if (cancellationToken.IsCancellationRequested || result.Value is not FolderSize size)
         {
@@ -654,7 +681,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
         if (!pressed.IsMarked || _marked.Count == 0 || _view is null || _listing is null)
         {
-            VfsPath path = VfsPaths.Child(_path, pressed.Name);
+            VfsPath path = EntryPath(pressed.Name);
             return new DraggedEntries(this, [path], pressed.IsDirectory ? [path] : []);
         }
 
@@ -668,7 +695,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
                 continue;
             }
 
-            VfsPath path = VfsPaths.Child(_path, name);
+            VfsPath path = EntryPath(name);
             paths.Add(path);
             if (_listing[_view.ListingIndex(i)].IsDirectory)
             {
@@ -693,7 +720,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             {
                 if (lookup.TryGetValue(_view.NameAt(i), out string? name))
                 {
-                    paths.Add(VfsPaths.Child(_path, name));
+                    paths.Add(EntryPath(name));
                 }
             }
 
@@ -701,7 +728,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         }
 
         return (uint)SelectedIndex < (uint)Rows.Count && Rows[SelectedIndex] is { IsParent: false } row
-            ? [VfsPaths.Child(_path, row.Name)]
+            ? [EntryPath(row.Name)]
             : [];
     }
 
@@ -712,7 +739,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// <summary>What F3 shows: the file under the cursor, marks aside; null on "..", a folder or an empty panel (docs/adr/0035).</summary>
     public VfsPath? CursorFile() =>
         (uint)SelectedIndex < (uint)Rows.Count && Rows[SelectedIndex] is { IsParent: false, IsDirectory: false } row
-            ? VfsPaths.Child(_path, row.Name)
+            ? EntryPath(row.Name)
             : null;
 
     /// <summary>
@@ -834,11 +861,11 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
         if (row.IsDirectory)
         {
-            return LoadAsync(VfsPaths.Child(_path, row.Name));
+            return LoadAsync(EntryPath(row.Name));
         }
 
         return _catalog.TryGetArchiveScheme(row.Name, out string? scheme)
-            ? LoadAsync(VfsPath.Inside(VfsPaths.Child(_path, row.Name), scheme))
+            ? LoadAsync(VfsPath.Inside(EntryPath(row.Name), scheme))
             : Task.CompletedTask;
     }
 
@@ -899,7 +926,8 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// <summary>Backspace: to the parent, with the cursor on the folder just left.</summary>
     [RelayCommand]
     public Task UpAsync() =>
-        VfsPaths.TryGetParent(_path, out VfsPath parent, out _) ? LoadAsync(parent) : Task.CompletedTask;
+        IsFound ? LoadAsync(Place)   // out of the found files, to where their search started
+        : VfsPaths.TryGetParent(_path, out VfsPath parent, out _) ? LoadAsync(parent) : Task.CompletedTask;
 
     [RelayCommand]
     public Task BackAsync() => _history.TryBack(out VfsPath path) ? NavigateAsync(path, record: false) : Task.CompletedTask;
@@ -1430,8 +1458,9 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     private void OnLanguageChanged(object? sender, EventArgs e) => Relabel();
 
     /// <summary>The folder's name; at a root, where there is none, the location as shown (or the server's host).</summary>
-    private static string TitleOf(VfsPath path) =>
-        VfsPaths.TryGetParent(path, out _, out string? name) && !string.IsNullOrEmpty(name) ? name
+    private string TitleOf(VfsPath path) =>
+        FoundFiles.In(_catalog) is { } found && found.TryGet(path, out FoundList? list) ? Strings.SearchTab(list.Title)
+        : VfsPaths.TryGetParent(path, out _, out string? name) && !string.IsNullOrEmpty(name) ? name
         : path.Authority is { } server && path.Container is null ? server.Host
         : VfsPaths.Display(path);
 

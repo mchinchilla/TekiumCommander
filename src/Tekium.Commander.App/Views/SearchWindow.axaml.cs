@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Tekium.Commander.App.ViewModels;
+using Tekium.Commander.Operations.Search;
 
 namespace Tekium.Commander.App.Views;
 
@@ -28,6 +29,7 @@ internal sealed partial class SearchWindow : Window
         };
         GoToButton.Click += (_, _) => GoTo();
         ViewButton.Click += (_, _) => View();
+        FeedButton.Click += (_, _) => Feed();
         ResultsList.DoubleTapped += (_, _) => GoTo();
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
         Opened += (_, _) =>
@@ -44,6 +46,17 @@ internal sealed partial class SearchWindow : Window
 
     /// <summary>Open the chosen file in the viewer, as F3 in a panel; the window stays.</summary>
     public event EventHandler<SearchResult>? ViewRequested;
+
+    /// <summary>Show everything found as a folder, in a tab of its own (docs/adr/0060); the window closes.</summary>
+    public event EventHandler<FoundList>? FeedRequested;
+
+    private void Feed()
+    {
+        if (_viewModel?.Feed() is { } list)
+        {
+            FeedRequested?.Invoke(this, list);
+        }
+    }
 
     private async void Start()
     {

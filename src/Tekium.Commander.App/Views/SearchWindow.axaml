@@ -50,7 +50,7 @@
       </Grid>
     </Grid>
 
-    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,8,0,0">
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="0,8,0,0">
       <StackPanel Spacing="2" VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal" Spacing="16">
           <TextBlock Name="FoundText" Text="{Binding Found}" Foreground="{StaticResource TcAccentBrush}" />
@@ -64,6 +64,8 @@
         <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="F3" Foreground="{StaticResource TcAccentBrush}" /><TextBlock Text="{Binding Strings.SearchView}" /></StackPanel>
       </Button>
       <Button Name="GoToButton" Grid.Column="2" Classes="choice" Content="{Binding Strings.SearchGoto}" />
+      <!-- Total Commander's "Feed to listbox", into a tab of its own (docs/adr/0060). -->
+      <Button Name="FeedButton" Grid.Column="3" Classes="choice" Content="{Binding Strings.SearchFeed}" IsEnabled="{Binding CanFeed}" />
     </Grid>
 
     <DockPanel Margin="0,12,0,0">

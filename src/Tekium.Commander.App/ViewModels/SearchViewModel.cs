@@ -26,6 +26,8 @@ internal sealed partial class SearchViewModel : ObservableObject
     private readonly ModuleCatalog _catalog;
     private readonly Func<VfsPath> _current;
     private CancellationTokenSource? _running;
+    private VfsPath _origin;
+    private string _searched = string.Empty;
 
     public SearchViewModel(Strings strings, ModuleCatalog catalog, Func<VfsPath> current)
     {
@@ -118,6 +120,10 @@ internal sealed partial class SearchViewModel : ObservableObject
 
     public bool HasUnread => Unread.Length > 0;
 
+    /// <summary>Whether there is anything to show in a tab.</summary>
+    [ObservableProperty]
+    public partial bool CanFeed { get; set; }
+
     [ObservableProperty]
     public partial string Progress { get; private set; } = string.Empty;
 
@@ -151,6 +157,7 @@ internal sealed partial class SearchViewModel : ObservableObject
     {
         Stop();
         Results.Clear();
+        CanFeed = false;
         Found = Folders = Unread = Progress = Problem = string.Empty;
     }
 
@@ -163,7 +170,10 @@ internal sealed partial class SearchViewModel : ObservableObject
         }
 
         Results.Clear();
+        CanFeed = false;
         Selected = null;
+        _origin = roots[0].Root;
+        _searched = Names.Trim() is { Length: > 0 } names ? names : "*";
         using var running = new CancellationTokenSource();
         _running = running;
         IsSearching = true;
@@ -198,6 +208,27 @@ internal sealed partial class SearchViewModel : ObservableObject
         Selected ??= Results.Count > 0 ? Results[0] : null;
     }
 
+    /// <summary>
+    /// What was found so far, to show as a folder in a tab (docs/adr/0060); a search still running stops there. Null
+    /// with nothing found.
+    /// </summary>
+    public FoundList? Feed()
+    {
+        Stop();
+        if (Results.Count == 0)
+        {
+            return null;
+        }
+
+        var items = new VfsPath[Results.Count];
+        for (int i = 0; i < items.Length; i++)
+        {
+            items[i] = Results[i].Path;
+        }
+
+        return new FoundList(_searched, _origin, items);
+    }
+
     private void Show(SearchCollector collector, SearchProgress progress, bool searching)
     {
         List<(VfsPath Path, bool IsDirectory)> found = collector.Take();
@@ -212,6 +243,7 @@ internal sealed partial class SearchViewModel : ObservableObject
             Results.AddRange(batch);
         }
 
+        CanFeed = Results.Count > 0;
         Found = Strings.SearchFound(Results.Count);
         Folders = Strings.SearchFolders(Clamp(progress.Folders));
         Unread = progress.Unread > 0 ? Strings.SearchUnread(Clamp(progress.Unread)) : string.Empty;

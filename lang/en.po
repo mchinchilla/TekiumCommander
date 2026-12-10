@@ -1511,6 +1511,16 @@ msgctxt "search.new"
 msgid "New search"
 msgstr ""
 
+#. Find files: button that shows everything found as a folder, in a new tab (Total Commander's "Feed to listbox")
+msgctxt "search.feed"
+msgid "Open in a tab"
+msgstr ""
+
+#. Title of a tab that lists what a search found. {0}: the name pattern searched for, as typed
+msgctxt "search.tab"
+msgid "Find: {0}"
+msgstr ""
+
 #. Find files: button that shows the chosen result in the active panel
 msgctxt "search.goto"
 msgid "Go to file"

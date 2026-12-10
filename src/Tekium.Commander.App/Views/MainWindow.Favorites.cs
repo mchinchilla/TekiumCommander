@@ -65,8 +65,8 @@ internal sealed partial class MainWindow
 
         FavoritesViewModel favorites = viewModel.Favorites;
         var items = new List<Control>(favorites.Items.Count + 4);
-        var add = new MenuItem { Header = viewModel.Strings.FavoritesAdd, IsEnabled = !favorites.Contains(viewModel.Active.Path) };
-        add.Click += (_, _) => favorites.Add(viewModel.Active.Path);
+        var add = new MenuItem { Header = viewModel.Strings.FavoritesAdd, IsEnabled = !favorites.Contains(viewModel.Active.Place) };
+        add.Click += (_, _) => favorites.Add(viewModel.Active.Place);
         items.Add(add);
         if (favorites.HasAny)
         {
@@ -112,8 +112,8 @@ internal sealed partial class MainWindow
                 favorites.Rename(favorite, name);
             }
         };
-        var relocate = new MenuItem { Header = viewModel.Strings.FavoritesRelocate, IsEnabled = favorite.Location != viewModel.Active.Path && !favorites.Contains(viewModel.Active.Path) };
-        relocate.Click += (_, _) => favorites.Relocate(favorite, viewModel.Active.Path);
+        var relocate = new MenuItem { Header = viewModel.Strings.FavoritesRelocate, IsEnabled = favorite.Location != viewModel.Active.Place && !favorites.Contains(viewModel.Active.Place) };
+        relocate.Click += (_, _) => favorites.Relocate(favorite, viewModel.Active.Place);
         var earlier = new MenuItem { Header = viewModel.Strings.FavoritesMoveEarlier, IsEnabled = favorite.Index > 0 };
         earlier.Click += (_, _) => favorites.Move(favorite, favorite.Index - 1);
         var later = new MenuItem { Header = viewModel.Strings.FavoritesMoveLater, IsEnabled = favorite.Index < favorites.Items.Count - 1 };

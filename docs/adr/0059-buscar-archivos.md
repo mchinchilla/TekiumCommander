@@ -126,13 +126,16 @@ herramientas del sistema sobre el mismo árbol:
 - **Árbol real, `--root /usr`** (con enlaces): los mismos 2 491 resultados que `find`, en 275 ms contra 782 ms
   (**2,8×**).
 
+## Los resultados en una pestaña
+
+El *Feed to listbox* de Total Commander se hizo después, como botón **Abrir en pestaña**: ver ADR 0060.
+
 ## Lo que no hace (todavía)
 
 - **Buscar dentro de archivos comprimidos** sin entrar en ellos. Se puede buscar dentro de uno escribiendo su ruta en
   «Buscar en», porque es un sistema de archivos más.
 - **Filtros por fecha, tamaño o atributos** (pestaña *Advanced* de Total Commander).
 - **Hex, Office XML y plugins de contenido.**
-- **«Enviar al panel»** (*Feed to listbox*): un panel que muestre los resultados como si fueran una carpeta.
 - **Guardar búsquedas** (*Load/Save*).
 - **Índice:** sigue en M7, y se elegirá midiendo contra SQLite FTS5.
 

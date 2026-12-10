@@ -1,4 +1,5 @@
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.App.Panels;
 using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.Core.Paths;
 
@@ -26,7 +27,7 @@ internal sealed partial class MainWindow
         }
 
         viewModel.Active.EndTypeAhead();
-        var search = new SearchViewModel(viewModel.Strings, viewModel.Active.Catalog, () => viewModel.Active.Path);
+        var search = new SearchViewModel(viewModel.Strings, viewModel.Active.Catalog, () => viewModel.Active.Place);
         var window = new SearchWindow(search) { FlowDirection = FlowDirection };
         WindowLook.CopyShape(this, window);
         window.GoToRequested += async (_, result) =>
@@ -35,6 +36,11 @@ internal sealed partial class MainWindow
             await GoToAsync(result);
         };
         window.ViewRequested += async (_, result) => await ViewFileAsync(result.Path);
+        window.FeedRequested += async (_, list) =>
+        {
+            window.Close();
+            await viewModel.ShowFoundAsync(FoundFiles.Ensure(viewModel.Active.Catalog).Add(list));
+        };
         window.Closed += (_, _) =>
         {
             _searchWindow = null;

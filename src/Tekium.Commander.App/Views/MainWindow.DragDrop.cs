@@ -199,7 +199,7 @@ internal sealed partial class MainWindow
         }
 
         VfsPath target = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is FileRow { IsDirectory: true, IsParent: false } row
-            ? VfsPaths.Child(panel.Path, row.Name)
+            ? panel.EntryPath(row.Name)
             : panel.Path;
         if (!viewModel.Operations.CanWriteTo(target))
         {

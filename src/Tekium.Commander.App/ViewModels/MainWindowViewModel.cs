@@ -164,6 +164,21 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         await tab.ShowTabAsync();
     }
 
+    /// <summary>
+    /// What a search found, as a folder (docs/adr/0060), in a tab of its own beside the active one, so no panel loses
+    /// its place; with the side's tabs full, in the active tab, whose Back returns to where it was.
+    /// </summary>
+    public Task ShowFoundAsync(VfsPath found)
+    {
+        if (ActiveTabs.Tabs.Count < TabsCodec.MaxTabsPerSide)
+        {
+            return NewTabAsync(found);
+        }
+
+        Active.EndTypeAhead();
+        return Active.LoadAsync(found);
+    }
+
     /// <summary>Ctrl+W (Cmd+W): the active tab closes, unless it is its side's last one; the window never does.</summary>
     public Task CloseTabAsync() => CloseTabAsync(Active);
 
