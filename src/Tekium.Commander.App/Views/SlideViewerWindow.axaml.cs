@@ -23,6 +23,9 @@ internal sealed partial class SlideViewerWindow : Window
         Slides.PropertyChanged += OnSlidesChanged;
         viewModel.ShowZoom(Slides.Zoom);
         KeyDown += OnKeyDown;
+        viewModel.FoundShown += OnFoundShown;
+        viewModel.PropertyChanged += OnViewModelChanged;
+        Bar.Dismissed += (_, _) => Slides.Focus();
         Opened += (_, _) => Slides.Focus();
         Closed += OnClosed;
     }
@@ -41,11 +44,46 @@ internal sealed partial class SlideViewerWindow : Window
 
     private void OnCloseRequested(object? sender, EventArgs e) => Close();
 
+    /// <summary>To the slide of the match, unless it is already the one in view.</summary>
+    private void OnFoundShown(object? sender, EventArgs e)
+    {
+        if (_viewModel?.Found is { } found && found.Slide != Slides.CurrentSlide)
+        {
+            Slides.GoToSlide(found.Slide);
+        }
+
+        MarkNotes();
+    }
+
+    private void OnViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(SlideViewerViewModel.Found) or nameof(SlideViewerViewModel.NotesText))
+        {
+            MarkNotes();
+        }
+    }
+
+    /// <summary>A match in the notes of the slide shown is selected there, in the find colour; any other is not.</summary>
+    private void MarkNotes()
+    {
+        if (_viewModel?.NotesMatch() is { } match)
+        {
+            Notes.SelectionStart = match.Start;
+            Notes.SelectionEnd = match.End;
+        }
+        else
+        {
+            Notes.ClearSelection();
+        }
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
         if (_viewModel is not null)
         {
             _viewModel.CloseRequested -= OnCloseRequested;
+            _viewModel.FoundShown -= OnFoundShown;
+            _viewModel.PropertyChanged -= OnViewModelChanged;
             Slides.PropertyChanged -= OnSlidesChanged;
             Slides.Source = null;   // lets go of the slides' pictures before the decoder is disposed
             _ = _viewModel.CloseAsync();
@@ -55,6 +93,11 @@ internal sealed partial class SlideViewerWindow : Window
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        if (Bar.TakeKey(e))
+        {
+            return;   // the find bar's: its own keys, and whatever is typed in its box, + and − included
+        }
+
         bool plain = e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift;
         bool zoomModifiers = plain || e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
 

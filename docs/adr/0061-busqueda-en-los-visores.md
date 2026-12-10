@@ -96,7 +96,19 @@ Tres hechos del código deciden el diseño:
   resaltado.
 - El recorrido usa su propia caché de formatos: la de la cuadrícula se usa en el hilo de la interfaz al mismo tiempo.
 
-### 7. Desde Alt+F7
+### 7. PowerPoint: el texto de las láminas, sus tablas y sus notas
+
+- Se busca en los cuadros de texto y en las celdas de las tablas de cada lámina, en el orden en que se pintan, y
+  después en sus notas. Como en Word, todas las coincidencias se encuentran de una vez y la barra dice «3 de 12».
+  La primera búsqueda empieza en la lámina que se está viendo.
+- **La marca se dibuja sobre la lámina.** `SlideDrawing.Mark` recorre los elementos con el mismo código que dibuja la
+  lámina, pero solo pinta, translúcido, el rectángulo de la coincidencia en el texto que la contiene. Así queda en su
+  sitio aunque el cuadro esté girado, anclado abajo o dentro de una tabla. Se guarda la última marca, para no
+  recalcularla en cada cuadro.
+- Una coincidencia en las notas se selecciona en el panel de notas, con el color de la búsqueda.
+- Ir a una coincidencia lleva a su lámina. Con mucho zoom, la palabra puede quedar fuera de la parte visible.
+
+### 8. Desde Alt+F7
 
 - F3 sobre un resultado de una búsqueda **por texto** abre el visor (de texto o de Markdown) con la barra ya puesta (texto y opciones de esa
   búsqueda) y en la primera coincidencia. El teclado queda en el archivo: F3 sigue a la siguiente.

@@ -71,10 +71,31 @@ internal sealed class SlidesView : Control
     private double _viewportWidth;
     private int _currentSlide;
 
+    /// <summary>The match a search found (docs/adr/0061): marked over its slide.</summary>
+    public static readonly StyledProperty<SlideFound?> FoundProperty =
+        AvaloniaProperty.Register<SlidesView, SlideFound?>(nameof(Found));
+
+    /// <summary>What marks the match: drawn over the text, so translucent.</summary>
+    public static readonly StyledProperty<IBrush?> MarkBrushProperty =
+        AvaloniaProperty.Register<SlidesView, IBrush?>(nameof(MarkBrush));
+
     static SlidesView()
     {
+        AffectsRender<SlidesView>(FoundProperty, MarkBrushProperty);
         FocusableProperty.OverrideDefaultValue<SlidesView>(true);
         ClipToBoundsProperty.OverrideDefaultValue<SlidesView>(true);
+    }
+
+    public SlideFound? Found
+    {
+        get => GetValue(FoundProperty);
+        set => SetValue(FoundProperty, value);
+    }
+
+    public IBrush? MarkBrush
+    {
+        get => GetValue(MarkBrushProperty);
+        set => SetValue(MarkBrushProperty, value);
     }
 
     public SlideViewerViewModel? Source
@@ -211,6 +232,10 @@ internal sealed class SlidesView : Control
                     using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(slide.X, slide.Y)))
                     {
                         drawing.Drawing.Draw(context);
+                        if (Found is { Text: not null } found && found.Slide == i && MarkBrush is { } mark)
+                        {
+                            drawing.Mark(found, mark).Draw(context);
+                        }
                     }
                 }
 

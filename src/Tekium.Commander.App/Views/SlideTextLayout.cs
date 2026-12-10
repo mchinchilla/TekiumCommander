@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Media;
 using Tekium.Commander.Abstractions.Viewing;
+using Tekium.Commander.App.Viewing;
 
 namespace Tekium.Commander.App.Views;
 
@@ -107,6 +108,34 @@ internal sealed class SlideTextLayout
             {
                 context.DrawText(line.Marker, new Point(left + line.MarkerX, top + line.Y));
             }
+        }
+    }
+
+    /// <summary>
+    /// Draws <paramref name="brush"/> behind characters <paramref name="start"/> to <paramref name="start"/> +
+    /// <paramref name="length"/> of paragraph <paramref name="paragraph"/>, where <see cref="Draw"/> puts them
+    /// (docs/adr/0061). Measured on the laid-out text, so wrapped lines and other scripts land where they are drawn.
+    /// </summary>
+    public void DrawMark(DrawingContext context, int paragraph, int start, int length, IBrush brush)
+    {
+        if (paragraph < 0 || paragraph >= _lines.Count || _lines[paragraph] is not { Body: { } body } line)
+        {
+            return;
+        }
+
+        SlideInsets insets = _text.Insets;
+        double room = _height - insets.Top - insets.Bottom;
+        double top = insets.Top + _text.Anchor switch
+        {
+            SlideTextAnchor.Center => (room - Height) / 2,
+            SlideTextAnchor.Bottom => room - Height,
+            _ => 0,
+        };
+
+        int count = Math.Min(length, DocumentItem.TextOf(_text.Paragraphs[paragraph]).Length - start);
+        if (start >= 0 && count > 0 && body.BuildHighlightGeometry(new Point(insets.Left + line.X, top + line.Y), start, count) is { } mark)
+        {
+            context.DrawGeometry(brush, null, mark);
         }
     }
 
