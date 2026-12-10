@@ -114,10 +114,15 @@ internal sealed partial class PanelTabs : ObservableObject
 
             if (ReferenceEquals(tab, Current))
             {
-                current = locations.Count;
+                current = tab.HasPlace ? locations.Count : Math.Max(locations.Count - 1, 0);
             }
 
-            locations.Add(tab.Place);   // found files are not kept: their tab comes back at the folder searched
+            // Found files are not kept (docs/adr/0060): their tab comes back at the folder searched. A list no longer
+            // held has no folder to come back at.
+            if (tab.HasPlace)
+            {
+                locations.Add(tab.Place);
+            }
         }
 
         return locations.Count == 0 ? null : new SavedTabs(locations, current);

@@ -4,9 +4,13 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.App.Panels;
+using Tekium.Commander.App.Tests.Localization;
 using Tekium.Commander.App.Tests.Operations;
 using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.App.Views;
+using Tekium.Commander.Core.Transfers;
+using Tekium.Commander.FileSystem;
 using Tekium.Commander.Operations.Search;
 using Tekium.Commander.Testing;
 using Xunit;
@@ -147,6 +151,68 @@ public sealed class FoundTabTests
     });
 
     [Fact]
+    public Task TwoFoundFilesWithTheSameNameAskBeforeOneReplacesTheOther() => UiThread.Run(async () =>
+    {
+        // Only a list of found files can send two "b.zip" to one folder: the second is a conflict, never a silent loss.
+        (MemoryFileSystem fs, WindowHarness harness) = await OpenAsync();
+        using WindowHarness _ = harness;
+        PanelViewModel found = await FeedAsync(harness, "*.zip");
+        var prompts = new ScriptedPrompts();
+        harness.Operations.Prompts = prompts;
+
+        Mark(found, "/top/b.zip");
+        Mark(found, "/top/v1.2/b.zip");
+        prompts.Targets.Enqueue("mem:///dst");
+        prompts.Conflicts.Enqueue(new ConflictAnswer(ConflictAction.Skip, ForAll: false));
+        await harness.Operations.CopyAsync(found, harness.ViewModel.Right);
+        Assert.Equal(["target Copy 2 mem:///dst", "conflict /dst/b.zip"], prompts.Asked);
+        Assert.Equal("one", fs.Content("/dst/b.zip"));
+
+        await fs.DeleteAsync(fs.Path("/dst/b.zip"), TestContext.Current.CancellationToken);
+        prompts.Asked.Clear();
+        Mark(found, "/top/b.zip");
+        Mark(found, "/top/v1.2/b.zip");
+        prompts.Targets.Enqueue("mem:///dst");
+        prompts.Conflicts.Enqueue(new ConflictAnswer(ConflictAction.Skip, ForAll: false));
+        await harness.Operations.MoveAsync(found, harness.ViewModel.Right);
+        await found.Completed;
+        Assert.Equal(["target Move 2 mem:///dst", "conflict /dst/b.zip"], prompts.Asked);
+        Assert.Equal("one", fs.Content("/dst/b.zip"));
+        Assert.Equal("three", fs.Content("/top/v1.2/b.zip"));   // skipped: still where it was, and still listed
+        Assert.Equal(["mem:///top/v1.2/b.zip"], Names(found));
+    });
+
+    [Fact]
+    public Task EachEntryIsAskedAboutOncePerListing() => UiThread.Run(async () =>
+    {
+        (MemoryFileSystem fs, WindowHarness harness) = await OpenAsync();
+        using WindowHarness _ = harness;
+        fs.Calls.Clear();
+
+        PanelViewModel found = await FeedAsync(harness, "*.zip");
+        Assert.Single(fs.Calls, call => call == "stat /top/v1.2/b.zip");
+
+        await found.ReloadAsync();
+        await found.Completed;
+        Assert.Equal(2, fs.Calls.Count(call => call == "stat /top/v1.2/b.zip"));
+    });
+
+    [Fact]
+    public Task TheTabsTitleFollowsTheLanguage() => UiThread.Run(async () =>
+    {
+        (MemoryFileSystem _, WindowHarness harness) = await OpenAsync();
+        using WindowHarness owned = harness;
+        PanelViewModel found = await FeedAsync(harness, "*.zip");
+        string before = found.TabTitle;
+
+        System.Globalization.CultureInfo spanish = System.Globalization.CultureInfo.GetCultureInfo("es");
+        found.Strings.Use(spanish, RepositoryCatalogs.Open().Load(spanish));
+
+        Assert.NotEqual(before, found.TabTitle);
+        Assert.Equal(found.Strings.SearchTab("*.zip"), found.TabTitle);
+    });
+
+    [Fact]
     public Task CopyingTowardsWhatWasFoundOffersTheFolderSearchedNeverTheList() => UiThread.Run(async () =>
     {
         (MemoryFileSystem fs, WindowHarness harness) = await OpenAsync();
@@ -199,20 +265,60 @@ public sealed class FoundTabTests
         Assert.True(harness.ViewModel.Left.HasProblem);
     });
 
-    private static async Task<DialogWindow> DialogAsync(Window owner)
+    [Fact]
+    public Task EnterOnAFoundFileOfTheDiskHandsItToTheSystemAsInItsOwnFolder() => UiThread.Run(async () =>
     {
-        await WindowHarness.Until(() => owner.OwnedWindows.Count == 1 && owner.OwnedWindows[0].IsVisible);
-        return Assert.IsType<DialogWindow>(owner.OwnedWindows[0]);
-    }
-
-    private static void Press(Window window, PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None)
-    {
-        window.KeyPressQwerty(key, modifiers);
-        Dispatcher.UIThread.RunJobs();
-        if (window.IsVisible)
+        // docs/adr/0048 decides by the entry's own path: among found files the panel's is not a place on the disk.
+        string folder = Directory.CreateTempSubdirectory("tekium-found-").FullName;
+        try
         {
-            window.KeyReleaseQwerty(key, modifiers);
-            Dispatcher.UIThread.RunJobs();
+            string file = Path.Join(folder, "v1.2", "notes.txt");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.WriteAllTextAsync(file, "n", TestContext.Current.CancellationToken);
+            using var harness = new WindowHarness(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), VfsPath.Local(folder));
+            await harness.ShowAsync();
+            await harness.ViewModel.Left.Completed;
+
+            VfsPath list = FoundFiles.Ensure(harness.Catalog).Add(new FoundList("*.txt", VfsPath.Local(folder), [VfsPath.Local(file)]));
+            await harness.ViewModel.ShowFoundAsync(list);
+            PanelViewModel found = harness.ViewModel.Active;
+            await found.Completed;
+            Select(found, file);
+
+            Assert.Equal(VfsPath.Local(file), found.LaunchableFile());
+            Assert.Equal("txt", found.Rows[found.SelectedIndex].Extension);
         }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    });
+
+    [Fact]
+    public Task ATabWhoseListIsNoLongerKeptIsNotSaved() => UiThread.Run(async () =>
+    {
+        (MemoryFileSystem fs, WindowHarness harness) = await OpenAsync();
+        using WindowHarness _ = harness;
+        PanelViewModel found = await FeedAsync(harness, "*.zip");
+        FoundFileSystem lists = FoundFiles.Ensure(harness.Catalog);
+        for (int i = 0; i < FoundFileSystem.Kept; i++)
+        {
+            lists.Add(new FoundList("more", fs.Path("/top"), []));
+        }
+
+        Assert.False(found.HasPlace);
+        Tekium.Commander.Core.Settings.SavedTabs saved = harness.ViewModel.LeftTabs.Saved()!;
+        Assert.Equal([fs.Path("/top")], saved.Locations);   // only the tab searched from
+        Assert.Equal(0, saved.Current);
+
+        await found.ReloadAsync();
+        await found.Completed;
+        Assert.True(found.HasProblem);   // said as a folder that is gone, not thrown
+    });
+
+    private static void Mark(PanelViewModel panel, string path)
+    {
+        Select(panel, path);
+        panel.ToggleMarkAndMove(0);
     }
 }

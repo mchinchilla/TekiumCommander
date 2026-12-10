@@ -19,12 +19,19 @@ internal sealed class FoundList
     {
         Title = title;
         Origin = origin;
-        Items = items;
+        // Places that overlap ("/top;/top/src") find the same entry twice: listed once, or two rows would share a name
+        // and a copy would get the same source twice.
+        var unique = new List<VfsPath>(items.Count);
         _byName = new Dictionary<string, VfsPath>(items.Count, StringComparer.Ordinal);
         foreach (VfsPath item in items)
         {
-            _byName.TryAdd(NameOf(item), item);
+            if (_byName.TryAdd(NameOf(item), item))
+            {
+                unique.Add(item);
+            }
         }
+
+        Items = unique;
     }
 
     public string Title { get; }

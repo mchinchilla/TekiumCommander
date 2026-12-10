@@ -32,6 +32,8 @@ Dos hechos del código deciden el diseño:
 
 - El nombre de la fila es la dirección de la entrada tal como la muestra la barra de ruta (`/top/v1.2/b.zip`,
   `sftp://servidor/…`). Así dos archivos con el mismo nombre no chocan, y es lo que hace Total Commander.
+- Una entrada encontrada dos veces (lugares que se solapan, como `/top;/top/src`) se lista una sola vez.
+- Lo oculto que la búsqueda encontró se muestra siempre, aunque el panel tenga apagado «Archivos ocultos».
 - `FileNameExtension` ahora mira solo la última parte de una ruta: en `/top/v1.2/Makefile`, `2/Makefile` no es una
   extensión. Ningún nombre leído de una carpeta lleva `/`, así que los listados normales no cambian.
 
@@ -47,7 +49,8 @@ Dos hechos del código deciden el diseño:
 
 ### 4. Cada listado vuelve a preguntar por cada entrada
 
-- `ListAsync` pide `StatAsync` de cada entrada a su proveedor, hasta 8 a la vez (el mismo ancho que la búsqueda).
+- `ListAsync` pide `StatAsync` de cada entrada a su proveedor, hasta 8 a la vez (el mismo ancho que la búsqueda). Es una
+  consulta por entrada en cada listado, no dos: el panel no hace aquí su primera pasada de solo nombres.
 - Lo que ya no existe no se lista. Tras F8 o F6 el panel se recarga y esas filas desaparecen. Una lista guardada tal
   cual mostraría archivos que ya no están, que es el error de corrección que `CLAUDE.md` prohíbe con las cachés.
 - Nada de lo encontrado se guarda en disco.
@@ -72,7 +75,10 @@ Dos hechos del código deciden el diseño:
 - **Las pestañas guardadas** anotan la carpeta donde empezó la búsqueda, no la lista: al reiniciar, la pestaña vuelve
   como esa carpeta. Los favoritos también guardan esa carpeta.
 - Se conservan las últimas 16 listas. Una más vieja, o un `found://` escrito a mano que no existe, se lista como «no
-  encontrada», igual que una carpeta borrada; nunca es una excepción.
+  encontrada», igual que una carpeta borrada; nunca es una excepción. Una pestaña así no se guarda ni se puede agregar a
+  favoritos, porque ya no tiene carpeta real a la que volver.
+- **Dos resultados con el mismo nombre hacia un mismo destino** (marcar los dos `b.zip` y F5 o F6) preguntan el conflicto
+  de siempre antes de reemplazar. Solo una lista de resultados puede producir ese caso, y tiene prueba.
 
 ## Alternativas descartadas
 
@@ -95,5 +101,5 @@ Dos hechos del código deciden el diseño:
 - **Renombrar en la lista y crear carpetas** quedan fuera en esta versión.
 - **La lista no se actualiza sola:** no vigila las carpetas de sus entradas. Se pone al día al recargar (⌘R o Ctrl+R) y
   después de cada operación hecha desde ella.
-- Pruebas: 5 del proveedor sobre el sistema de archivos en memoria, 6 con la ventana real (`FoundTabTests`) y los casos
-  de rutas en `FileNameExtensionTests`.
+- Pruebas: 7 del proveedor (`FoundFileSystemTests`), 11 con la ventana real (`FoundTabTests`, una sobre el disco real) y
+  los casos de rutas en `FileNameExtensionTests`. No se probó a mano en la app real.

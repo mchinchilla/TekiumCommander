@@ -109,6 +109,9 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// </summary>
     public VfsPath Place => IsFound && FoundFiles.In(_catalog) is { } found && found.TryGet(_path, out FoundList? list) ? list.Origin : _path;
 
+    /// <summary>Whether <see cref="Place"/> is a real folder: not so for found files whose list is no longer kept.</summary>
+    public bool HasPlace => Place.Scheme != FoundFileSystem.SchemeName;
+
     /// <summary>
     /// Where the entry listed here as <paramref name="name"/> is. Every operation, view and drag asks this, never joins
     /// the panel's path and the name: found files (docs/adr/0060) are listed away from where they live.
@@ -926,7 +929,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     /// <summary>Backspace: to the parent, with the cursor on the folder just left.</summary>
     [RelayCommand]
     public Task UpAsync() =>
-        IsFound ? LoadAsync(Place)   // out of the found files, to where their search started
+        IsFound ? (HasPlace ? LoadAsync(Place) : Task.CompletedTask)   // out of the found files, to where their search started
         : VfsPaths.TryGetParent(_path, out VfsPath parent, out _) ? LoadAsync(parent) : Task.CompletedTask;
 
     [RelayCommand]
@@ -1455,7 +1458,15 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Language switch: rows and status carry text, rebuild them over the same view.</summary>
-    private void OnLanguageChanged(object? sender, EventArgs e) => Relabel();
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        if (IsFound)
+        {
+            TabTitle = TitleOf(_path);   // "Find: *.zip" is catalog text
+        }
+
+        Relabel();
+    }
 
     /// <summary>The folder's name; at a root, where there is none, the location as shown (or the server's host).</summary>
     private string TitleOf(VfsPath path) =>

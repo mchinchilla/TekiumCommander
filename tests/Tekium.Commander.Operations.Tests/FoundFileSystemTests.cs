@@ -1,5 +1,6 @@
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
+using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Core.Modules;
 using Tekium.Commander.Operations.Search;
@@ -89,6 +90,53 @@ public sealed class FoundFileSystemTests
         Assert.IsType<NotFound>((await found.ListAsync(new VfsPath(FoundFileSystem.SchemeName, "/nine"), ct)).Value);
         Assert.IsType<NotFound>((await found.StatAsync(first, ct)).Value);
         Assert.IsType<NotFound>((await found.OpenReadAsync(first, ct)).Value);
+    }
+
+    [Fact]
+    public async Task AnEntryFoundTwiceIsListedOnce()
+    {
+        // Places that overlap ("/top;/top/v1.2") find the same file twice.
+        (MemoryFileSystem fs, FoundFileSystem found) = Setup();
+        var list = new FoundList("*.zip", fs.Path("/top"), [fs.Path("/top/v1.2/b.zip"), fs.Path("/top/b.zip"), fs.Path("/top/v1.2/b.zip")]);
+        VfsPath folder = found.Add(list);
+
+        using DirectoryListing listing = await ListAsync(found, folder);
+
+        Assert.Equal([fs.Path("/top/v1.2/b.zip"), fs.Path("/top/b.zip")], list.Items);
+        Assert.Equal(2, listing.Count);
+    }
+
+    [Fact]
+    public async Task AHiddenEntryFoundIsShownWhateverThePanelHides()
+    {
+        var hidden = new HiddenFiles();
+        var catalog = new ModuleCatalog();
+        catalog.Load(new MemoryModule(hidden));
+        var found = new FoundFileSystem(catalog);
+        VfsPath folder = found.Add(new FoundList(".*", new VfsPath(hidden.Scheme, "/"), [new VfsPath(hidden.Scheme, "/.env")]));
+
+        using DirectoryListing listing = await ListAsync(found, folder);
+
+        Assert.Equal(1, listing.Count);
+        Assert.Equal(FileEntryAttributes.ReadOnly, listing[0].Attributes);   // hidden dropped, the rest kept
+    }
+
+    /// <summary>A file system whose every entry is a hidden, read-only file.</summary>
+    private sealed class HiddenFiles : IFileSystemProvider
+    {
+        public string Scheme => "hid";
+
+        public FileSystemCapabilities Capabilities => FileSystemCapabilities.Attributes;
+
+        public ValueTask<ListResult> ListAsync(VfsPath path, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<ListResult>(new Abstractions.Listing.NotFound(path));
+
+        public ValueTask<StatResult> StatAsync(VfsPath path, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<StatResult>(new Found(new EntrySnapshot(
+                path, FileEntryKind.File, FileEntryAttributes.Hidden | FileEntryAttributes.ReadOnly, 1, 0, null, null)));
+
+        public ValueTask<OpenReadResult> OpenReadAsync(VfsPath path, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<OpenReadResult>(new Abstractions.Listing.NotFound(path));
     }
 
     [Fact]

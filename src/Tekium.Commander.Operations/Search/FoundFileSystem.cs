@@ -111,7 +111,8 @@ internal sealed class FoundFileSystem(IFileSystemLookup lookup) : IFileSystemPro
             string name = FoundList.NameOf(items[i]);
             if (System.Text.Encoding.UTF8.GetByteCount(name) <= DirectoryListingBuilder.MaxNameBytes)
             {
-                builder.Add(name, entry.Kind, entry.Attributes, entry.Size, entry.LastWriteUtcTicks);
+                // Not hidden here: the search found it, so the tab shows it whatever the panel does with hidden files.
+                builder.Add(name, entry.Kind, entry.Attributes & ~FileEntryAttributes.Hidden, entry.Size, entry.LastWriteUtcTicks);
             }
         }
 
