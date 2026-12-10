@@ -23,6 +23,8 @@ internal sealed partial class PageViewerWindow : Window
         Pages.PropertyChanged += OnPagesChanged;
         viewModel.ShowZoom(Pages.Zoom);
         KeyDown += OnKeyDown;
+        viewModel.FoundShown += OnFoundShown;
+        Bar.Dismissed += (_, _) => Pages.Focus();
         Opened += (_, _) => Pages.Focus();
         Closed += OnClosed;
     }
@@ -41,11 +43,31 @@ internal sealed partial class PageViewerWindow : Window
 
     private void OnCloseRequested(object? sender, EventArgs e) => Close();
 
+    /// <summary>To the match: its page, then its first line if that is out of view.</summary>
+    private void OnFoundShown(object? sender, EventArgs e)
+    {
+        if (_viewModel?.Found is not { } found)
+        {
+            return;
+        }
+
+        if (found.Page != Pages.CurrentPage)
+        {
+            Pages.GoToPage(found.Page);
+        }
+
+        if (found.Boxes.Length > 0)
+        {
+            Pages.Reveal(found.Page, found.Boxes[0]);
+        }
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
         if (_viewModel is not null)
         {
             _viewModel.CloseRequested -= OnCloseRequested;
+            _viewModel.FoundShown -= OnFoundShown;
             Pages.PropertyChanged -= OnPagesChanged;
             _ = _viewModel.CloseAsync();
             DataContext = null;
@@ -54,6 +76,11 @@ internal sealed partial class PageViewerWindow : Window
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        if (_viewModel is { CanFind: true } && Bar.TakeKey(e))
+        {
+            return;   // the find bar's: its own keys, and whatever is typed in its box, + and − included
+        }
+
         bool plain = e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift;
         bool zoomModifiers = plain || e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
 

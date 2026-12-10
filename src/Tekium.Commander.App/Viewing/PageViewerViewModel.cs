@@ -8,6 +8,7 @@ using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
+using Tekium.Commander.Core.Search;
 
 namespace Tekium.Commander.App.Viewing;
 
@@ -37,6 +38,18 @@ internal sealed partial class PageViewerViewModel : ObservableObject, IOpenViewe
     private bool _drawingRunning;
     private Task? _closing;
 
+    /// <summary>The document's text, when its plugin gives it (docs/adr/0061); null and the viewer cannot search.</summary>
+    private IPageText? _text;
+
+    /// <summary>Every match of the text in the bar; null until searched, and again once the text or a choice changes.</summary>
+    private FoundMatches<PageFound>? _matches;
+
+    /// <summary>The search that is running; a newer one, Esc or closing cancels it.</summary>
+    private CancellationTokenSource? _finding;
+
+    /// <summary>Searches not ended yet: closing waits for them before it lets the document go.</summary>
+    private readonly List<Task> _searches = [];
+
     public PageViewerViewModel(IPageDocument document, string name, string location, IReadOnlyList<string> moduleIds, RowFormat format, Action<PageViewerViewModel> closed)
     {
         _document = document;
@@ -49,7 +62,143 @@ internal sealed partial class PageViewerViewModel : ObservableObject, IOpenViewe
         Pages = document.Pages;
         SizeText = format.Size(document.Length);
         PositionText = format.Strings.ViewerPagesPosition(1, Pages.Count);
+        _text = document as IPageText;
+        Find = new FindBarViewModel(format.Strings);
+        Find.Requested += (_, forward) => _ = FindAsync(forward);
+        Find.StopRequested += (_, _) => StopFinding();
+        Find.Cleared += (_, _) =>
+        {
+            _matches = null;
+            Found = null;
+        };
     }
+
+    /// <summary>A search ended on <see cref="Found"/>: the window brings it into view.</summary>
+    public event EventHandler? FoundShown;
+
+    /// <summary>What to find in the document, and what the last search said (docs/adr/0061).</summary>
+    public FindBarViewModel Find { get; }
+
+    /// <summary>Whether the document's plugin gives its text: a document of scanned pages, or an older plugin, does not.</summary>
+    public bool CanFind => _text is not null;
+
+    /// <summary>The match shown; null when there is none.</summary>
+    [ObservableProperty]
+    public partial PageFound? Found { get; private set; }
+
+    /// <summary>The page in view, from 0: the first search starts there.</summary>
+    public int CurrentPage { get; private set; }
+
+    /// <summary>
+    /// Goes to the next match, or the previous one. The first time, every page's text is read and searched at once,
+    /// off the UI thread, so the bar can say "3 of 12"; pages are read between the ones being drawn, through the same
+    /// lock, and none is kept: only the matches and where they are.
+    /// </summary>
+    internal Task FindAsync(bool forward)
+    {
+        Task finding = FindCoreAsync(forward);
+        lock (_searches)
+        {
+            _searches.Add(finding);
+        }
+
+        _ = finding.ContinueWith(
+            done =>
+            {
+                lock (_searches)
+                {
+                    _searches.Remove(done);
+                }
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        return finding;
+    }
+
+    private async Task FindCoreAsync(bool forward)
+    {
+        if (_closing is not null || _text is not { } text || !Find.TryMatcher(out ContentMatcher matcher))
+        {
+            return;
+        }
+
+        if (_matches is null)
+        {
+            StopFinding();
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+            _finding = stop;
+            Find.Searching(true);
+            int count = Pages.Count;
+            CancellationToken token = stop.Token;
+            List<PageFound>? all = await Task.Run(() => CollectAsync(text, count, matcher, token));
+            if (_finding != stop)
+            {
+                return;   // a newer search took over, or the viewer closed
+            }
+
+            _finding = null;
+            Find.Searching(false);
+            if (all is null || _closing is not null)
+            {
+                Find.Say(null);
+                return;
+            }
+
+            _matches = new FoundMatches<PageFound>(all);
+        }
+
+        if (_matches.Count == 0)
+        {
+            Found = null;
+            Find.Say(Strings.ViewerFindNotFound, warning: true);
+            return;
+        }
+
+        int first = 0;
+        while (first < _matches.Count && _matches[first].Page < CurrentPage)
+        {
+            first++;
+        }
+
+        bool wrapped = _matches.Step(forward, first);
+        Found = _matches[_matches.Current];
+        Find.Say(_matches.Position(Strings, wrapped, forward));
+        FoundShown?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Every match, page by page; null when cancelled. A page whose text cannot be read has none.</summary>
+    private static async Task<List<PageFound>?> CollectAsync(IPageText text, int pages, ContentMatcher matcher, CancellationToken cancellationToken)
+    {
+        var found = new List<PageFound>();
+        for (int page = 0; page < pages; page++)
+        {
+            switch (await text.ReadTextAsync(page, cancellationToken))
+            {
+                case PageText read:
+                    int from = 0;
+                    while (matcher.TryFindNext(read.Text, from, out TextMatch match))
+                    {
+                        int length = Math.Min(match.Length, read.Boxes.Length - match.Start);
+                        PageTextBox[] boxes = length > 0 ? TextLineBoxes.Merge(read.Boxes.Span.Slice(match.Start, length)) : [];
+                        found.Add(new PageFound(page, match.Start, match.Length, boxes));
+                        from = match.Start + match.Length;
+                    }
+
+                    break;
+                case Unreadable:
+                case Failed:
+                    break;
+                case Cancelled:
+                    return null;
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Stops the search that is running: it looks at the token between pages.</summary>
+    private void StopFinding() => _finding?.Cancel();
 
     /// <summary>A page was drawn: the view draws again.</summary>
     public event EventHandler? PageArrived;
@@ -111,7 +260,11 @@ internal sealed partial class PageViewerViewModel : ObservableObject, IOpenViewe
     }
 
     /// <summary>The page at the middle of the view, from 0.</summary>
-    public void ShowPosition(int page) => PositionText = Strings.ViewerPagesPosition(page + 1, Pages.Count);
+    public void ShowPosition(int page)
+    {
+        CurrentPage = page;
+        PositionText = Strings.ViewerPagesPosition(page + 1, Pages.Count);
+    }
 
     /// <summary>The view's zoom, as a fraction of the actual size.</summary>
     public void ShowZoom(double zoom) => ZoomText = Strings.ViewerImageZoom(zoom);
@@ -171,6 +324,16 @@ internal sealed partial class PageViewerViewModel : ObservableObject, IOpenViewe
         await _stop.CancelAsync();
         _wanted.Clear();
         await _drawing;
+        Task[] searches;
+        lock (_searches)
+        {
+            searches = [.. _searches];
+        }
+
+        await Task.WhenAll(searches);   // a search reads the document: it ends, cancelled, before the document goes
+        _finding?.Dispose();             // none is left running: each search disposed its own already, a second time is harmless
+        _finding = null;
+        _text = null;
         if (_document is { } document)
         {
             // On the pool: closing waits on the process-wide PDFium lock, maybe behind another window's page.

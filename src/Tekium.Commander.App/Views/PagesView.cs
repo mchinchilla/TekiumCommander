@@ -70,11 +70,31 @@ internal sealed class PagesView : Control
     private double _viewportWidth;
     private int _currentPage;
 
+    /// <summary>The match a search found (docs/adr/0061): marked over its page.</summary>
+    public static readonly StyledProperty<PageFound?> FoundProperty =
+        AvaloniaProperty.Register<PagesView, PageFound?>(nameof(Found));
+
+    /// <summary>What marks the match: drawn over the page's text, so translucent.</summary>
+    public static readonly StyledProperty<IBrush?> MarkBrushProperty =
+        AvaloniaProperty.Register<PagesView, IBrush?>(nameof(MarkBrush));
+
     static PagesView()
     {
-        AffectsRender<PagesView>(SourceProperty);
+        AffectsRender<PagesView>(SourceProperty, FoundProperty, MarkBrushProperty);
         FocusableProperty.OverrideDefaultValue<PagesView>(true);
         ClipToBoundsProperty.OverrideDefaultValue<PagesView>(true);
+    }
+
+    public PageFound? Found
+    {
+        get => GetValue(FoundProperty);
+        set => SetValue(FoundProperty, value);
+    }
+
+    public IBrush? MarkBrush
+    {
+        get => GetValue(MarkBrushProperty);
+        set => SetValue(MarkBrushProperty, value);
     }
 
     public PageViewerViewModel? Source
@@ -205,6 +225,14 @@ internal sealed class PagesView : Control
                     context.DrawImage(drawn.Bitmap, new Rect(drawn.Bitmap.Size), page);
                 }
 
+                if (Found is { } found && found.Page == i && MarkBrush is { } mark)
+                {
+                    foreach (PageTextBox box in found.Boxes)
+                    {
+                        context.FillRectangle(mark, OnPage(page, box));
+                    }
+                }
+
                 context.DrawRectangle(null, Edge, page);
             }
         }
@@ -316,6 +344,37 @@ internal sealed class PagesView : Control
         Top = SlotStart(anchorPage) + (anchorFraction * (tops[anchorPage + 1] - tops[anchorPage]));
         Left = _left;
         InvalidateVisual();
+    }
+
+    /// <summary>
+    /// Scrolls so <paramref name="box"/>, in points on page <paramref name="index"/>, shows: a third of the way down when
+    /// it was out of view, and sideways only when the pages are wider than the view and it is off to a side.
+    /// </summary>
+    public void Reveal(int index, PageTextBox box)
+    {
+        if (Source is not { } source || index < 0 || index >= source.Pages.Count || _tops.Length < 2)
+        {
+            return;
+        }
+
+        Rect page = PageRect(source.Pages[index], index);
+        Rect mark = OnPage(page, box);
+        if (mark.Top < 0 || mark.Bottom > Bounds.Height)
+        {
+            Top += mark.Top - (Bounds.Height / 3);
+        }
+
+        if (mark.Left < 0 || mark.Right > Bounds.Width)
+        {
+            Left += mark.Left - (Bounds.Width / 3);
+        }
+    }
+
+    /// <summary><paramref name="box"/>, in points on a page, where it is in the view with the page drawn at <paramref name="page"/>.</summary>
+    private Rect OnPage(Rect page, PageTextBox box)
+    {
+        double scale = Zoom * PixelsPerPoint;
+        return new Rect(page.X + (box.Left * scale), page.Y + (box.Top * scale), (box.Right - box.Left) * scale, (box.Bottom - box.Top) * scale);
     }
 
     /// <summary>Where page <paramref name="index"/>'s slot starts: the gap above it, so the page shows with its margin.</summary>

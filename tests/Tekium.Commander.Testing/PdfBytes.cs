@@ -13,21 +13,42 @@ public static class PdfBytes
     public static byte[] Pages(params (double Width, double Height, int Rotate)[] pages)
     {
         ArgumentNullException.ThrowIfNull(pages);
+        var withText = new (double, double, int, (double, double, string)[])[pages.Length];
+        for (int i = 0; i < pages.Length; i++)
+        {
+            withText[i] = (pages[i].Width, pages[i].Height, pages[i].Rotate, []);
+        }
+
+        return Text(withText);
+    }
+
+    /// <summary>
+    /// Pages as <see cref="Pages"/> draws them, with lines of Helvetica 12 pt over the colours: each at a point from the
+    /// page's bottom left corner, in PDF units. The text is ASCII, written as a PDF string.
+    /// </summary>
+    public static byte[] Text(params (double Width, double Height, int Rotate, (double X, double Y, string Text)[] Lines)[] pages)
+    {
+        ArgumentNullException.ThrowIfNull(pages);
         var objects = new List<string>
         {
             "<< /Type /Catalog /Pages 2 0 R >>",
             string.Empty,   // the page tree, once the kids are numbered
         };
         var kids = new StringBuilder();
-        foreach ((double width, double height, int rotate) in pages)
+        foreach ((double width, double height, int rotate, (double X, double Y, string Text)[] lines) in pages)
         {
             int pageNumber = objects.Count + 1;
-            string content = string.Create(
+            var content = new StringBuilder(string.Create(
                 CultureInfo.InvariantCulture,
-                $"0 0 1 rg 0 0 {width / 2} {height} re f 1 0 0 rg {width / 2} 0 {width / 2} {height} re f");
+                $"0 0 1 rg 0 0 {width / 2} {height} re f 1 0 0 rg {width / 2} 0 {width / 2} {height} re f"));
+            foreach ((double x, double y, string text) in lines)
+            {
+                content.Append(string.Create(CultureInfo.InvariantCulture, $" 0 g BT /F1 12 Tf {x} {y} Td ({text}) Tj ET"));
+            }
+
             objects.Add(string.Create(
                 CultureInfo.InvariantCulture,
-                $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Rotate {rotate} /Contents {pageNumber + 1} 0 R >>"));
+                $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Rotate {rotate} /Contents {pageNumber + 1} 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>"));
             objects.Add(string.Create(CultureInfo.InvariantCulture, $"<< /Length {content.Length} >>\nstream\n{content}\nendstream"));
             kids.Append(CultureInfo.InvariantCulture, $"{pageNumber} 0 R ");
         }

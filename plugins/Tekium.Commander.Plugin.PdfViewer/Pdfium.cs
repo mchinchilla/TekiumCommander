@@ -65,6 +65,26 @@ internal static partial class Pdfium
     [LibraryImport(Library, EntryPoint = "FPDF_RenderPageBitmap")]
     public static partial void RenderPageBitmap(nint bitmap, nint page, int startX, int startY, int sizeX, int sizeY, int rotate, int flags);
 
+    /// <summary>Maps a point of the page (PDF units, bottom left origin) to the pixels of a page drawn at a size.</summary>
+    [LibraryImport(Library, EntryPoint = "FPDF_PageToDevice")]
+    public static unsafe partial int PageToDevice(nint page, int startX, int startY, int sizeX, int sizeY, int rotate, double pageX, double pageY, int* deviceX, int* deviceY);
+
+    [LibraryImport(Library, EntryPoint = "FPDFText_LoadPage")]
+    public static partial nint TextLoadPage(nint page);
+
+    [LibraryImport(Library, EntryPoint = "FPDFText_ClosePage")]
+    public static partial void TextClosePage(nint textPage);
+
+    [LibraryImport(Library, EntryPoint = "FPDFText_CountChars")]
+    public static partial int TextCountChars(nint textPage);
+
+    /// <summary>A character as a code point; PDFium counts characters, not UTF-16 units.</summary>
+    [LibraryImport(Library, EntryPoint = "FPDFText_GetUnicode")]
+    public static partial uint TextGetUnicode(nint textPage, int index);
+
+    [LibraryImport(Library, EntryPoint = "FPDFText_GetCharBox")]
+    public static unsafe partial int TextGetCharBox(nint textPage, int index, double* left, double* right, double* bottom, double* top);
+
     /// <summary>FS_SIZEF.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct SizeF

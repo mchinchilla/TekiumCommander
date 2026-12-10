@@ -9,9 +9,11 @@
         Width="900" Height="900" MinWidth="360" MinHeight="240"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource TcInkBrush}">
-  <!-- Pages of a document (docs/adr/0037 §4). Not modal: several can be open. Esc, F3 or F10 close it. The pages are
+  <!-- Pages of a document (docs/adr/0037 §4). Not modal: several can be open. Esc, F3 or F10 close it; F7 or
+       Ctrl+F finds text in its pages when its plugin gives the text (docs/adr/0061), and F3 is then Find next. The pages are
        never mirrored: they are the file's content; the footer around them follows the interface's direction. -->
   <DockPanel>
+    <views:FindBar Name="Bar" DockPanel.Dock="Top" DataContext="{Binding Find}" />
     <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" BorderBrush="{StaticResource TcHairlineBrush}"
             BorderThickness="0,1,0,0" Padding="12,6">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="18">
@@ -30,7 +32,8 @@
       </StackPanel>
     </Border>
     <Grid ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
-      <views:PagesView Name="Pages" Source="{Binding}" FlowDirection="LeftToRight" />
+      <views:PagesView Name="Pages" Source="{Binding}" FlowDirection="LeftToRight"
+                       Found="{Binding Found}" MarkBrush="{StaticResource TcFindBrush}" />
       <ScrollBar Grid.Column="1" Orientation="Vertical" AllowAutoHide="False"
                  Maximum="{Binding #Pages.MaxTop}" ViewportSize="{Binding #Pages.ViewportHeight}"
                  SmallChange="48" LargeChange="{Binding #Pages.ViewportHeight}"

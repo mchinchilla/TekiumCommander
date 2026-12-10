@@ -108,7 +108,25 @@ Tres hechos del código deciden el diseño:
 - Una coincidencia en las notas se selecciona en el panel de notas, con el color de la búsqueda.
 - Ir a una coincidencia lleva a su lámina. Con mucho zoom, la palabra puede quedar fuera de la parte visible.
 
-### 8. Desde Alt+F7
+### 8. PDF: el contrato pasa a 0.18 con una interfaz opcional
+
+- El contrato solo le pedía al documento paginado dibujar páginas como imagen. Se agrega **`IPageText`**, una interfaz
+  **opcional**: `ReadTextAsync(página)` devuelve `PageText`, el texto de la página y, por cada unidad UTF-16, la caja
+  (`PageTextBox`) donde se dibuja, en puntos desde la esquina superior izquierda de la página tal como la dibuja
+  `RenderAsync`. El resultado es una union (`PageTextResult`: texto, ilegible, falló, cancelado).
+- Es un cambio aditivo: un documento que no la implementa sigue mostrándose igual, solo que sin búsqueda (F7 no hace
+  nada). Contrato 0.18 (ADR 0007).
+- El plugin de PDF la implementa con las funciones de texto de PDFium (`FPDFText_*`), bajo el mismo candado que el
+  dibujo. Las cajas se pasan a la página dibujada con `FPDF_PageToDevice`, así que una página girada (`/Rotate`) o
+  con otro origen se marca bien. Un carácter fuera del plano básico ocupa dos unidades y lleva la misma caja en las dos.
+- La primera búsqueda lee el texto de **todas** las páginas fuera del hilo de la interfaz y guarda solo las
+  coincidencias con sus rectángulos, no el texto. Entre página y página se pueden dibujar otras y se puede cancelar.
+  Cerrar el visor espera a que la búsqueda termine antes de cerrar el documento.
+- `TextLineBoxes` (núcleo, con pruebas) une las cajas de los caracteres de una coincidencia en un rectángulo por
+  línea. La vista los pinta translúcidos sobre la página y la desplaza hasta la primera línea.
+- Una página escaneada no tiene texto: no se encuentra nada en ella. No hay reconocimiento de caracteres (OCR).
+
+### 9. Desde Alt+F7
 
 - F3 sobre un resultado de una búsqueda **por texto** abre el visor (de texto o de Markdown) con la barra ya puesta (texto y opciones de esa
   búsqueda) y en la primera coincidencia. El teclado queda en el archivo: F3 sigue a la siguiente.
@@ -144,4 +162,5 @@ de búsqueda propia en el documento.
 - En una línea de más de 65 536 caracteres, lo que pasa de ahí no se busca.
 - El ancho desplazable se calcula por número de caracteres (ADR 0035). En una línea larga de caracteres anchos (CJK),
   una coincidencia muy a la derecha puede quedar fuera de alcance.
-- PDF: pendiente. Imágenes: no aplica.
+- PDF: la búsqueda lee todas las páginas la primera vez; en un documento de miles de páginas tarda. No se midió.
+- Imágenes: no aplica.
