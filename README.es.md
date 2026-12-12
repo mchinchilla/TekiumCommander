@@ -67,7 +67,8 @@ Las instrucciones paso a paso para cada sistema están en la página
 - **Una sola cola de operaciones.** Copiar, mover, borrar y crear carpetas, con progreso, cancelación, resolución de
   conflictos y deshacer. Una copia masiva con conflictos nunca pierde un archivo.
 - **Comparar por contenido.** Ctrl/⌘+Mayús+D compara dos archivos byte a byte, en el disco, dentro de un archivo
-  comprimido o por SFTP, y dice si son idénticos o desde qué byte difieren.
+  comprimido o por SFTP, y dice si son idénticos o desde qué byte difieren. Dos archivos de texto distintos se abren
+  lado a lado, con las líneas que cambiaron marcadas; F8 y Mayús+F8 van de una diferencia a otra.
 - **Comparar directorios.** Mayús+F2, como en Total Commander, marca en los dos paneles los archivos que están en un
   solo lado y el más nuevo de cada par, listos para copiar con F5. Alt+Mayús+F2 además lee los archivos del mismo
   tamaño y deja sin marcar los idénticos.
@@ -129,7 +130,7 @@ wiki.
 | Ctrl/⌘+Z | Deshacer |
 | Alt+F5 · Alt+F9 | Empaquetar · Desempaquetar |
 | Alt+Mayús+F9 | Probar archivos comprimidos |
-| Ctrl/⌘+Mayús+D | Comparar dos archivos por contenido (dos marcados, o uno en cada panel) |
+| Ctrl/⌘+Mayús+D | Comparar dos archivos por contenido (dos marcados, o uno en cada panel); los de texto, lado a lado |
 | Mayús+F2 | Comparar directorios: marca los archivos de un solo lado o más nuevos |
 | Alt+Mayús+F2 | Comparar directorios por contenido: lo mismo, leyendo los archivos del mismo tamaño |
 | Ctrl/⌘+R | Recargar (el disco local ya se actualiza solo; útil en SFTP y unidades de red) |

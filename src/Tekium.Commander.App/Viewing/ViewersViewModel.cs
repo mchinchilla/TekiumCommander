@@ -47,9 +47,79 @@ internal sealed class ViewersViewModel(ModuleCatalog catalog, RowFormat format)
         };
     }
 
+    /// <summary>
+    /// Opens <paramref name="left"/> and <paramref name="right"/> side by side, their lines compared (docs/adr/0064);
+    /// null when either does not open as text. The caller shows the viewer and closes it through it.
+    /// </summary>
+    public async Task<DiffViewerViewModel?> OpenDiffAsync(VfsPath left, VfsPath right, CancellationToken cancellationToken = default)
+    {
+        if (await OpenTextAsync(left, cancellationToken) is not { } leftOpened)
+        {
+            return null;
+        }
+
+        if (await OpenTextAsync(right, cancellationToken) is not { } rightOpened)
+        {
+            await leftOpened.Document.DisposeAsync();
+            return null;
+        }
+
+        var modules = new List<string>(leftOpened.ModuleIds);
+        foreach (string id in rightOpened.ModuleIds)
+        {
+            if (!modules.Contains(id))
+            {
+                modules.Add(id);
+            }
+        }
+
+        var viewer = new DiffViewerViewModel(
+            leftOpened.Document, rightOpened.Document, NameOf(left), VfsPaths.Display(left), NameOf(right), VfsPaths.Display(right),
+            modules, format, closed => _open.Remove(closed));
+        _open.Add(viewer);
+        viewer.Start();
+        return viewer;
+    }
+
+    /// <summary>A file's lines and the modules holding them; null when it does not open as text.</summary>
+    private async Task<(ITextDocument Document, IReadOnlyList<string> ModuleIds)?> OpenTextAsync(VfsPath path, CancellationToken cancellationToken)
+    {
+        ViewResult result = await Task.Run(() => _viewing.OpenAsTextAsync(path, cancellationToken).AsTask(), cancellationToken);
+        return result switch
+        {
+            ViewOpened { Content.Value: TextView text } opened => (text.Document, opened.ModuleIds),
+            ViewOpened opened => await LetGoAsync(opened),
+            NoViewer or NoProvider or NotFound or NotAFile or Denied or Locked or Unreadable or Unavailable or Failed or Cancelled => null,
+        };
+    }
+
+    /// <summary>Never happens: opening as text gives only text; anything else is disposed and not shown.</summary>
+    private static async Task<(ITextDocument, IReadOnlyList<string>)?> LetGoAsync(ViewOpened opened)
+    {
+        switch (opened.Content)
+        {
+            case ImageView image:
+                await image.Document.DisposeAsync();
+                break;
+            case PageView pages:
+                await pages.Document.DisposeAsync();
+                break;
+            case TextView text:
+                await text.Document.DisposeAsync();
+                break;
+            case RichTextView or SheetView or SlideView:
+                break;
+        }
+
+        return null;
+    }
+
+    private static string NameOf(VfsPath path) =>
+        VfsPaths.TryGetParent(path, out _, out string? child) && child is not null ? child : path.Path;
+
     private ViewerOpening Show(ViewOpened opened, VfsPath path)
     {
-        string name = VfsPaths.TryGetParent(path, out _, out string? child) && child is not null ? child : path.Path;
+        string name = NameOf(path);
         string location = VfsPaths.Display(path);
         // The viewer goes to the window with the result, and the window closes it.
 #pragma warning disable CA2000

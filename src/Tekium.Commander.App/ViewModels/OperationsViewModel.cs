@@ -48,6 +48,12 @@ internal sealed partial class OperationsViewModel : ObservableObject
     /// <summary>Set by the window once it exists; tests script it. Without it nothing that needs an answer runs.</summary>
     public IOperationPrompts? Prompts { get; set; }
 
+    /// <summary>
+    /// Shows two files that differ side by side, line by line (docs/adr/0064); false when either is not text, and the
+    /// comparison says what it found instead. Set by the window; nothing until set.
+    /// </summary>
+    public Func<VfsPath, VfsPath, Task<bool>>? OpenDiff { get; set; }
+
     [ObservableProperty]
     public partial bool IsBusy { get; private set; }
 
@@ -467,6 +473,16 @@ internal sealed partial class OperationsViewModel : ObservableObject
             }
 
             return;   // stopped before it knew: nothing to say
+        }
+
+        bool differs = comparison switch
+        {
+            DifferentSize or DifferentContent => true,
+            SameContent or ComparisonFailed or ComparisonCancelled => false,
+        };
+        if (differs && OpenDiff is { } openDiff && await openDiff(pair.Left, pair.Right))
+        {
+            return;   // the lines show where they differ: more than the first byte that does
         }
 
         string verdict = comparison switch

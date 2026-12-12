@@ -1,0 +1,54 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:viewing="using:Tekium.Commander.App.Viewing"
+        xmlns:views="using:Tekium.Commander.App.Views"
+        x:Class="Tekium.Commander.App.Views.DiffViewerWindow"
+        x:DataType="viewing:DiffViewerViewModel"
+        x:CompileBindings="True"
+        Title="{Binding Title}"
+        Width="1280" Height="760" MinWidth="480" MinHeight="200"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource TcInkBrush}"
+        FontFeatures="-calt, -liga, -dlig">
+  <!-- Two text files side by side, read-only (docs/adr/0064). Not modal. Esc or F10 close it; F8 or Alt+Down go to the
+       next difference, Shift+F8 or Alt+Up to the previous one. The left file stays on the left whatever the
+       interface's direction, as the panels it came from: the columns, and the text in them, run left to right. -->
+  <DockPanel>
+    <!-- Above each column, its file: name, then encoding; the place in the tooltip. -->
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*" Background="{StaticResource TcPanelBrush}" FlowDirection="LeftToRight">
+      <Grid ColumnDefinitions="*,Auto" Margin="12,6" ToolTip.Tip="{Binding Left.Location}">
+        <TextBlock Text="{Binding Left.Name}" FontFamily="{StaticResource TcMonoFont}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="1" Text="{Binding Left.EncodingName}" FontFamily="{StaticResource TcMonoFont}" Foreground="{StaticResource TcMutedBrush}" Margin="12,0,12,0" />
+      </Grid>
+      <Grid Grid.Column="1" ColumnDefinitions="*,Auto" Margin="12,6" ToolTip.Tip="{Binding Right.Location}">
+        <TextBlock Text="{Binding Right.Name}" FontFamily="{StaticResource TcMonoFont}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="1" Text="{Binding Right.EncodingName}" FontFamily="{StaticResource TcMonoFont}" Foreground="{StaticResource TcMutedBrush}" Margin="12,0,12,0" />
+      </Grid>
+    </Grid>
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" BorderBrush="{StaticResource TcHairlineBrush}"
+            BorderThickness="0,1,0,0" Padding="12,6">
+      <TextBlock Text="{Binding StatusText}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </Border>
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" Padding="12,6" IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <PathIcon Data="{StaticResource TcWarningGlyph}" Width="14" Height="14" Foreground="{StaticResource TcWarningBrush}" />
+        <TextBlock Text="{Binding Problem}" Foreground="{StaticResource TcWarningBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="*,Auto" Background="{StaticResource TcFieldBrush}" FlowDirection="LeftToRight">
+      <views:DiffLinesView Name="Lines" Source="{Binding}" Margin="0,8"
+                           FontFamily="{StaticResource TcMonoFont}" FontSize="13"
+                           Foreground="#E6E7EB" GutterForeground="{StaticResource TcMutedBrush}"
+                           ChangedBrush="{StaticResource TcDiffChangedBrush}" ChangedTextBrush="{StaticResource TcDiffChangedTextBrush}"
+                           DeletedBrush="{StaticResource TcDiffDeletedBrush}" InsertedBrush="{StaticResource TcDiffInsertedBrush}"
+                           EmptyBrush="{StaticResource TcHairlineBrush}" />
+      <ScrollBar Grid.Column="1" Orientation="Vertical" AllowAutoHide="False"
+                 Maximum="{Binding #Lines.MaxTopLine}" ViewportSize="{Binding #Lines.VisibleLines}"
+                 SmallChange="1" LargeChange="{Binding #Lines.VisibleLines}"
+                 Value="{Binding #Lines.TopLine, Mode=TwoWay}" />
+      <ScrollBar Grid.Row="1" Orientation="Horizontal" AllowAutoHide="False"
+                 Maximum="{Binding #Lines.MaxLeftOffset}" ViewportSize="{Binding #Lines.TextWidth}"
+                 Value="{Binding #Lines.LeftOffset, Mode=TwoWay}" />
+    </Grid>
+  </DockPanel>
+</Window>

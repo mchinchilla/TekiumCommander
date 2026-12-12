@@ -162,6 +162,48 @@ public sealed class CompareContentTests : IDisposable
     });
 
     [Fact]
+    public Task FilesThatDifferGoToTheDiffWhenItOpens() => UiThread.Run(async () =>
+    {
+        // docs/adr/0064: the lines show more than the first byte that differs; no dialog besides.
+        await ShowAsync();
+        var asked = new List<(string, string)>();
+        _operations.OpenDiff = (left, right) =>
+        {
+            asked.Add((left.Path, right.Path));
+            return Task.FromResult(true);
+        };
+        Mark(_left, "a.txt");
+        Mark(_left, "b.txt");
+
+        await _operations.CompareContentAsync(_left, _right);
+
+        Assert.Equal([("/one/a.txt", "/one/b.txt")], asked);
+        Assert.Empty(_prompts.CompareResults);
+    });
+
+    [Fact]
+    public Task WhenTheDiffDoesNotOpenOrTheFilesAreTheSameTheDialogSaysIt() => UiThread.Run(async () =>
+    {
+        await ShowAsync();
+        int asked = 0;
+        _operations.OpenDiff = (_, _) =>
+        {
+            asked++;
+            return Task.FromResult(false);   // not text
+        };
+        Select(_left, "a.txt");   // its namesake in the other panel: the same bytes
+
+        await _operations.CompareContentAsync(_left, _right);
+        Mark(_left, "a.txt");
+        Mark(_left, "b.txt");
+        await _operations.CompareContentAsync(_left, _right);
+
+        Assert.Equal(1, asked);   // only for the pair that differs
+        Assert.Equal(2, _prompts.CompareResults.Count);
+        Assert.Equal("The files differ from offset 0 (0x0).", _prompts.CompareResults[1][2]);
+    });
+
+    [Fact]
     public Task CtrlShiftDComparesFromTheWindow() => UiThread.Run(async () =>
     {
         using var harness = new WindowHarness(_fs, _fs.Path("/one"));

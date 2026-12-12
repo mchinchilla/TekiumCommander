@@ -1719,3 +1719,37 @@ msgid "Done in {0} ms"
 msgid_plural "Done in {0} ms"
 msgstr[0] "Terminado en {0} ms"
 msgstr[1] "Terminado en {0} ms"
+
+#. Diff viewer (docs/adr/0064): window title, the two file names. {0} left, {1} right
+msgctxt "diff.title"
+msgid "{0} ↔ {1}"
+msgstr "{0} ↔ {1}"
+
+#. Diff viewer footer while the lines of both files are being read and compared
+msgctxt "diff.status.comparing"
+msgid "Comparing lines…"
+msgstr "Comparando líneas…"
+
+#. Diff viewer footer: runs of lines that differ between the two files
+msgctxt "diff.status.changes"
+msgid "{0} difference"
+msgid_plural "{0} differences"
+msgstr[0] "{0} diferencia"
+msgstr[1] "{0} diferencias"
+
+#. Diff viewer footer: the bytes differ but every line is the same (line breaks or encoding differ)
+msgctxt "diff.status.only_breaks"
+msgid "Same lines: the files differ only in their line breaks or encoding."
+msgstr "Mismas líneas: los archivos solo difieren en los saltos de línea o la codificación."
+
+#. Diff viewer: two large files with little in common; the comparison stopped looking for the shortest answer
+msgctxt "diff.approximate"
+msgid "Too different to find the fewest changes: part of it is shown as one block replaced."
+msgstr "Demasiado distintos para hallar el mínimo de cambios: una parte se muestra como un solo bloque reemplazado."
+
+#. Diff viewer: one file has too many lines to compare. {0} the limit, {1} the file's name
+msgctxt "diff.too_large"
+msgid "{1} has more than {0} line: too many to compare."
+msgid_plural "{1} has more than {0} lines: too many to compare."
+msgstr[0] "{1} tiene más de {0} línea: demasiadas para comparar."
+msgstr[1] "{1} tiene más de {0} líneas: demasiadas para comparar."

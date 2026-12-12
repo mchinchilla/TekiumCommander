@@ -52,6 +52,12 @@
   <SolidColorBrush x:Key="TcMutedBrush" Color="#8A8D99" />
   <!-- Behind the text a viewer's search found (docs/adr/0061): the accent, thin enough for the text over it to read. -->
   <SolidColorBrush x:Key="TcFindBrush" Color="{StaticResource TcAccent}" Opacity="0.38" />
+  <!-- Diff viewer (docs/adr/0064): tints thin enough for the text over them to read; the part of a line that changed
+       is marked twice as strong. Amber for changed, red for only on the left, green for only on the right. -->
+  <SolidColorBrush x:Key="TcDiffChangedBrush" Color="#F59E0B" Opacity="0.13" />
+  <SolidColorBrush x:Key="TcDiffChangedTextBrush" Color="#F59E0B" Opacity="0.34" />
+  <SolidColorBrush x:Key="TcDiffDeletedBrush" Color="#F87171" Opacity="0.16" />
+  <SolidColorBrush x:Key="TcDiffInsertedBrush" Color="#34D399" Opacity="0.15" />
   <!-- Toolbar (docs/adr/0033): one 24-unit grid, filled shapes with even-odd holes, like the glyphs above. Back and
        forward point along the reading direction: RTL mirrors them with the rest of the window. -->
   <StreamGeometry x:Key="TcBackGlyph">M3,12 L10,5 L10,9.5 L21,9.5 L21,14.5 L10,14.5 L10,19 Z</StreamGeometry>

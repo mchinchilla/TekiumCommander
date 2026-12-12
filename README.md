@@ -65,7 +65,8 @@ Step-by-step instructions for each system are in the wiki's
 - **One operations queue.** Copy, move, delete and create folders, with progress, cancellation, conflict resolution
   and undo. Bulk copies with conflicts never lose a file.
 - **Compare by content.** Ctrl/⌘+Shift+D compares two files byte for byte, on disk, inside archives or over SFTP, and
-  says whether they are identical or from which byte they differ.
+  says whether they are identical or from which byte they differ. Two text files that differ open side by side, the
+  lines that changed marked; F8 and Shift+F8 go from one difference to the next.
 - **Compare folders.** Shift+F2, as in Total Commander, marks in both panels the files on one side only and the newer
   of each pair, ready to copy with F5. Alt+Shift+F2 also reads the files of the same size, and leaves out the ones that
   are identical.
@@ -122,7 +123,7 @@ The essentials. On macOS, ⌘ replaces Ctrl and Alt is the ⌥ Option key. The
 | Ctrl/⌘+Z | Undo |
 | Alt+F5 · Alt+F9 | Pack · Unpack |
 | Alt+Shift+F9 | Test archives |
-| Ctrl/⌘+Shift+D | Compare two files by content (two marked, or one in each panel) |
+| Ctrl/⌘+Shift+D | Compare two files by content (two marked, or one in each panel); text files side by side |
 | Shift+F2 | Compare folders: mark the files on one side only, or newer |
 | Alt+Shift+F2 | Compare folders by content: the same, reading files of the same size |
 | Ctrl/⌘+R | Reload (local folders update by themselves; useful over SFTP and network drives) |

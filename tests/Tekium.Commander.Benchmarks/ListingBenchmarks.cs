@@ -4,6 +4,7 @@ using BenchmarkDotNet.Attributes;
 using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Listing;
+using Tekium.Commander.Core.Diffing;
 using Tekium.Commander.Core.Listing;
 using Tekium.Commander.FileSystem;
 
@@ -20,6 +21,8 @@ public class ListingBenchmarks
     private VfsPath _path;
     private DirectoryListing? _listing;
     private SortedView? _view;
+    private string[] _diffLeft = [];
+    private string[] _diffRight = [];
 
     [GlobalSetup]
     public void Setup()
@@ -29,6 +32,33 @@ public class ListingBenchmarks
         ListResult result = _provider.ListAsync(_path, CancellationToken.None).AsTask().GetAwaiter().GetResult();
         _listing = ((Listed)result.Value!).Listing;
         _view = SortedView.Create(_listing, SortSpec.ByName, ViewFilter.Default, Spanish);
+
+        // Two versions of a 100 000-line source file: one line in a hundred changed, spread out, a few added and removed.
+        var left = new List<string>(100_000);
+        var right = new List<string>(100_000);
+        for (int i = 0; i < 100_000; i++)
+        {
+            string line = string.Create(CultureInfo.InvariantCulture, $"    var value{i} = Compute(input, {i % 97}); // step {i}");
+            left.Add(line);
+            switch (i % 100)
+            {
+                case 37:
+                    right.Add(line + " changed");
+                    break;
+                case 71 when i % 300 == 71:
+                    break;   // removed
+                case 89 when i % 300 == 189:
+                    right.Add(line);
+                    right.Add("    // a line added");
+                    break;
+                default:
+                    right.Add(line);
+                    break;
+            }
+        }
+
+        _diffLeft = [.. left];
+        _diffRight = [.. right];
     }
 
     [GlobalCleanup]
@@ -52,6 +82,29 @@ public class ListingBenchmarks
     /// </summary>
     [Benchmark]
     public int CompareFolders100k() => FolderComparer.Compare(_listing!, _view!, _listing!, _view!).Same;
+
+    /// <summary>
+    /// The diff viewer's comparison (docs/adr/0064), after the lines are read: each line of both files to its number,
+    /// then the shortest edit script over 100 000 lines with 1% of them changed. On the pool. Reported, no budget.
+    /// </summary>
+    [Benchmark]
+    public int Diff100k()
+    {
+        var ids = new LineIds();
+        int[] left = new int[_diffLeft.Length];
+        for (int i = 0; i < left.Length; i++)
+        {
+            left[i] = ids.Of(_diffLeft[i], cut: false);
+        }
+
+        int[] right = new int[_diffRight.Length];
+        for (int i = 0; i < right.Length; i++)
+        {
+            right[i] = ids.Of(_diffRight[i], cut: false);
+        }
+
+        return LineDiff.Compute(left, right).Hunks.Count;
+    }
 
     /// <summary>A prefix whose first letter no name has: the sort-key lead byte rules every row out.</summary>
     [Benchmark]

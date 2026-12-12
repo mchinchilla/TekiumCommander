@@ -57,6 +57,7 @@ internal sealed partial class MainWindow : Window
         DataContext = viewModel;
         _prompts = new WindowPrompts(this, viewModel.Format) { Asking = viewModel.QuestionOpen };
         viewModel.Operations.Prompts = _prompts;
+        viewModel.Operations.OpenDiff = OpenDiffAsync;
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
         AddHandler(TextInputEvent, OnTextInputTunnel, RoutingStrategies.Tunnel);
         LeftPanel.Activated += (_, _) => viewModel.Activate(viewModel.Left);
@@ -593,6 +594,20 @@ internal sealed partial class MainWindow : Window
             case ViewerNothing:
                 break;
         }
+    }
+
+    /// <summary>Two files that differ, side by side (docs/adr/0064); false when either is not text.</summary>
+    private async Task<bool> OpenDiffAsync(VfsPath left, VfsPath right)
+    {
+        if (_viewModel?.Viewers is not { } viewers || await viewers.OpenDiffAsync(left, right) is not { } diff)
+        {
+            return false;
+        }
+
+        var window = new DiffViewerWindow(diff) { FlowDirection = FlowDirection };
+        WindowLook.CopyShape(this, window);
+        window.Show(this);
+        return true;
     }
 
     /// <summary>Settings over the window; the cursor row has the keyboard again once it closes.</summary>
