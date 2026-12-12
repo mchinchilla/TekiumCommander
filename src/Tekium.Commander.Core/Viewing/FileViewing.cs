@@ -19,7 +19,18 @@ internal sealed class FileViewing(ModuleCatalog catalog)
     /// <param name="path">A file.</param>
     /// <param name="cancellationToken">Cancels the opening.</param>
     /// <returns>The content and who made it, or why there is none. Never throws for I/O outcomes.</returns>
-    public async ValueTask<ViewResult> OpenAsync(VfsPath path, CancellationToken cancellationToken)
+    public ValueTask<ViewResult> OpenAsync(VfsPath path, CancellationToken cancellationToken) => OpenAsync(path, asText: false, cancellationToken);
+
+    /// <summary>
+    /// Opens <paramref name="path"/> as lines of text (docs/adr/0064): the most confident viewer that gives a
+    /// <see cref="TextView"/>, so a Markdown file is read as its lines. A viewer that gives anything else is let go, and
+    /// the next one tried; <see cref="NoViewer"/> when none gives text.
+    /// </summary>
+    /// <param name="path">A file.</param>
+    /// <param name="cancellationToken">Cancels the opening.</param>
+    public ValueTask<ViewResult> OpenAsTextAsync(VfsPath path, CancellationToken cancellationToken) => OpenAsync(path, asText: true, cancellationToken);
+
+    private async ValueTask<ViewResult> OpenAsync(VfsPath path, bool asText, CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested)
         {
@@ -75,15 +86,14 @@ internal sealed class FileViewing(ModuleCatalog catalog)
 
         string name = VfsPaths.TryGetParent(path, out _, out string? child) && child is not null ? child : path.Path;
         var probe = new ViewerProbe(name, head.Length, head.Bytes);
-        RegisteredViewer? best = null;
-        int bestConfidence = 0;
+        // Most confident first; on a tie, the first registered (a stable sort keeps their order).
+        var candidates = new List<(RegisteredViewer Viewer, int Confidence)>(viewers.Count);
         foreach (RegisteredViewer candidate in viewers)
         {
             switch (candidate.Viewer.Match(probe))
             {
-                case Matched matched when matched.Confidence > bestConfidence:
-                    best = candidate;
-                    bestConfidence = matched.Confidence;
+                case Matched matched when matched.Confidence > 0:
+                    candidates.Add((candidate, matched.Confidence));
                     break;
                 case Matched:
                     break;
@@ -92,35 +102,63 @@ internal sealed class FileViewing(ModuleCatalog catalog)
             }
         }
 
-        if (best is not { } chosen)
+        if (candidates.Count == 0)
         {
             return new NoViewer(path);
         }
 
-        if (cancellationToken.IsCancellationRequested)
+        RegisteredViewer[] ordered = [.. candidates.OrderByDescending(c => c.Confidence).Select(c => c.Viewer)];
+        foreach (RegisteredViewer chosen in ordered)
         {
-            return new Cancelled();
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return new Cancelled();
+            }
+
+            OpenViewResult view = await chosen.Viewer.OpenAsync(new ViewerSource(provider, path, probe), cancellationToken).ConfigureAwait(false);
+            bool wanted = !asText || view switch
+            {
+                TextView => true,
+                ImageView or PageView or RichTextView or SheetView or SlideView => false,
+                NotFound or NotAFile or Denied or Locked or Unreadable or Unavailable or Failed or Cancelled => true,   // the answer, as for F3
+            };
+            if (!wanted)
+            {
+                await LetGoAsync(view).ConfigureAwait(false);
+                continue;
+            }
+
+            return view switch
+            {
+                TextView text => new ViewOpened(text, Holders(chosen.ModuleId, path)),
+                ImageView image => new ViewOpened(image, Holders(chosen.ModuleId, path)),
+                PageView pages => new ViewOpened(pages, Holders(chosen.ModuleId, path)),
+                RichTextView rich => new ViewOpened(rich, Holders(chosen.ModuleId, path)),
+                SheetView sheets => new ViewOpened(sheets, Holders(chosen.ModuleId, path)),
+                SlideView slides => new ViewOpened(slides, Holders(chosen.ModuleId, path)),
+                NotFound notFound => notFound,
+                NotAFile notAFile => notAFile,
+                Denied denied => denied,
+                Locked locked => locked,
+                Unreadable unreadable => unreadable,
+                Unavailable unavailable => unavailable,
+                Failed failed => failed,
+                Cancelled cancelled => cancelled,
+            };
         }
 
-        OpenViewResult view = await chosen.Viewer.OpenAsync(new ViewerSource(provider, path, probe), cancellationToken).ConfigureAwait(false);
-        return view switch
-        {
-            TextView text => new ViewOpened(text, Holders(chosen.ModuleId, path)),
-            ImageView image => new ViewOpened(image, Holders(chosen.ModuleId, path)),
-            PageView pages => new ViewOpened(pages, Holders(chosen.ModuleId, path)),
-            RichTextView rich => new ViewOpened(rich, Holders(chosen.ModuleId, path)),
-            SheetView sheets => new ViewOpened(sheets, Holders(chosen.ModuleId, path)),
-            SlideView slides => new ViewOpened(slides, Holders(chosen.ModuleId, path)),
-            NotFound notFound => notFound,
-            NotAFile notAFile => notAFile,
-            Denied denied => denied,
-            Locked locked => locked,
-            Unreadable unreadable => unreadable,
-            Unavailable unavailable => unavailable,
-            Failed failed => failed,
-            Cancelled cancelled => cancelled,
-        };
+        return new NoViewer(path);
     }
+
+    /// <summary>Disposes what a viewer opened when it is not the text asked for.</summary>
+    private static ValueTask LetGoAsync(OpenViewResult view) => view switch
+    {
+        ImageView image => image.Document.DisposeAsync(),
+        PageView pages => pages.Document.DisposeAsync(),
+        TextView text => text.Document.DisposeAsync(),
+        RichTextView or SheetView or SlideView => ValueTask.CompletedTask,   // plain records: nothing held
+        NotFound or NotAFile or Denied or Locked or Unreadable or Unavailable or Failed or Cancelled => ValueTask.CompletedTask,
+    };
 
     /// <summary>The viewer's module, then the module serving each file system the path goes through.</summary>
     private string[] Holders(string viewerModule, VfsPath path)

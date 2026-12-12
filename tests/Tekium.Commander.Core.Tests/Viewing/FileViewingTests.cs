@@ -35,6 +35,53 @@ public sealed class FileViewingTests
     }
 
     [Fact]
+    public async Task AsTextTheMostConfidentViewerThatGivesTextOpensTheFile()
+    {
+        // A Markdown file: the Markdown viewer is surer, but the diff viewer needs its lines (docs/adr/0064).
+        VfsPath path = _files.Add("/notes.md", Encoding.UTF8.GetBytes("# hello"));
+        await using var image = new FakeViewer.EmptyImage();
+        var rich = new FakeViewer(new Matched(80), () => new RichTextView(new RichDocument("Markdown", 7, [])));
+        var picture = new FakeViewer(new Matched(70), () => new ImageView(image));
+        var text = new FakeViewer(new Matched(20));
+        var silent = new FakeViewer(new NoMatch());
+        _catalog.Load(new ViewerModule("rich", rich));
+        _catalog.Load(new ViewerModule("picture", picture));
+        _catalog.Load(new ViewerModule("text", text));
+        _catalog.Load(new ViewerModule("silent", silent));
+
+        ViewResult result = await new FileViewing(_catalog).OpenAsTextAsync(path, CancellationToken.None);
+
+        ViewOpened opened = Assert.IsType<ViewOpened>(result.Value);
+        Assert.IsType<TextView>(opened.Content.Value);
+        Assert.Equal(["text", "files"], opened.ModuleIds);
+        Assert.True(image.Disposed);   // what was opened and is not text is let go
+        Assert.Single(rich.Opened);
+        Assert.Empty(silent.Opened);
+    }
+
+    [Fact]
+    public async Task AsTextWithNoViewerGivingTextIsNoViewer()
+    {
+        VfsPath path = _files.Add("/notes.md", Encoding.UTF8.GetBytes("# hello"));
+        _catalog.Load(new ViewerModule("rich", new FakeViewer(new Matched(80), () => new RichTextView(new RichDocument("Markdown", 7, [])))));
+
+        ViewResult result = await new FileViewing(_catalog).OpenAsTextAsync(path, CancellationToken.None);
+
+        Assert.Equal(new NoViewer(path), result.Value);
+    }
+
+    [Fact]
+    public async Task AsTextAFailureOfTheViewerIsTheAnswer()
+    {
+        VfsPath path = _files.Add("/notes.txt", Encoding.UTF8.GetBytes("hello"));
+        _catalog.Load(new ViewerModule("text", new FakeViewer(new Matched(60), () => new Denied(path))));
+
+        ViewResult result = await new FileViewing(_catalog).OpenAsTextAsync(path, CancellationToken.None);
+
+        Assert.Equal(new Denied(path), result.Value);
+    }
+
+    [Fact]
     public async Task OnATieTheFirstRegisteredViewerWins()
     {
         VfsPath path = _files.Add("/a.txt", [65]);
