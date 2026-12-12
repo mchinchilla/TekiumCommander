@@ -36,6 +36,9 @@ internal sealed class FolderComparison
     /// <summary>Files on both sides with the same time and size.</summary>
     public int Same { get; set; }
 
+    /// <summary>By content: the pairs of the same size, left unmarked until they are read.</summary>
+    public List<UnsurePair> Unsure { get; } = [];
+
     /// <summary>True when any file was marked.</summary>
     public bool Differs => OnlyLeft + OnlyRight + NewerLeft + NewerRight + SizeDiffers > 0;
 }

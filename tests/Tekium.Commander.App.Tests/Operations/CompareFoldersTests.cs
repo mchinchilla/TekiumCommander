@@ -2,10 +2,12 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Tekium.Commander.Abstractions;
+using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.App.Panels;
 using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.Core.Modules;
+using Tekium.Commander.Core.Transfers;
 using Tekium.Commander.Operations;
 using Tekium.Commander.Operations.Search;
 using Tekium.Commander.Testing;
@@ -167,8 +169,8 @@ public sealed class CompareFoldersTests : IDisposable
         await cut.LoadAsync(Listings.Here);
         await ShowAsync("/one", "/two");
 
-        Assert.Null(PanelViewModel.CompareFolders(_left, cut));
-        Assert.Null(PanelViewModel.CompareFolders(cut, _right));
+        Assert.Null(PanelViewModel.PlanFolders(_left, cut, byContent: false));
+        Assert.Null(PanelViewModel.PlanFolders(cut, _right, byContent: false));
         Assert.Equal(0, _left.MarkedCount);
     });
 
@@ -188,11 +190,11 @@ public sealed class CompareFoldersTests : IDisposable
         provider.Answer(new Listed(Listings.Of(3)));
         await whole.LoadAsync(Listings.Here);
 
-        Assert.Null(PanelViewModel.CompareFolders(early, whole));
+        Assert.Null(PanelViewModel.PlanFolders(early, whole, byContent: false));
 
         full.SetResult(new Listed(Listings.Of(PanelViewModel.ProvisionalMinimum)));
         await early.Completed;
-        Assert.NotNull(PanelViewModel.CompareFolders(early, whole));
+        Assert.NotNull(PanelViewModel.PlanFolders(early, whole, byContent: false));
     });
 
     [Fact]
@@ -208,6 +210,114 @@ public sealed class CompareFoldersTests : IDisposable
 
         Assert.Equal(["Both panels must show a folder read in full to compare them."], Assert.Single(_prompts.Reports));
         Assert.Equal(0, _right.MarkedCount);
+    });
+
+    [Fact]
+    public Task ByContentAPairWithTheSameBytesIsNotMarkedWhateverItsTimes() => UiThread.Run(async () =>
+    {
+        _fs.AddFile("/one/touched.txt", "same bytes", Noon + 600 * Second);   // newer, but a copy of the other
+        _fs.AddFile("/two/touched.txt", "same bytes", Noon);
+        await ShowAsync("/one", "/two");
+
+        await _operations.CompareFoldersAsync(_left, _right, byContent: true);
+
+        // newer-right.txt: same size, other bytes, the right one newer. resized.txt: another size, not read.
+        Assert.Equal(["newer-left.txt", "only-left.txt", "resized.txt"], Marked(_left));
+        Assert.Equal(["newer-right.txt", "only-right.txt", "resized.txt"], Marked(_right));
+        Assert.Empty(_prompts.Reports);
+        Assert.DoesNotContain(_fs.Calls, c => c.StartsWith("open ", StringComparison.Ordinal) && c.Contains("resized", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public Task WithoutContentTheSamePairIsMarkedByItsTime() => UiThread.Run(async () =>
+    {
+        _fs.AddFile("/one/touched.txt", "same bytes", Noon + 600 * Second);
+        _fs.AddFile("/two/touched.txt", "same bytes", Noon);
+        await ShowAsync("/one", "/two");
+
+        await _operations.CompareFoldersAsync(_left, _right);
+
+        Assert.Contains("touched.txt", Marked(_left));
+    });
+
+    [Fact]
+    public Task ByContentSamePairsCountAsTheSame() => UiThread.Run(async () =>
+    {
+        _fs.AddDirectory("/three");
+        _fs.AddFile("/three/a.txt", "hello", Noon + 600 * Second);
+        _fs.AddDirectory("/four");
+        _fs.AddFile("/four/a.txt", "hello", Noon);
+        await ShowAsync("/three", "/four");
+
+        await _operations.CompareFoldersAsync(_left, _right, byContent: true);
+
+        Assert.Equal(["No differences: 1 file, the same in both folders."], Assert.Single(_prompts.Reports));
+    });
+
+    [Fact]
+    public Task ByContentAPairThatCannotBeReadIsReportedAndNotMarked() => UiThread.Run(async () =>
+    {
+        _fs.FailOn(MemoryOp.OpenRead, "/two/newer-right.txt", MemoryFault.Denied);
+        await ShowAsync("/one", "/two");
+
+        await _operations.CompareFoldersAsync(_left, _right, byContent: true);
+
+        Assert.Equal(["1 item failed:", "mem:///two/newer-right.txt: Permission denied."], Assert.Single(_prompts.Reports));
+        Assert.Equal(["newer-left.txt", "only-left.txt", "resized.txt"], Marked(_left));
+        Assert.Equal(["only-right.txt", "resized.txt"], Marked(_right));   // the rest is marked all the same
+    });
+
+    [Fact]
+    public Task ByContentCancelledNoMarkChanges() => UiThread.Run(async () =>
+    {
+        await ShowAsync("/one", "/two");
+        Mark(_left, "same.txt");
+        var gate = new TaskCompletionSource();
+        _fs.CreateGate = gate.Task;   // a copy ahead in the queue holds it, so the comparison is still waiting when cancelled
+        QueuedOperation ahead = _queue.Enqueue(new CopyRequest([_fs.Path("/one/same.txt")], _fs.Path("/one/sub")), new QuietObserver());
+        await WindowHarness.Until(() => _fs.AtCreateGate == 1);
+
+        Task comparing = _operations.CompareFoldersAsync(_left, _right, byContent: true);
+        _operations.Cancel();
+        gate.SetResult();
+        await comparing;
+        await ahead.Completion!;
+
+        Assert.Equal(["same.txt"], Marked(_left));
+        Assert.Empty(Marked(_right));
+        Assert.Empty(_prompts.Reports);
+    });
+
+    [Fact]
+    public Task ByContentAPanelThatLeftKeepsItsMarks() => UiThread.Run(async () =>
+    {
+        await ShowAsync("/one", "/two");
+        Task comparing = _operations.CompareFoldersAsync(_left, _right, byContent: true);
+        await _right.LoadAsync(_fs.Path("/one/sub"));
+        await _right.Completed;
+        await comparing;
+
+        Assert.Equal(["newer-left.txt", "only-left.txt", "resized.txt"], Marked(_left));
+        Assert.Empty(Marked(_right));
+    });
+
+    [Fact]
+    public Task AltShiftF2ComparesByContentFromTheWindow() => UiThread.Run(async () =>
+    {
+        _fs.AddFile("/one/touched.txt", "same bytes", Noon + 600 * Second);
+        _fs.AddFile("/two/touched.txt", "same bytes", Noon);
+        using var harness = new WindowHarness(_fs, _fs.Path("/one"));
+        await harness.ShowAsync();
+        harness.Operations.Prompts = _prompts;
+        await harness.ViewModel.Right.LoadAsync(_fs.Path("/two"));
+        await harness.ViewModel.Right.Completed;
+
+        harness.Window.KeyPressQwerty(PhysicalKey.F2, RawInputModifiers.Alt | RawInputModifiers.Shift);
+        Dispatcher.UIThread.RunJobs();
+        harness.Window.KeyReleaseQwerty(PhysicalKey.F2, RawInputModifiers.Alt | RawInputModifiers.Shift);
+        await harness.Operations.Settled;
+
+        Assert.Equal(["newer-left.txt", "only-left.txt", "resized.txt"], Marked(harness.ViewModel.Left));
     });
 
     [Fact]
@@ -251,5 +361,16 @@ public sealed class CompareFoldersTests : IDisposable
         await _left.Completed;
         await _right.LoadAsync(_fs.Path(right));
         await _right.Completed;
+    }
+
+    /// <summary>An observer for an operation queued straight to the queue: no conflicts expected.</summary>
+    private sealed class QuietObserver : IOperationObserver
+    {
+        public void Progress(in OperationProgress progress)
+        {
+        }
+
+        public ValueTask<ConflictAnswer> ConflictAsync(EntrySnapshot existing, EntrySnapshot incoming, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("No conflict was expected.");
     }
 }

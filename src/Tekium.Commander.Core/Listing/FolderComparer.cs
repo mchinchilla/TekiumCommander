@@ -23,7 +23,16 @@ internal static class FolderComparer
     /// </summary>
     public const long ToleranceTicks = 2 * TimeSpan.TicksPerSecond;
 
-    public static FolderComparison Compare(DirectoryListing leftListing, SortedView left, DirectoryListing rightListing, SortedView right)
+    /// <param name="leftListing">The left panel's listing.</param>
+    /// <param name="left">What the left panel shows of it.</param>
+    /// <param name="rightListing">The right panel's listing.</param>
+    /// <param name="right">What the right panel shows of it.</param>
+    /// <param name="byContent">
+    /// Leave each pair of the same size unmarked, in <see cref="FolderComparison.Unsure"/>, to be read: with identical
+    /// content it is not marked whatever its times (§6).
+    /// </param>
+    public static FolderComparison Compare(
+        DirectoryListing leftListing, SortedView left, DirectoryListing rightListing, SortedView right, bool byContent = false)
     {
         ArgumentNullException.ThrowIfNull(leftListing);
         ArgumentNullException.ThrowIfNull(left);
@@ -54,7 +63,7 @@ internal static class FolderComparer
                 }
                 else
                 {
-                    Pair(result, leftListing, left, a.Files[i++], rightListing, right, b.Files[j++]);
+                    Pair(result, leftListing, left, a.Files[i++], rightListing, right, b.Files[j++], byContent);
                 }
             }
         }
@@ -67,31 +76,45 @@ internal static class FolderComparer
         return result;
     }
 
+    /// <summary>
+    /// Which of a pair that differs is marked: the newer one (<paramref name="newer"/> 1 left, -1 right), or both when
+    /// the times are the same (0).
+    /// </summary>
+    public static (bool Left, bool Right) MarksOf(int newer) => (newer >= 0, newer <= 0);
+
     private static void Pair(
-        FolderComparison result, DirectoryListing leftListing, SortedView left, int l, DirectoryListing rightListing, SortedView right, int r)
+        FolderComparison result, DirectoryListing leftListing, SortedView left, int l, DirectoryListing rightListing, SortedView right, int r, bool byContent)
     {
         ref readonly FileEntry a = ref leftListing[left.ListingIndex(l)];
         ref readonly FileEntry b = ref rightListing[right.ListingIndex(r)];
         long difference = a.LastWriteUtcTicks - b.LastWriteUtcTicks;
-        if (difference > ToleranceTicks)
+        int newer = difference > ToleranceTicks ? 1 : difference < -ToleranceTicks ? -1 : 0;
+        if (byContent && a.Size == b.Size)
         {
-            result.LeftMarks[l] = true;
-            result.NewerLeft++;
+            result.Unsure.Add(new UnsurePair(l, r, newer));
+            return;
         }
-        else if (difference < -ToleranceTicks)
-        {
-            result.RightMarks[r] = true;
-            result.NewerRight++;
-        }
-        else if (a.Size != b.Size)
-        {
-            result.LeftMarks[l] = true;
-            result.RightMarks[r] = true;
-            result.SizeDiffers++;
-        }
-        else
+
+        if (newer == 0 && a.Size == b.Size)
         {
             result.Same++;
+            return;
+        }
+
+        (bool markLeft, bool markRight) = MarksOf(newer);
+        result.LeftMarks[l] = markLeft;
+        result.RightMarks[r] = markRight;
+        switch (newer)
+        {
+            case 1:
+                result.NewerLeft++;
+                break;
+            case -1:
+                result.NewerRight++;
+                break;
+            default:
+                result.SizeDiffers++;
+                break;
         }
     }
 

@@ -106,9 +106,12 @@ internal sealed partial class OperationsViewModel : ObservableObject
 
     /// <summary>
     /// Shift+F2 (docs/adr/0063): marks, in both panels, the files on one side only, the newer of each pair, and both of
-    /// a pair with the same time and another size. Nothing is read or changed; when nothing differs it says so.
+    /// a pair with the same time and another size. Nothing is read or changed; when nothing differs it says so. With
+    /// <paramref name="byContent"/> (Alt+Shift+F2, §6) the pairs of the same size are read first, in the queue: one with
+    /// the same content is not marked whatever its times. Cancelled, no mark changes.
     /// </summary>
-    public Task CompareFoldersAsync(PanelViewModel left, PanelViewModel right) => Track(CompareFoldersCoreAsync(left, right));
+    public Task CompareFoldersAsync(PanelViewModel left, PanelViewModel right, bool byContent = false) =>
+        Track(CompareFoldersCoreAsync(left, right, byContent));
 
     /// <summary>The unpack dialog's check box as last left, for the session.</summary>
     private bool _folderPerArchive = true;
@@ -360,7 +363,7 @@ internal sealed partial class OperationsViewModel : ObservableObject
         }
     }
 
-    private async Task CompareFoldersCoreAsync(PanelViewModel left, PanelViewModel right)
+    private async Task CompareFoldersCoreAsync(PanelViewModel left, PanelViewModel right, bool byContent)
     {
         if (Prompts is not { } prompts)
         {
@@ -373,15 +376,66 @@ internal sealed partial class OperationsViewModel : ObservableObject
             return;
         }
 
-        if (PanelViewModel.CompareFolders(left, right) is not { } result)
+        if (PanelViewModel.PlanFolders(left, right, byContent) is not { } plan)
         {
             await prompts.ShowReportAsync([_strings.RefuseCompareFoldersWhole]);
             return;
         }
 
-        if (!result.Differs)
+        List<string> failures = [];
+        if (plan.Pairs.Count > 0)
         {
-            await prompts.ShowReportAsync([_strings.ReportCompareFoldersSame(result.Same)]);
+            OperationReport? report = await RunAsync(new CompareFoldersRequest(plan.Pairs, plan.Bytes), _strings.ProgressCompareFolders);
+            if (report is null || IsClosing)
+            {
+                return;
+            }
+
+            failures = _report.Lines(report);
+            if (report.Comparisons is not { } answers)
+            {
+                if (failures.Count > 0)
+                {
+                    await prompts.ShowReportAsync(failures);
+                }
+
+                return;   // stopped: the marks stay as they were
+            }
+
+            for (int i = 0; i < answers.Length; i++)
+            {
+                switch (answers[i])
+                {
+                    case SameContent:
+                        plan.Settle(i, differs: false);
+                        break;
+                    case DifferentSize or DifferentContent:
+                        plan.Settle(i, differs: true);
+                        break;
+                    case ComparisonFailed or ComparisonCancelled:
+                        break;   // reported among the failures; not marked, since nothing is known about it
+                }
+            }
+        }
+
+        // A panel that went elsewhere while the pairs were read keeps its marks: these names are of another folder.
+        if (left.Place == plan.LeftPlace)
+        {
+            left.MarkOnly(plan.Left);
+        }
+
+        if (right.Place == plan.RightPlace)
+        {
+            right.MarkOnly(plan.Right);
+        }
+
+        if (failures.Count > 0)
+        {
+            await prompts.ShowReportAsync(failures);
+        }
+        else if (!plan.Differs)
+        {
+            await prompts.ShowReportAsync([_strings.ReportCompareFoldersSame(plan.Same)]);
         }
     }
 

@@ -1244,6 +1244,11 @@ msgctxt "progress.compare"
 msgid "Comparing files"
 msgstr "Comparando archivos"
 
+#. Progress title while compare folders by content (Alt+Shift+F2) reads the pairs of files of the same size
+msgctxt "progress.compare_folders"
+msgid "Comparing folders"
+msgstr "Comparando carpetas"
+
 #. Compare by content without two files to compare
 msgctxt "refuse.compare_pick"
 msgid "Mark two files in one panel, or have a file under the cursor in each panel."

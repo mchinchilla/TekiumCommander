@@ -665,11 +665,14 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Shift+F2 (docs/adr/0063): compares the files the two panels show and replaces the marks of both with what
-    /// differs. Null, and nothing marked, unless each panel shows one whole folder fully read: a names-only first look
-    /// has no sizes or dates yet, and a listing cut short by an error would make what it misses look one-sided.
+    /// Shift+F2 and Alt+Shift+F2 (docs/adr/0063): compares the files the two panels show, by name, without marking
+    /// anything yet. Null unless each panel shows one whole folder fully read: a names-only first look has no sizes or
+    /// dates yet, and a listing cut short by an error would make what it misses look one-sided.
     /// </summary>
-    public static FolderComparison? CompareFolders(PanelViewModel left, PanelViewModel right)
+    /// <param name="left">The left panel.</param>
+    /// <param name="right">The right panel.</param>
+    /// <param name="byContent">Leave the pairs of the same size to be read (§6), in <see cref="FolderComparePlan.Pairs"/>.</param>
+    public static FolderComparePlan? PlanFolders(PanelViewModel left, PanelViewModel right, bool byContent)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
@@ -678,10 +681,47 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        FolderComparison result = FolderComparer.Compare(a.Listing, a.View, b.Listing, b.View);
-        left.ReplaceMarks(result.LeftMarks);
-        right.ReplaceMarks(result.RightMarks);
-        return result;
+        FolderComparison result = FolderComparer.Compare(a.Listing, a.View, b.Listing, b.View, byContent);
+        var plan = new FolderComparePlan(left._path, right._path) { Same = result.Same };
+        Names(a.View, result.LeftMarks, plan.Left);
+        Names(b.View, result.RightMarks, plan.Right);
+        foreach (UnsurePair pair in result.Unsure)
+        {
+            string leftName = a.View.NameAt(pair.Left).ToString();
+            string rightName = b.View.NameAt(pair.Right).ToString();
+            plan.Unsure.Add((leftName, rightName, pair.Newer));
+            plan.Pairs.Add(new ComparePair(left.EntryPath(leftName), right.EntryPath(rightName)));
+            plan.Bytes += a.Listing[a.View.ListingIndex(pair.Left)].Size;
+        }
+
+        return plan;
+    }
+
+    /// <summary>
+    /// Marks exactly the shown entries named in <paramref name="names"/> and nothing else (docs/adr/0063): the marks
+    /// before are replaced. A name the view no longer shows is left out.
+    /// </summary>
+    public void MarkOnly(IReadOnlyCollection<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        EndTypeAhead();
+        _marked.Clear();
+        if (_view is not null && names.Count > 0)
+        {
+            var wanted = new HashSet<string>(names, StringComparer.Ordinal);
+            HashSet<string>.AlternateLookup<ReadOnlySpan<char>> find = wanted.GetAlternateLookup<ReadOnlySpan<char>>();
+            for (int i = 0; i < _view.Count && _marked.Count < wanted.Count; i++)
+            {
+                if (find.TryGetValue(_view.NameAt(i), out string? name))
+                {
+                    _marked.Add(name);
+                }
+            }
+        }
+
+        Rows.RefreshRealizedMarks();
+        MarkedCount = _marked.Count;
+        OnPropertyChanged(nameof(MarkedSummary));   // as many marks as before can still be other files, of other sizes
     }
 
     public void ClearMarks()
@@ -1573,33 +1613,23 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         MarkedCount = _marked.Count;
     }
 
-    /// <summary>The listing and view of the folder shown, when it is all there: see <see cref="CompareFolders"/>.</summary>
+    /// <summary>The listing and view of the folder shown, when it is all there: see <see cref="PlanFolders"/>.</summary>
     private (DirectoryListing Listing, SortedView View)? WholeFolder() =>
         !IsFound && _state.Value is PanelReady && _listing is { HasPendingMetadata: false } listing && listing.Path == _path
         && _view is { } view
             ? (listing, view)
             : null;
 
-    /// <summary>Marks exactly the rows flagged in <paramref name="marks"/>, by view position, and nothing else.</summary>
-    private void ReplaceMarks(bool[] marks)
+    /// <summary>The names of the rows flagged in <paramref name="marks"/>, by view position, into <paramref name="names"/>.</summary>
+    private static void Names(SortedView view, bool[] marks, List<string> names)
     {
-        EndTypeAhead();
-        _marked.Clear();
-        if (_view is not null)
+        for (int i = 0; i < marks.Length; i++)
         {
-            HashSet<string>.AlternateLookup<ReadOnlySpan<char>> lookup = _marked.GetAlternateLookup<ReadOnlySpan<char>>();
-            for (int i = 0; i < marks.Length; i++)
+            if (marks[i])
             {
-                if (marks[i])
-                {
-                    lookup.Add(_view.NameAt(i));
-                }
+                names.Add(view.NameAt(i).ToString());
             }
         }
-
-        Rows.RefreshRealizedMarks();
-        MarkedCount = _marked.Count;
-        OnPropertyChanged(nameof(MarkedSummary));   // as many marks as before can still be other files, of other sizes
     }
 
     /// <summary>Disposes a replaced view and listing once no sort still reads the listing.</summary>

@@ -38,6 +38,7 @@ internal static class OperationRunner
             UnpackRequest unpack => UnpackAsync(context, catalog, transfer, unpack),
             TestRequest test => new TestWalker(context, catalog).RunAsync(test.Archives),
             CompareRequest compare => new CompareWalker(context).RunAsync(compare.Left, compare.Right),
+            CompareFoldersRequest folders => new CompareFoldersWalker(context).RunAsync(folders.Pairs, folders.Bytes),
         }).ConfigureAwait(false);
         return context.Report;
     }

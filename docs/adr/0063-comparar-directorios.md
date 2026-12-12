@@ -1,4 +1,4 @@
-# 0063 — Comparar directorios: Mayús+F2 marca lo que difiere
+# 0063 — Comparar directorios: Mayús+F2 marca lo que difiere, Alt+Mayús+F2 también por contenido
 
 **Estado:** aceptada · 2026-12-11 · fuera de los hitos
 
@@ -29,8 +29,8 @@ Para cada archivo que muestran los dos paneles:
 - **Las carpetas no se marcan ni se emparejan.** Un archivo frente a una carpeta del mismo nombre cuenta como un
   archivo de un solo lado.
 - **Las marcas que había se reemplazan** en los dos paneles, como en Total Commander: lo marcado es la respuesta.
-- **No se lee ningún archivo.** La comparación usa los listados que los paneles ya tienen en memoria; no pasa por la
-  cola, no tiene progreso y no deja nada en el historial de deshacer.
+- **No se lee ningún archivo** (salvo por contenido, §6). La comparación usa los listados que los paneles ya tienen en
+  memoria; no pasa por la cola, no tiene progreso y no deja nada en el historial de deshacer.
 - **Si nada difiere, lo dice** («Sin diferencias: N archivos, iguales en las dos carpetas», en plural CLDR); si no, no
   hay diálogo, y el resumen de cada panel cuenta lo marcado.
 
@@ -68,6 +68,28 @@ a la vez. Devuelve una tabla de marcas por posición de la vista para cada lado 
 (`FolderComparison`). `PanelViewModel.CompareFolders` aplica las marcas. Pruebas primero, en
 `FolderComparerTests` (Core) y `CompareFoldersTests` (app).
 
+### 6. Por contenido: Alt+Mayús+F2
+
+Agregado el 2026-12-12, a pedido del usuario. Hace lo mismo que Mayús+F2, con una diferencia: **cada par del mismo
+tamaño se lee entero** con `ContentComparer` (ADR 0062) antes de decidir.
+
+- **Idénticos:** no se marcan, aunque las fechas difieran. Es el caso que Mayús+F2 no puede ver: una copia que no
+  conservó la fecha.
+- **Distintos:** se marcan con la regla de §1, el más nuevo o los dos si tienen la misma fecha.
+- **De distinto tamaño, o de un solo lado:** se deciden por el listado, sin leer nada.
+- **En la cola**, con progreso y el botón de cancelar: `CompareFoldersRequest` lleva los pares y la suma de sus tamaños,
+  y `CompareFoldersWalker` deja una respuesta por par en `OperationReport.Comparisons`.
+- **Un par a la vez.** Un servidor o un archivo comprimido atiende una llamada a la vez, y por SFTP cada par cuesta
+  varias idas y vueltas; leer varios pares en paralelo queda para cuando se mida que hace falta.
+- **Un par que no se puede leer** se informa como error y no se marca: no se sabe nada de él. Los demás sí se marcan.
+- **Las marcas se aplican al terminar:**
+  - cancelado, no cambia ninguna;
+  - las marcas se guardan por nombre (`FolderComparePlan`), porque la vista puede reemplazarse mientras se leen los
+    pares;
+  - un panel que se fue a otra carpeta mientras tanto conserva las suyas: esos nombres son de la carpeta anterior.
+- **La tecla:** Alt, como Alt+Mayús+F9 prueba archivos comprimidos; en macOS, ⌥⇧F2. No se verificó qué hace Total
+  Commander con esa combinación.
+
 ## Medición
 
 `--only CompareFolders100k`: los 100 000 archivos del directorio de benchmarks contra sí mismos. Todos se emparejan,
@@ -84,6 +106,7 @@ Casi todo el tiempo es el orden ordinal de cada lado. Sin la forma C medía 25,6
 
 - Mayús+F2 compara el panel izquierdo con el derecho, sea cual sea el activo. F2 solo sigue renombrando (ADR 0053).
 - No tiene botón en la barra: una tecla de Total Commander basta por ahora.
+- Mayús+F2 no lee nada y no pasa por la cola; Alt+Mayús+F2 sí, solo si hay pares del mismo tamaño.
 
 ## Límites conocidos
 
@@ -94,7 +117,7 @@ Casi todo el tiempo es el orden ordinal de cada lado. Sin la forma C medía 25,6
 - **Zip y la zona horaria:** un zip guarda la hora local sin zona; comparado con el disco en otra zona horaria, la
   diferencia es de horas enteras y el archivo sale más nuevo de un lado. No hay opción para ignorarla.
 - **Enlaces simbólicos:** se comparan por la fecha y el tamaño del enlace, no del archivo al que apuntan.
-- **Por contenido:** dos archivos con distinta fecha y el mismo contenido salen marcados. La opción que lee los pares
-  dudosos con `ContentComparer` (ADR 0062) es el paso siguiente: necesita la cola, progreso y cancelar.
+- **Por contenido (§6):** lee todos los pares del mismo tamaño, también los de la misma fecha; en una carpeta grande por
+  SFTP eso tarda. No hay una variante que lea solo los de distinta fecha.
 - **Subcarpetas:** no se recorren (ver el contexto). Dos carpetas que solo difieren en sus subcarpetas dicen «Sin
   diferencias».

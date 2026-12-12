@@ -26,6 +26,13 @@ internal sealed class OperationReport
     /// </summary>
     public ContentComparison? Comparison { get; set; }
 
+    /// <summary>
+    /// Compare folders by content only (docs/adr/0063 §6): one answer per pair, in the request's order, a pair that
+    /// could not be read included; null when it was stopped before the last pair.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "Filled once by the walker, read once by the caller; a copy would only cost.")]
+    public ContentComparison[]? Comparisons { get; set; }
+
     /// <summary>What undo can reverse.</summary>
     public UndoJournal Journal { get; } = new();
 }

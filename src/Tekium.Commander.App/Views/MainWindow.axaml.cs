@@ -882,6 +882,12 @@ internal sealed partial class MainWindow : Window
                 await _viewModel.CompareFolders();
                 ActiveView.FocusRows();
                 break;
+            // By content, with Alt as Alt+Shift+F9 tests archives: the pairs of the same size are read (docs/adr/0063 §6).
+            case Key.F2 when !inTextBox && e.KeyModifiers == (KeyModifiers.Alt | KeyModifiers.Shift):
+                e.Handled = true;
+                await _viewModel.CompareFoldersByContent();
+                ActiveView.FocusRows();
+                break;
             // Find files, as Total Commander's Alt+F7; Option+F7 on macOS (docs/adr/0059).
             case Key.F7 when e.KeyModifiers == KeyModifiers.Alt:
                 e.Handled = true;

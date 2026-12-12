@@ -387,6 +387,10 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public Task CompareFolders() => Operations.CompareFoldersAsync(Left, Right);
 
+    /// <summary>Alt+Shift+F2 (docs/adr/0063 §6): the same, reading the pairs of the same size; identical ones are not marked.</summary>
+    [RelayCommand]
+    public Task CompareFoldersByContent() => Operations.CompareFoldersAsync(Left, Right, byContent: true);
+
     [RelayCommand]
     public Task NewFolder() => Operations.NewFolderAsync(Active, Inactive);
 

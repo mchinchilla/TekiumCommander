@@ -70,6 +70,42 @@ public sealed class FolderComparerTests
     }
 
     [Fact]
+    public void ByContentPairsOfTheSameSizeAreLeftToReadAndNotMarked()
+    {
+        using Side left = new(
+            F("a", size: 5, ticks: Base + 60 * Second), F("b", size: 5, ticks: Base), F("c", size: 5, ticks: Base), F("d", size: 4), F("only"));
+        using Side right = new(F("a", size: 5, ticks: Base), F("b", size: 5, ticks: Base + 60 * Second), F("c", size: 5, ticks: Base), F("d", size: 9));
+
+        FolderComparison result = Compare(left, right, byContent: true);
+
+        Assert.Equal(["d", "only"], left.Marked(result.LeftMarks));   // another size, or one side only: no need to read
+        Assert.Equal(["d"], right.Marked(result.RightMarks));
+        Assert.Equal(
+            [("a", "a", 1), ("b", "b", -1), ("c", "c", 0)],
+            result.Unsure.Select(p => (left.View.NameAt(p.Left).ToString(), right.View.NameAt(p.Right).ToString(), p.Newer)));
+        Assert.Equal(0, result.Same);
+        Assert.Equal(0, result.NewerLeft + result.NewerRight);
+    }
+
+    [Fact]
+    public void WithoutContentNothingIsLeftToRead()
+    {
+        using Side left = new(F("a", size: 5));
+        using Side right = new(F("a", size: 5));
+
+        Assert.Empty(Compare(left, right).Unsure);
+    }
+
+    [Theory]
+    [InlineData(1, true, false)]
+    [InlineData(-1, false, true)]
+    [InlineData(0, true, true)]
+    public void AReadPairThatDiffersIsMarkedByTheSameRule(int newer, bool leftMarked, bool rightMarked)
+    {
+        Assert.Equal((leftMarked, rightMarked), FolderComparer.MarksOf(newer));
+    }
+
+    [Fact]
     public void FoldersAreNeverMarked()
     {
         using Side left = new(D("both"), D("only-left"), F("x"));
@@ -194,8 +230,8 @@ public sealed class FolderComparerTests
         Assert.Equal(4999, result.Same);
     }
 
-    private static FolderComparison Compare(Side left, Side right) =>
-        FolderComparer.Compare(left.Listing, left.View, right.Listing, right.View);
+    private static FolderComparison Compare(Side left, Side right, bool byContent = false) =>
+        FolderComparer.Compare(left.Listing, left.View, right.Listing, right.View, byContent);
 
     private static Entry F(string name, long size = 0, long ticks = Base, bool hidden = false) =>
         new(name, FileEntryKind.File, hidden ? FileEntryAttributes.Hidden : FileEntryAttributes.None, size, ticks);
