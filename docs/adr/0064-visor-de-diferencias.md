@@ -1,6 +1,7 @@
 # 0064 — Visor de diferencias de texto: Ctrl+Mayús+D sobre dos archivos de texto distintos los muestra lado a lado
 
-**Estado:** aceptada · 2026-12-12 · fuera de los hitos
+**Estado:** aceptada · 2026-12-12 · fuera de los hitos · el usuario confirmó el 2026-12-12 que la ventana reemplace al
+diálogo cuando los dos archivos son texto, y las teclas F8 / Mayús+F8 y Alt+↓ / Alt+↑
 
 ## Contexto
 
