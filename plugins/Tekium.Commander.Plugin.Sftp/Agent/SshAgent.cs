@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text;
 using Tekium.Commander.Plugin.Sftp.Trust;
@@ -132,10 +133,12 @@ internal sealed class SshAgent(string socketPath, TimeSpan listTimeout, TimeSpan
             request.CopyTo(framed.AsSpan(4));
             socket.Send(framed);
 
+            // One bound for the whole answer, however it arrives.
+            long deadline = Stopwatch.GetTimestamp() + (long)(timeout.TotalSeconds * Stopwatch.Frequency);
             byte[] header = new byte[4];
-            if (!ReceiveAll(socket, header))
+            if (ReceiveAll(socket, header, deadline) is { } headerProblem)
             {
-                problem = AgentProblem.Malformed;
+                problem = headerProblem;
                 return null;
             }
 
@@ -147,9 +150,9 @@ internal sealed class SshAgent(string socketPath, TimeSpan listTimeout, TimeSpan
             }
 
             byte[] body = new byte[length];
-            if (!ReceiveAll(socket, body))
+            if (ReceiveAll(socket, body, deadline) is { } bodyProblem)
             {
-                problem = AgentProblem.Malformed;
+                problem = bodyProblem;
                 return null;
             }
 
@@ -163,21 +166,36 @@ internal sealed class SshAgent(string socketPath, TimeSpan listTimeout, TimeSpan
         }
     }
 
-    /// <summary>False when the agent closed the connection before the whole message arrived.</summary>
-    private static bool ReceiveAll(Socket socket, byte[] buffer)
+    /// <summary>
+    /// Fills <paramref name="buffer"/>; null once it is full. <see cref="AgentProblem.Malformed"/> when the agent closed
+    /// the connection before the whole message arrived, <see cref="AgentProblem.NoAnswer"/> when the bound passed.
+    /// </summary>
+    /// <remarks>
+    /// Waits with <see cref="Socket.Poll(TimeSpan, SelectMode)"/>, never in a <see cref="Socket.Receive(byte[], int, int, SocketFlags)"/>
+    /// bounded by <see cref="Socket.ReceiveTimeout"/>: on Windows, a receive blocked that way on a Unix socket sometimes
+    /// misses the agent closing the connection and waits out the whole bound, while a poll sees it. Measured in a
+    /// Windows 11 VM under load: 1 to 3 misses in 3200 exchanges with the blocking receive, none in 32 000 with the poll.
+    /// </remarks>
+    private static AgentProblem? ReceiveAll(Socket socket, byte[] buffer, long deadline)
     {
         int read = 0;
         while (read < buffer.Length)
         {
+            TimeSpan left = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp(), deadline);
+            if (left <= TimeSpan.Zero || !socket.Poll(left, SelectMode.SelectRead))
+            {
+                return AgentProblem.NoAnswer;
+            }
+
             int got = socket.Receive(buffer, read, buffer.Length - read, SocketFlags.None);
             if (got == 0)
             {
-                return false;
+                return AgentProblem.Malformed;
             }
 
             read += got;
         }
 
-        return true;
+        return null;
     }
 }
