@@ -86,7 +86,7 @@ así funciona también en una pestaña de resultados (ADR 0060).
 
 ### 6. Teclas, botón y respuesta
 
-- **Ctrl+Mayús+D, ⌘⇧D en macOS**, a confirmar por el usuario. La D es de *diff*, con Mayús junto al Ctrl+D de favoritos. Mayús+F2 queda libre
+- **Ctrl+Mayús+D, ⌘⇧D en macOS**, confirmada por el usuario el 2026-12-11. La D es de *diff*, con Mayús junto al Ctrl+D de favoritos. Mayús+F2 queda libre
   para comparar directorios, la tecla de Total Commander para eso.
 - Nuevo botón «Comparar» en la barra (`compareContent` en `settings.json`). Como el botón es nuevo, aparece en las
   barras guardadas antes de que existiera (ADR 0044).

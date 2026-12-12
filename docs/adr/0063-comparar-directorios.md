@@ -88,7 +88,7 @@ tamaño se lee entero** con `ContentComparer` (ADR 0062) antes de decidir.
     pares;
   - un panel que se fue a otra carpeta mientras tanto conserva las suyas: esos nombres son de la carpeta anterior.
 - **La tecla:** Alt, como Alt+Mayús+F9 prueba archivos comprimidos; en macOS, ⌥⇧F2. No se verificó qué hace Total
-  Commander con esa combinación.
+  Commander con esa combinación; el usuario la confirmó el 2026-12-12.
 
 ## Medición
 
