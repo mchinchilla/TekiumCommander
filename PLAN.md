@@ -16,9 +16,15 @@ M4: `.tar.gz` y una interfaz para descargar plugins. M5 hecho el 2026-12-02: SFT
 (ADR 0021); contrato 0.5 para sistemas remotos (ADR 0022); plugin con aceptación en la ventana y contrato 0.6 (ADR 0023);
 la subida mantiene escrituras en vuelo y los enlaces se resuelven juntos (ADR 0023
 §5 y §7). Una operación copia hasta 16 archivos a la vez cuando un extremo gana con ello (ADR 0024, contrato 0.7): a
-+50 ms, 100 archivos pequeños suben en 8,1 s, contra 16,7 s de OpenSSH (antes 105,6 s). M6 en curso (ADR 0025):
-`.app` de macOS por arquitectura, firmado ad hoc y verificado en solo lectura; idiomas y plugins del usuario en su
-carpeta de datos; Windows portable y Linux, pendientes.
++50 ms, 100 archivos pequeños suben en 8,1 s, contra 16,7 s de OpenSSH (antes 105,6 s). M6 en curso (ADR 0025),
+al 2026-12-11: `.app` de macOS por arquitectura, firmado ad hoc, con `.zip`, `.pkg` y un `.pkg` universal (ADR 0034,
+0049); Windows `Setup.exe` y portable (ADR 0030); AppImage x64 y arm64 (ADR 0031); actualizaciones con Velopack en los
+tres (ADR 0032); un tag `v*` hace que GitHub arme todos los paquetes y publique el Release (ADR 0049); idiomas y
+plugins del usuario en su carpeta de datos. Falta para cerrar M6: la firma real (notarización en macOS, Authenticode
+en Windows), decidir si el `.deb` sale del hito (ADR 0031 lo dejó fuera porque Velopack no lo arma), la licencia de
+Inter (ADR 0027), el idioma al abrir desde el Finder sin `LANG` (ADR 0025) y ejecutar el instalador de Windows y el
+AppImage x64 en máquinas reales. Fuera de los hitos, por pedido del usuario: visores como plugins (ADR 0035–0040,
+0051), empaquetadores (ADR 0042), buscar archivos (ADR 0059–0061) y otras mejoras de uso.
 **Documento vivo:** toda decisión nueva se registra en `docs/adr/` y se resume aquí.
 
 ---
