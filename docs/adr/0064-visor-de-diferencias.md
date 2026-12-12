@@ -49,6 +49,8 @@ convierte en un número (`LineIds`). La misma línea, en cualquiera de los dos a
 - Se compara el texto decodificado: un archivo en UTF-8 y otro en UTF-16 con las mismas líneas no tienen diferencias,
   y cada columna muestra la codificación de su archivo.
 - Los dos archivos se leen uno después del otro: un servidor SFTP o un archivo comprimido atiende una lectura a la vez.
+- Lo que se muestra se vuelve a leer al desplazarse. Si una lectura falla después de comparar (se cayó la conexión), la
+  franja de avisos lo dice; las filas no quedan vacías sin explicación.
 
 ### 4. El algoritmo: Myers O(ND) en espacio lineal, con tope
 
@@ -86,7 +88,11 @@ tramo y busca la fila por bisección, así un archivo de millones de líneas cue
 
 `Diff100k`, informativo, sin presupuesto: numerar las líneas de dos versiones de un archivo de 100 000 líneas con una de
 cada cien cambiada, y calcular los cambios. 31,3 ms y 8,9 MB en un Mac con Apple Silicon. La lectura de los archivos no
-entra: es la del visor de texto.
+entra.
+
+De punta a punta, desde abrir los dos archivos hasta tenerlos comparados: dos de 300 000 líneas (unos 15 MB cada uno,
+recién escritos, en la caché del sistema) con 3000 diferencias, 230 ms en el mismo Mac, medido una vez con una prueba
+provisional que no quedó en la suite.
 
 ## Límites
 
@@ -94,6 +100,8 @@ entra: es la del visor de texto.
 - **Sin ignorar espacios, mayúsculas ni saltos de línea.** Dos líneas que solo difieren en un espacio final son distintas.
 - **Más de 5 000 000 de líneas en un lado** y no se compara: se dice por qué. Un número por línea, más la búsqueda,
   tienen que caber.
+- Abrir como texto un `.md` de hasta 4 MB lo lee y lo interpreta primero el visor de Markdown, que gana, y se suelta;
+  uno mayor ese visor no lo reclama. Unos milisegundos de más, a cambio de no saltarse la elección normal de visores.
 - No se actualiza si los archivos cambian con la ventana abierta, y no tiene búsqueda (F7) como el visor de texto.
 - Los dos archivos los elige Ctrl+Mayús+D como siempre (ADR 0062). Tras Mayús+F2, con muchos marcados, hay que dejar
   marcados solo los dos que interesan o usar el cursor.

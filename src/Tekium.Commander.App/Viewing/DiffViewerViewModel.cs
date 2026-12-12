@@ -62,6 +62,8 @@ internal sealed partial class DiffViewerViewModel : ObservableObject, IOpenViewe
         ModuleIds = moduleIds;
         Left = new TextViewerViewModel(left, leftName, leftLocation, moduleIds, format, static _ => { });
         Right = new TextViewerViewModel(right, rightName, rightLocation, moduleIds, format, static _ => { });
+        Left.PropertyChanged += OnSideChanged;
+        Right.PropertyChanged += OnSideChanged;
         Title = format.Strings.DiffTitle(leftName, rightName);
         StatusText = format.Strings.DiffStatusComparing;
     }
@@ -142,6 +144,18 @@ internal sealed partial class DiffViewerViewModel : ObservableObject, IOpenViewe
 
     /// <summary>The same as <see cref="CloseAsync"/>.</summary>
     public ValueTask DisposeAsync() => new(CloseAsync());
+
+    /// <summary>
+    /// A side could not read lines it shows again (a connection dropped): said in the banner, or its rows would be
+    /// left empty with nothing said. The first problem stays.
+    /// </summary>
+    private void OnSideChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TextViewerViewModel.Problem) && sender is TextViewerViewModel { Problem: { } problem })
+        {
+            Problem ??= problem;
+        }
+    }
 
     private bool Request(int row)
     {

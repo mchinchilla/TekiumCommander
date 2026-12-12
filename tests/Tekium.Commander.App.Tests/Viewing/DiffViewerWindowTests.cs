@@ -149,10 +149,20 @@ public sealed class DiffViewerWindowTests : IDisposable
 
         PluginUnloadResult result = await harness.Plugins!.UnloadAsync("tekium.viewer.text", harness.ViewModel);
 
-        Assert.IsType<PluginUnloading>(result.Value);
+        WeakReference context = Assert.IsType<PluginUnloading>(result.Value).Context;
         Assert.True(diff.Closed.IsCompleted);
         Assert.False(window.IsVisible);
         Assert.Empty(harness.ViewModel.Viewers.Open);
+        window = null!;
+        diff = null!;
+        for (int i = 0; context.IsAlive && i < 20; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(context.IsAlive, "the text viewer's context is still referenced after the diff closed and it unloaded");
     });
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
