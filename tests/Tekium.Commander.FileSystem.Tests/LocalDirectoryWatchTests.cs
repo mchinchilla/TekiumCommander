@@ -21,10 +21,11 @@ public sealed class LocalDirectoryWatchTests
         var notices = new Notices();
         using IDisposable watch = Watch(temp.Path, notices);
         await notices.SettleAsync();
+        int seen = notices.Count;
 
         File.Delete(doomed);
 
-        await notices.WaitForMoreAsync();
+        await notices.WaitForMoreAsync(seen);
     }
 
     [Fact]
@@ -34,10 +35,11 @@ public sealed class LocalDirectoryWatchTests
         var notices = new Notices();
         using IDisposable watch = Watch(temp.Path, notices);
         await notices.SettleAsync();
+        int seen = notices.Count;
 
         temp.File("new.txt");
 
-        await notices.WaitForMoreAsync();
+        await notices.WaitForMoreAsync(seen);
     }
 
     [Fact]
@@ -50,10 +52,11 @@ public sealed class LocalDirectoryWatchTests
         var notices = new Notices();
         using IDisposable watch = Watch(temp.Path, notices);
         await notices.SettleAsync();
+        int seen = notices.Count;
 
         await File.AppendAllTextAsync(log, "more", TestContext.Current.CancellationToken);
 
-        await notices.WaitForMoreAsync();
+        await notices.WaitForMoreAsync(seen);
     }
 
     [Fact]
@@ -65,10 +68,11 @@ public sealed class LocalDirectoryWatchTests
         var notices = new Notices();
         using IDisposable watch = Watch(folder, notices);
         await notices.SettleAsync();
+        int seen = notices.Count;
 
         Directory.Delete(folder);
 
-        await notices.WaitForMoreAsync();
+        await notices.WaitForMoreAsync(seen);
     }
 
     [Fact]
@@ -157,11 +161,15 @@ public sealed class LocalDirectoryWatchTests
             while (Count != seen);
         }
 
-        public async Task WaitForMoreAsync()
+        /// <summary>
+        /// Waits for a notice beyond <paramref name="seen"/>, the count read before the test acted: read after, a notice
+        /// that arrives while the action is still being awaited would be counted as already there, and the wait would
+        /// be for a second one that never comes.
+        /// </summary>
+        public async Task WaitForMoreAsync(int seen)
         {
-            int before = Count;
             DateTime giveUp = DateTime.UtcNow + Patience;
-            while (Count == before)
+            while (Count == seen)
             {
                 Assert.True(DateTime.UtcNow < giveUp, "No notice from the OS watcher.");
                 await Task.Delay(TimeSpan.FromMilliseconds(10), TestContext.Current.CancellationToken);
