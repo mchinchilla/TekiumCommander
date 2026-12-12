@@ -291,14 +291,27 @@ public sealed class CompareFoldersTests : IDisposable
     [Fact]
     public Task ByContentAPanelThatLeftKeepsItsMarks() => UiThread.Run(async () =>
     {
+        // The right panel goes to a folder holding namesakes of what the plan marks there: they must not be marked.
+        _fs.AddDirectory("/five");
+        _fs.AddFile("/five/only-right.txt", "y", Noon);
+        _fs.AddFile("/five/newer-right.txt", "v2", Noon);
+        _fs.AddFile("/five/mine.txt", "z", Noon);
         await ShowAsync("/one", "/two");
+        var gate = new TaskCompletionSource();
+        _fs.CreateGate = gate.Task;   // a copy ahead in the queue holds the comparison until the panel has left
+        QueuedOperation ahead = _queue.Enqueue(new CopyRequest([_fs.Path("/one/same.txt")], _fs.Path("/one/sub")), new QuietObserver());
+        await WindowHarness.Until(() => _fs.AtCreateGate == 1);
+
         Task comparing = _operations.CompareFoldersAsync(_left, _right, byContent: true);
-        await _right.LoadAsync(_fs.Path("/one/sub"));
+        await _right.LoadAsync(_fs.Path("/five"));
         await _right.Completed;
+        Mark(_right, "mine.txt");
+        gate.SetResult();
+        await ahead.Completion!;
         await comparing;
 
         Assert.Equal(["newer-left.txt", "only-left.txt", "resized.txt"], Marked(_left));
-        Assert.Empty(Marked(_right));
+        Assert.Equal(["mine.txt"], Marked(_right));
     });
 
     [Fact]

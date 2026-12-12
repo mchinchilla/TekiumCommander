@@ -1,3 +1,4 @@
+using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Operations.Comparing;
 using Xunit;
@@ -52,6 +53,23 @@ public sealed class CompareFoldersWalkerTests
         ItemFailed failed = Assert.Single(report.Failed);
         Assert.Equal(_right.Path("/r/locked.txt"), failed.Path);
         Assert.IsType<Denied>(failed.Error.Value);
+    }
+
+    [Fact]
+    public async Task AConnectionLostStopsAtThatPair()
+    {
+        // The other pairs would each wait on a dead server: the outage ends the comparison, reported once.
+        Add("a.txt", "hello", "hello");
+        Add("b.txt", "hello", "hello");
+        Add("c.txt", "hello", "hello");
+        _right.FailOn(MemoryOp.OpenRead, "/r/a.txt", MemoryFault.Unavailable);
+
+        OperationReport report = await RunAsync("a.txt", "b.txt", "c.txt");
+
+        Assert.NotEqual(OperationEnd.Completed, report.End);
+        Assert.Null(report.Comparisons);
+        Assert.IsType<Unavailable>(Assert.Single(report.Failed).Error.Value);
+        Assert.DoesNotContain(_right.Calls, c => c.Contains("/r/b.txt", StringComparison.Ordinal) && c.StartsWith("open", StringComparison.Ordinal));
     }
 
     [Fact]
