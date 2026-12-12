@@ -104,6 +104,12 @@ internal sealed partial class OperationsViewModel : ObservableObject
     /// </summary>
     public Task CompareContentAsync(PanelViewModel panel, PanelViewModel other) => Track(CompareCoreAsync(panel, other));
 
+    /// <summary>
+    /// Shift+F2 (docs/adr/0063): marks, in both panels, the files on one side only, the newer of each pair, and both of
+    /// a pair with the same time and another size. Nothing is read or changed; when nothing differs it says so.
+    /// </summary>
+    public Task CompareFoldersAsync(PanelViewModel left, PanelViewModel right) => Track(CompareFoldersCoreAsync(left, right));
+
     /// <summary>The unpack dialog's check box as last left, for the session.</summary>
     private bool _folderPerArchive = true;
 
@@ -351,6 +357,31 @@ internal sealed partial class OperationsViewModel : ObservableObject
         if (!IsClosing)
         {
             await prompts.ShowTestResultAsync(lines);
+        }
+    }
+
+    private async Task CompareFoldersCoreAsync(PanelViewModel left, PanelViewModel right)
+    {
+        if (Prompts is not { } prompts)
+        {
+            return;
+        }
+
+        if (!left.IsFound && left.Place == right.Place)
+        {
+            await prompts.ShowReportAsync([_strings.RefuseCompareFoldersSame]);
+            return;
+        }
+
+        if (PanelViewModel.CompareFolders(left, right) is not { } result)
+        {
+            await prompts.ShowReportAsync([_strings.RefuseCompareFoldersWhole]);
+            return;
+        }
+
+        if (!result.Differs)
+        {
+            await prompts.ShowReportAsync([_strings.ReportCompareFoldersSame(result.Same)]);
         }
     }
 

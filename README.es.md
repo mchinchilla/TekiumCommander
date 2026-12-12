@@ -68,6 +68,8 @@ Las instrucciones paso a paso para cada sistema están en la página
   conflictos y deshacer. Una copia masiva con conflictos nunca pierde un archivo.
 - **Comparar por contenido.** Ctrl/⌘+Mayús+D compara dos archivos byte a byte, en el disco, dentro de un archivo
   comprimido o por SFTP, y dice si son idénticos o desde qué byte difieren.
+- **Comparar directorios.** Mayús+F2, como en Total Commander, marca en los dos paneles los archivos que están en un
+  solo lado y el más nuevo de cada par, listos para copiar con F5.
 - **Archivos comprimidos como carpetas.** Con Enter sobre un `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tar.bz2` o
   `.tar.xz` se recorre como un directorio. Alt+F5 empaqueta la selección en zip, tar, tar.gz o tar.bz2, Alt+F9
   desempaqueta y Alt+Mayús+F9 prueba si un archivo está dañado. En macOS, al empaquetar se pueden dejar fuera los
@@ -127,6 +129,7 @@ wiki.
 | Alt+F5 · Alt+F9 | Empaquetar · Desempaquetar |
 | Alt+Mayús+F9 | Probar archivos comprimidos |
 | Ctrl/⌘+Mayús+D | Comparar dos archivos por contenido (dos marcados, o uno en cada panel) |
+| Mayús+F2 | Comparar directorios: marca los archivos de un solo lado o más nuevos |
 | Ctrl/⌘+R | Recargar (el disco local ya se actualiza solo; útil en SFTP y unidades de red) |
 | Ctrl/⌘+D | Favoritos (abrir uno o guardar la carpeta actual) |
 | Ctrl/⌘+F | Conexiones (servidores SFTP guardados y los hosts de `~/.ssh/config`) |

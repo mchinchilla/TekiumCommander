@@ -1266,6 +1266,23 @@ msgctxt "report.compare.content"
 msgid "The files differ from offset {0} (0x{1})."
 msgstr "Los archivos difieren desde la posición {0} (0x{1})."
 
+#. Compare folders (Shift+F2) while a panel is not showing one folder read in full: still loading, cut short by an error, not readable, or showing search results
+msgctxt "refuse.compare_folders_whole"
+msgid "Both panels must show a folder read in full to compare them."
+msgstr "Los dos paneles deben mostrar una carpeta leída por completo para compararlas."
+
+#. Compare folders (Shift+F2) with both panels on the same folder
+msgctxt "refuse.compare_folders_same"
+msgid "Both panels show the same folder."
+msgstr "Los dos paneles muestran la misma carpeta."
+
+#. Compare folders (Shift+F2): no file is on one side only, newer or of another size, so nothing was marked. {0}: how many files are on both sides
+msgctxt "report.compare_folders.same"
+msgid "No differences: {0} file, the same in both folders."
+msgid_plural "No differences: {0} files, the same in both folders."
+msgstr[0] "Sin diferencias: {0} archivo, igual en las dos carpetas."
+msgstr[1] "Sin diferencias: {0} archivos, iguales en las dos carpetas."
+
 #. Pack with no installed module that writes any archive format
 msgctxt "refuse.no_packers"
 msgid "No installed module can create archives."

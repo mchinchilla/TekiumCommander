@@ -383,6 +383,10 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public Task CompareContent() => Operations.CompareContentAsync(Active, Inactive);
 
+    /// <summary>Shift+F2, as in Total Commander (docs/adr/0063): marks what differs between the two panels' folders.</summary>
+    [RelayCommand]
+    public Task CompareFolders() => Operations.CompareFoldersAsync(Left, Right);
+
     [RelayCommand]
     public Task NewFolder() => Operations.NewFolderAsync(Active, Inactive);
 

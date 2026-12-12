@@ -46,6 +46,13 @@ public class ListingBenchmarks
     [Benchmark]
     public int TypeAheadMiss100k() => _view!.FindByPrefix("fz", 0);
 
+    /// <summary>
+    /// Shift+F2 (docs/adr/0063) on the UI thread, 100 000 files against the same 100 000: every name pairs up, so
+    /// every merge step compares two names in full. Reported, no budget.
+    /// </summary>
+    [Benchmark]
+    public int CompareFolders100k() => FolderComparer.Compare(_listing!, _view!, _listing!, _view!).Same;
+
     /// <summary>A prefix whose first letter no name has: the sort-key lead byte rules every row out.</summary>
     [Benchmark]
     public int TypeAheadMissLetter100k() => _view!.FindByPrefix("zzq", 0);

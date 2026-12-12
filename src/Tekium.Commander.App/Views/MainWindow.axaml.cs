@@ -876,6 +876,12 @@ internal sealed partial class MainWindow : Window
                 await _viewModel.Rename();
                 ActiveView.FocusRows();
                 break;
+            // Compare folders, Total Commander's key (docs/adr/0063): marks what differs in both panels.
+            case Key.F2 when !inTextBox && e.KeyModifiers == KeyModifiers.Shift:
+                e.Handled = true;
+                await _viewModel.CompareFolders();
+                ActiveView.FocusRows();
+                break;
             // Find files, as Total Commander's Alt+F7; Option+F7 on macOS (docs/adr/0059).
             case Key.F7 when e.KeyModifiers == KeyModifiers.Alt:
                 e.Handled = true;

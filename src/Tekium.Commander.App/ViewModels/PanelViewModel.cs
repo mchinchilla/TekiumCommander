@@ -664,6 +664,26 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         return bytes;
     }
 
+    /// <summary>
+    /// Shift+F2 (docs/adr/0063): compares the files the two panels show and replaces the marks of both with what
+    /// differs. Null, and nothing marked, unless each panel shows one whole folder fully read: a names-only first look
+    /// has no sizes or dates yet, and a listing cut short by an error would make what it misses look one-sided.
+    /// </summary>
+    public static FolderComparison? CompareFolders(PanelViewModel left, PanelViewModel right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+        if (left.WholeFolder() is not { } a || right.WholeFolder() is not { } b)
+        {
+            return null;
+        }
+
+        FolderComparison result = FolderComparer.Compare(a.Listing, a.View, b.Listing, b.View);
+        left.ReplaceMarks(result.LeftMarks);
+        right.ReplaceMarks(result.RightMarks);
+        return result;
+    }
+
     public void ClearMarks()
     {
         _marked.Clear();
@@ -1550,6 +1570,34 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
             }
         }
 
+        MarkedCount = _marked.Count;
+    }
+
+    /// <summary>The listing and view of the folder shown, when it is all there: see <see cref="CompareFolders"/>.</summary>
+    private (DirectoryListing Listing, SortedView View)? WholeFolder() =>
+        !IsFound && _state.Value is PanelReady && _listing is { HasPendingMetadata: false } listing && listing.Path == _path
+        && _view is { } view
+            ? (listing, view)
+            : null;
+
+    /// <summary>Marks exactly the rows flagged in <paramref name="marks"/>, by view position, and nothing else.</summary>
+    private void ReplaceMarks(bool[] marks)
+    {
+        EndTypeAhead();
+        _marked.Clear();
+        if (_view is not null)
+        {
+            HashSet<string>.AlternateLookup<ReadOnlySpan<char>> lookup = _marked.GetAlternateLookup<ReadOnlySpan<char>>();
+            for (int i = 0; i < marks.Length; i++)
+            {
+                if (marks[i])
+                {
+                    lookup.Add(_view.NameAt(i));
+                }
+            }
+        }
+
+        Rows.RefreshRealizedMarks();
         MarkedCount = _marked.Count;
     }
 
