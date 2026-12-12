@@ -108,6 +108,20 @@ public sealed class FolderComparerTests
     }
 
     [Fact]
+    public void ADecomposedNameIsTheSameAsItsPrecomposedTwin()
+    {
+        // HFS+ kept names decomposed (n + combining tilde); a Linux server or a zip carries them precomposed.
+        using Side left = new(F("an\u0303o.txt", size: 3), F("cafe\u0301", size: 1));
+        using Side right = new(F("a\u00f1o.txt", size: 3), F("caf\u00e9", size: 1), F("zeta", size: 1));
+
+        FolderComparison result = Compare(left, right);
+
+        Assert.Empty(left.Marked(result.LeftMarks));
+        Assert.Equal(["zeta"], right.Marked(result.RightMarks));
+        Assert.Equal(2, result.Same);
+    }
+
+    [Fact]
     public void OnlyWhatTheViewShowsIsCompared()
     {
         // A hidden file the left panel does not show is not there for the comparison: the right one is one-sided.

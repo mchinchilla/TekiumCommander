@@ -1599,6 +1599,7 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
 
         Rows.RefreshRealizedMarks();
         MarkedCount = _marked.Count;
+        OnPropertyChanged(nameof(MarkedSummary));   // as many marks as before can still be other files, of other sizes
     }
 
     /// <summary>Disposes a replaced view and listing once no sort still reads the listing.</summary>

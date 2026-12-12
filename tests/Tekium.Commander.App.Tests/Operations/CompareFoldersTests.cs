@@ -81,6 +81,23 @@ public sealed class CompareFoldersTests : IDisposable
     });
 
     [Fact]
+    public Task TheMarkedSummaryFollowsTheNewMarksEvenWhenThereAreAsMany() => UiThread.Run(async () =>
+    {
+        await ShowAsync("/one", "/two");
+        Mark(_left, "same.txt");
+        Mark(_left, "newer-right.txt");
+        Mark(_left, "sub");
+        var changed = new List<string?>();
+        _left.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        await _operations.CompareFoldersAsync(_left, _right);
+
+        Assert.Equal(["newer-left.txt", "only-left.txt", "resized.txt"], Marked(_left));
+        Assert.Contains(nameof(PanelViewModel.MarkedSummary), changed);
+        Assert.Equal("3 selected, 8 bytes", _left.MarkedSummary);
+    });
+
+    [Fact]
     public Task WhenNothingDiffersItSaysSoAndMarksNothing() => UiThread.Run(async () =>
     {
         _fs.AddDirectory("/three");

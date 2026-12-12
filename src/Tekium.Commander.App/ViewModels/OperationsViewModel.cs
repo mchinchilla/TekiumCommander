@@ -367,7 +367,7 @@ internal sealed partial class OperationsViewModel : ObservableObject
             return;
         }
 
-        if (!left.IsFound && left.Place == right.Place)
+        if (!left.IsFound && !right.IsFound && left.Place == right.Place)
         {
             await prompts.ShowReportAsync([_strings.RefuseCompareFoldersSame]);
             return;
