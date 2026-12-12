@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using Tekium.Commander.Abstractions;
@@ -157,7 +158,8 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
     {
         using var frozen = SftpServerFixture.StartAnother();
         int attempts = 0;
-        SftpConnector connector = SftpServerFixture.For(frozen);
+        var outcomes = new ConcurrentQueue<string>();
+        SftpConnector connector = SftpServerFixture.For(frozen, outcomes);
         await using var sessions = new SftpSessions(
             (authority, closing) =>
             {
@@ -171,13 +173,19 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
         await File.WriteAllBytesAsync(source, new byte[64 * 1024 * 1024], Token);
         try
         {
+            // Connected first, while the server still answers: the copy runs on that connection. On a loaded runner the
+            // first connect once failed (Unreachable, before any pause), and the copy's own assert could not say why.
+            StatResult home = await provider.StatAsync(At(SftpServerFixture.AuthorityOf(frozen), SshTestServer.Home), Token);
+            Assert.True(home.Value is Found, $"the first connect failed: {home.Value}; {string.Join("; ", outcomes)}{Environment.NewLine}{frozen.SshdLog()}");
+
             var local = new Tekium.Commander.FileSystem.LocalFileSystemProvider(Tekium.Commander.FileSystem.DirectoryReaders.ForCurrentOs());
             // From the moment the server is frozen: the copy before it and the docker CLI itself are not the bound.
             var clock = new Stopwatch();
 
             CopyFileResult copied = await StreamedCopy.CopyAsync(local, VfsPath.Local(source), provider, target, new Once(() => { frozen.Pause(); clock.Start(); }), Token).AsTask().WaitAsync(Within, Token);
 
-            Assert.Equal(new Unavailable(target, UnavailableReason.ConnectionLost), copied.Value);
+            var lost = new Unavailable(target, UnavailableReason.ConnectionLost);
+            Assert.True(lost.Equals(copied.Value), $"expected {lost}, got {copied.Value}; {string.Join("; ", outcomes)}");
             TestContext.Current.SendDiagnosticMessage($"stalled copy ended {clock.Elapsed.TotalSeconds:F1} s after the pause");
             // The write times out (3 s) and the connection is dropped. The cleanup's delete then connects again, bounded
             // by the connector's own timeout (10 s here). 13.3 s alone; 5 s of slack for a loaded machine running the
@@ -185,7 +193,7 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
             Assert.True(clock.Elapsed < TimeSpan.FromSeconds(18), $"took {clock.Elapsed}");
 
             // The timed-out connection was dropped, not kept: the cleanup that followed had to connect again.
-            Assert.Equal(2, attempts);
+            Assert.True(attempts == 2, $"{attempts} connects: {string.Join("; ", outcomes)}");
 
             // Nothing under the real name: what was written stays in a hidden temporary file, never a truncated copy.
             frozen.Unpause();

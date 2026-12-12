@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
 using Renci.SshNet;
@@ -37,7 +39,14 @@ public sealed class SftpServerFixture : IDisposable
     internal SftpConnector Connector => For(Server);
 
     /// <summary>Signs in to <paramref name="server"/> with the test password, trusting its host key and no other.</summary>
-    internal static SftpConnector For(SshTestServer server) => (authority, cancellationToken) => ConnectAsync(server.HostKeyFingerprint, authority, cancellationToken);
+    internal static SftpConnector For(SshTestServer server) => (authority, cancellationToken) => ConnectAsync(server.HostKeyFingerprint, authority, null, cancellationToken);
+
+    /// <summary>
+    /// As <see cref="For(SshTestServer)"/>, and each attempt's outcome and duration goes to <paramref name="attempts"/>:
+    /// a connector answers only with a reason, and a failure message needs the exception and how long it took.
+    /// </summary>
+    internal static SftpConnector For(SshTestServer server, ConcurrentQueue<string> attempts) =>
+        (authority, cancellationToken) => ConnectAsync(server.HostKeyFingerprint, authority, attempts, cancellationToken);
 
     internal static VfsAuthority AuthorityOf(SshTestServer server) =>
         VfsAuthority.TryCreate(SshTestServer.User, SshTestServer.Host, server.Port, out VfsAuthority? authority) ? authority : throw new InvalidOperationException();
@@ -52,8 +61,9 @@ public sealed class SftpServerFixture : IDisposable
         return new InvalidOperationException();
     }
 
-    private static async Task<ConnectResult> ConnectAsync(string expected, VfsAuthority authority, CancellationToken cancellationToken)
+    private static async Task<ConnectResult> ConnectAsync(string expected, VfsAuthority authority, ConcurrentQueue<string>? attempts, CancellationToken cancellationToken)
     {
+        long started = Stopwatch.GetTimestamp();
         var info = new ConnectionInfo(authority.Host, authority.Port, authority.User, new PasswordAuthenticationMethod(authority.User, SshTestServer.Password))
         {
             Timeout = TimeSpan.FromSeconds(10),
@@ -65,20 +75,24 @@ public sealed class SftpServerFixture : IDisposable
         try
         {
             await client.ConnectAsync(cancellationToken).ConfigureAwait(false);
+            attempts?.Enqueue($"connected in {Stopwatch.GetElapsedTime(started).TotalSeconds:F1} s");
             return new Connected(client);
         }
-        catch (SshAuthenticationException)
+        catch (SshAuthenticationException exception)
         {
+            Report(attempts, started, exception);
             client.Dispose();
             return new ConnectRefused(UnavailableReason.AuthenticationFailed);
         }
-        catch (SshConnectionException)
+        catch (SshConnectionException exception)
         {
+            Report(attempts, started, exception);
             client.Dispose();
             return new ConnectRefused(UnavailableReason.HostKeyDeclined);
         }
         catch (Exception exception) when (exception is SocketException or SshOperationTimeoutException)
         {
+            Report(attempts, started, exception);
             client.Dispose();
             return new ConnectRefused(UnavailableReason.Unreachable);
         }
@@ -90,4 +104,7 @@ public sealed class SftpServerFixture : IDisposable
             return new Abstractions.Listing.Cancelled();
         }
     }
+
+    private static void Report(ConcurrentQueue<string>? attempts, long started, Exception exception) =>
+        attempts?.Enqueue($"{exception.GetType().Name} after {Stopwatch.GetElapsedTime(started).TotalSeconds:F1} s: {exception.Message}");
 }
