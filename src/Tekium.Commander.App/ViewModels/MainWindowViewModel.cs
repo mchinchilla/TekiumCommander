@@ -379,6 +379,10 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public Task TestArchives() => Operations.TestArchivesAsync(Active);
 
+    /// <summary>Ctrl+Shift+D, or Cmd+Shift+D on macOS (docs/adr/0062): two files compared byte for byte.</summary>
+    [RelayCommand]
+    public Task CompareContent() => Operations.CompareContentAsync(Active, Inactive);
+
     [RelayCommand]
     public Task NewFolder() => Operations.NewFolderAsync(Active, Inactive);
 

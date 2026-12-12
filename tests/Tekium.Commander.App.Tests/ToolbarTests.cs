@@ -33,7 +33,7 @@ public sealed class ToolbarTests
             .Select(c => c is Button b ? b.Name! : "|").ToArray()));
 
         Assert.Equal(
-            ["ToolBack", "ToolForward", "ToolUp", "ToolRefresh", "ToolConnections", "ToolSearch", "|", "ToolCopy", "ToolMove", "ToolRename", "ToolNewFolder", "ToolDelete", "|", "ToolPack", "ToolUnpack", "ToolTestArchives", "|", "ToolUndo"],
+            ["ToolBack", "ToolForward", "ToolUp", "ToolRefresh", "ToolConnections", "ToolSearch", "|", "ToolCopy", "ToolMove", "ToolRename", "ToolNewFolder", "ToolDelete", "|", "ToolPack", "ToolUnpack", "ToolTestArchives", "|", "ToolCompareContent", "|", "ToolUndo"],
             items);
     }
 
@@ -81,7 +81,7 @@ public sealed class ToolbarTests
             return (count, Toolbar(harness).Children.Count);
         });
 
-        Assert.Equal(18, shown);
+        Assert.Equal(20, shown);
         Assert.Equal(0, hidden);
     }
 

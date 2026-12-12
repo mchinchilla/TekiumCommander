@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tekium.Commander.Abstractions;
@@ -13,6 +14,7 @@ using Tekium.Commander.Core.Packing;
 using Tekium.Commander.Core.Paths;
 using Tekium.Commander.Core.Transfers;
 using Tekium.Commander.Operations;
+using Tekium.Commander.Operations.Comparing;
 
 namespace Tekium.Commander.App.ViewModels;
 
@@ -95,6 +97,12 @@ internal sealed partial class OperationsViewModel : ObservableObject
 
     /// <summary>Alt+Shift+F9: reads every entry of the selected archives, and says what it found.</summary>
     public Task TestArchivesAsync(PanelViewModel panel) => Track(TestCoreAsync(panel));
+
+    /// <summary>
+    /// Compare by content (docs/adr/0062): two files byte for byte, on any file systems; says whether they differ and
+    /// from which byte.
+    /// </summary>
+    public Task CompareContentAsync(PanelViewModel panel, PanelViewModel other) => Track(CompareCoreAsync(panel, other));
 
     /// <summary>The unpack dialog's check box as last left, for the session.</summary>
     private bool _folderPerArchive = true;
@@ -344,6 +352,90 @@ internal sealed partial class OperationsViewModel : ObservableObject
         {
             await prompts.ShowTestResultAsync(lines);
         }
+    }
+
+    private async Task CompareCoreAsync(PanelViewModel panel, PanelViewModel other)
+    {
+        if (Prompts is not { } prompts)
+        {
+            return;
+        }
+
+        if (ComparedFiles(panel, other) is not { } pair)
+        {
+            await prompts.ShowReportAsync([_strings.RefuseComparePick]);
+            return;
+        }
+
+        OperationReport? report = await RunAsync(new CompareRequest(pair.Left, pair.Right), _strings.ProgressCompare);
+        if (report is null || IsClosing)
+        {
+            return;
+        }
+
+        List<string> failures = _report.Lines(report);
+        if (report.Comparison is not { } comparison)
+        {
+            if (failures.Count > 0)
+            {
+                await prompts.ShowReportAsync(failures);
+            }
+
+            return;   // stopped before it knew: nothing to say
+        }
+
+        string verdict = comparison switch
+        {
+            SameContent same => _strings.ReportCompareSame(same.Length),
+            DifferentSize size => _strings.ReportCompareSize(_strings.SizeBytes(size.LeftLength), _strings.SizeBytes(size.RightLength)),
+            DifferentContent content => _strings.ReportCompareContent(
+                content.Offset.ToString("N0", _strings.Formatting),
+                content.Offset.ToString("X", CultureInfo.InvariantCulture)),
+            ComparisonFailed or ComparisonCancelled => string.Empty,   // never kept as an answer: the walker reports them
+        };
+        await prompts.ShowCompareResultAsync([VfsPaths.Display(pair.Left), VfsPaths.Display(pair.Right), verdict]);
+    }
+
+    /// <summary>
+    /// Which two files to compare, as Total Commander picks them: two marked in the active panel; or the active panel's
+    /// one file (marked, or else under the cursor) against the other panel's one marked file, or else its file of the
+    /// same name, or else its file under the cursor. Null when that does not make two.
+    /// </summary>
+    private static (VfsPath Left, VfsPath Right)? ComparedFiles(PanelViewModel panel, PanelViewModel other)
+    {
+        // The marked entries the view still shows, counted from the list: a filter may hide some of the marks.
+        IReadOnlyList<VfsPath> marked = panel.MarkedCount > 0 ? panel.Selection() : [];
+        if (marked.Count == 2)
+        {
+            return (marked[0], marked[1]);
+        }
+
+        VfsPath? first = panel.MarkedCount == 0 ? panel.CursorFile() : marked.Count == 1 ? marked[0] : null;
+        if (first is not { } left)
+        {
+            return null;
+        }
+
+        IReadOnlyList<VfsPath> otherMarked = other.MarkedCount > 0 ? other.Selection() : [];
+        if (otherMarked.Count > 1 || (other.MarkedCount > 0 && otherMarked.Count == 0))
+        {
+            return null;
+        }
+
+        VfsPath? second = otherMarked.Count == 1 ? otherMarked[0] : Namesake(left, other) ?? other.CursorFile();
+        return second is { } right && right != left ? (left, right) : null;
+    }
+
+    /// <summary>The file of the same name in the other panel's folder; none when that is the file itself (both panels in one folder).</summary>
+    private static VfsPath? Namesake(VfsPath file, PanelViewModel other)
+    {
+        if (!VfsPaths.TryGetParent(file, out _, out string? name) || name is null || other.Rows.IndexOfName(name) < 0)
+        {
+            return null;
+        }
+
+        VfsPath namesake = other.EntryPath(name);
+        return namesake == file ? null : namesake;
     }
 
     /// <summary>The format whose suffix <paramref name="name"/> ends in, the longest; the first when none.</summary>

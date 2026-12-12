@@ -64,6 +64,8 @@ Step-by-step instructions for each system are in the wiki's
   favorite to open it, middle-click for a new tab, drag to reorder, right-click to rename, repoint, move or remove it.
 - **One operations queue.** Copy, move, delete and create folders, with progress, cancellation, conflict resolution
   and undo. Bulk copies with conflicts never lose a file.
+- **Compare by content.** Ctrl/⌘+Shift+D compares two files byte for byte, on disk, inside archives or over SFTP, and
+  says whether they are identical or from which byte they differ.
 - **Archives as folders.** Press Enter on a `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tar.bz2` or `.tar.xz` to browse
   it like a directory. Pack the selection into a zip, tar, tar.gz or tar.bz2 with Alt+F5, unpack with Alt+F9, and
   test archives for damage with Alt+Shift+F9. On macOS, packing can leave out `.DS_Store`, `__MACOSX` and `._` files.
@@ -117,6 +119,7 @@ The essentials. On macOS, ⌘ replaces Ctrl and Alt is the ⌥ Option key. The
 | Ctrl/⌘+Z | Undo |
 | Alt+F5 · Alt+F9 | Pack · Unpack |
 | Alt+Shift+F9 | Test archives |
+| Ctrl/⌘+Shift+D | Compare two files by content (two marked, or one in each panel) |
 | Ctrl/⌘+R | Reload (local folders update by themselves; useful over SFTP and network drives) |
 | Ctrl/⌘+D | Favorites (open one, or keep the current folder) |
 | Ctrl/⌘+F | Connections (saved SFTP servers and the hosts of `~/.ssh/config`) |

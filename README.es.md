@@ -66,6 +66,8 @@ Las instrucciones paso a paso para cada sistema están en la página
   clic derecho se renombran, se apuntan a otra carpeta, se mueven o se quitan.
 - **Una sola cola de operaciones.** Copiar, mover, borrar y crear carpetas, con progreso, cancelación, resolución de
   conflictos y deshacer. Una copia masiva con conflictos nunca pierde un archivo.
+- **Comparar por contenido.** Ctrl/⌘+Mayús+D compara dos archivos byte a byte, en el disco, dentro de un archivo
+  comprimido o por SFTP, y dice si son idénticos o desde qué byte difieren.
 - **Archivos comprimidos como carpetas.** Con Enter sobre un `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tar.bz2` o
   `.tar.xz` se recorre como un directorio. Alt+F5 empaqueta la selección en zip, tar, tar.gz o tar.bz2, Alt+F9
   desempaqueta y Alt+Mayús+F9 prueba si un archivo está dañado. En macOS, al empaquetar se pueden dejar fuera los
@@ -124,6 +126,7 @@ wiki.
 | Ctrl/⌘+Z | Deshacer |
 | Alt+F5 · Alt+F9 | Empaquetar · Desempaquetar |
 | Alt+Mayús+F9 | Probar archivos comprimidos |
+| Ctrl/⌘+Mayús+D | Comparar dos archivos por contenido (dos marcados, o uno en cada panel) |
 | Ctrl/⌘+R | Recargar (el disco local ya se actualiza solo; útil en SFTP y unidades de red) |
 | Ctrl/⌘+D | Favoritos (abrir uno o guardar la carpeta actual) |
 | Ctrl/⌘+F | Conexiones (servidores SFTP guardados y los hosts de `~/.ssh/config`) |

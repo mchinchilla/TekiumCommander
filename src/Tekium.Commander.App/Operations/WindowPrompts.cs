@@ -71,6 +71,8 @@ internal sealed class WindowPrompts(Window owner, RowFormat format) : IOperation
 
     public Task ShowTestResultAsync(IReadOnlyList<string> lines) => ShowAsync(_dialogs.TestResult(lines));
 
+    public Task ShowCompareResultAsync(IReadOnlyList<string> lines) => ShowAsync(_dialogs.CompareResult(lines));
+
     /// <summary>Why F3 cannot show a file (docs/adr/0035).</summary>
     public Task ShowViewProblemAsync(string message) => ShowAsync(_dialogs.ViewProblem(message));
 

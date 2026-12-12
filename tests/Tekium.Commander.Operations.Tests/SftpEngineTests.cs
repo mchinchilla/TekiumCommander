@@ -318,6 +318,30 @@ public sealed class SftpEngineTests(SftpServerFixture server) : IClassFixture<Sf
         return [.. traced.SftpRequests().Skip(before)];
     }
 
+    /// <summary>docs/adr/0062: two files on one server, read at once, and one there against one here.</summary>
+    [Fact]
+    public async Task FilesAreComparedByContentOnTheServerAndAgainstALocalOne()
+    {
+        byte[] content = new byte[(2 * Comparing.ContentComparer.ChunkSize) + 999];
+        for (int i = 0; i < content.Length; i++)
+        {
+            content[i] = (byte)((i % 253) ^ (i >> 10));
+        }
+
+        Directory.CreateDirectory(_local.Combine("src"));
+        await File.WriteAllBytesAsync(_local.Combine("src/a.bin"), content, TestContext.Current.CancellationToken);
+        await File.WriteAllBytesAsync(_local.Combine("src/b.bin"), content, TestContext.Current.CancellationToken);
+        content[^1] ^= 1;
+        await File.WriteAllBytesAsync(_local.Combine("src/c.bin"), content, TestContext.Current.CancellationToken);
+        Assert.Empty((await Run.RunAsync(new CopyRequest([Local("src")], Remote("")))).Failed);
+
+        OperationReport same = await Run.RunAsync(new CompareRequest(Remote("src/a.bin"), Remote("src/b.bin")));
+        OperationReport changed = await Run.RunAsync(new CompareRequest(Remote("src/a.bin"), Local("src/c.bin")));
+
+        Assert.Equal(new Comparing.SameContent(content.Length), Assert.IsType<Comparing.SameContent>(Assert.NotNull(same.Comparison).Value));
+        Assert.Equal(new Comparing.DifferentContent(content.Length - 1), Assert.IsType<Comparing.DifferentContent>(Assert.NotNull(changed.Comparison).Value));
+    }
+
     private void Write(string relative, string content)
     {
         string path = _local.Combine(relative);

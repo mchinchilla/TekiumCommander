@@ -339,6 +339,7 @@ internal sealed partial class MainWindow : Window
             (ToolbarButtons.Unpack, "TcUnpackGlyph", _viewModel.UnpackCommand, mac ? "⌥F9" : "Alt+F9"),
             (ToolbarButtons.TestArchives, "TcTestArchivesGlyph", _viewModel.TestArchivesCommand, mac ? "⌥⇧F9" : "Alt+Shift+F9"),
         ]);
+        AddGroup(toolbar, [(ToolbarButtons.CompareContent, "TcCompareContentGlyph", _viewModel.CompareContentCommand, mac ? "⌘⇧D" : "Ctrl+Shift+D")]);
         AddGroup(toolbar, [(ToolbarButtons.Undo, "TcUndoGlyph", _viewModel.UndoCommand, mac ? "⌘Z" : "Ctrl+Z")]);
     }
 
@@ -923,6 +924,12 @@ internal sealed partial class MainWindow : Window
             case Key.D when !inTextBox && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
                 e.Handled = true;
                 ShowFavoritesMenu();
+                break;
+            // Compare by content (docs/adr/0062): no Total Commander key was found for it; D as in diff, with Shift beside the favorites' Ctrl+D.
+            case Key.D when !inTextBox && e.KeyModifiers is (KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift):
+                e.Handled = true;
+                await _viewModel.CompareContent();
+                ActiveView.FocusRows();
                 break;
             // The saved servers: Ctrl+F as in Total Commander, Cmd+F on macOS (docs/adr/0052).
             case Key.F when !inTextBox && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:

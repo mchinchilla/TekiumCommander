@@ -67,6 +67,9 @@ internal interface IOperationPrompts
     /// <summary>What testing archives found (docs/adr/0042 §5), whether or not anything failed.</summary>
     Task ShowTestResultAsync(IReadOnlyList<string> lines);
 
+    /// <summary>What comparing two files by content found (docs/adr/0062): the two files, then the answer.</summary>
+    Task ShowCompareResultAsync(IReadOnlyList<string> lines);
+
     /// <summary>What went wrong, one line each, already in the current language.</summary>
     Task ShowReportAsync(IReadOnlyList<string> lines);
 

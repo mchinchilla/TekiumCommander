@@ -21,4 +21,5 @@ internal enum ToolbarButtons
     Connections = 1 << 12,
     Rename = 1 << 13,
     Search = 1 << 14,
+    CompareContent = 1 << 15,
 }

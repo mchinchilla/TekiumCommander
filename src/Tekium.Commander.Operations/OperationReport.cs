@@ -1,3 +1,5 @@
+using Tekium.Commander.Operations.Comparing;
+
 namespace Tekium.Commander.Operations;
 
 /// <summary>What an operation did. Only exceptions are listed per entry; successes are counted.</summary>
@@ -17,6 +19,12 @@ internal sealed class OperationReport
 
     /// <summary>Undo only: changes the undone operation recorded as not reversible, reported back to the user.</summary>
     public List<NotUndoable> NotUndone { get; } = [];
+
+    /// <summary>
+    /// A comparison only (docs/adr/0062): what it found about the content; null when it was stopped or a file could not
+    /// be read, which <see cref="Failed"/> then says.
+    /// </summary>
+    public ContentComparison? Comparison { get; set; }
 
     /// <summary>What undo can reverse.</summary>
     public UndoJournal Journal { get; } = new();

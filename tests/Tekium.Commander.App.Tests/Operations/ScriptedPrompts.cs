@@ -53,6 +53,15 @@ internal sealed class ScriptedPrompts : IOperationPrompts
     /// <summary>Every test result shown, in order.</summary>
     public List<IReadOnlyList<string>> TestResults { get; } = [];
 
+    public List<IReadOnlyList<string>> CompareResults { get; } = [];
+
+    public Task ShowCompareResultAsync(IReadOnlyList<string> lines)
+    {
+        Asked.Add("compare result");
+        CompareResults.Add(lines);
+        return Task.CompletedTask;
+    }
+
     public Task ShowTestResultAsync(IReadOnlyList<string> lines)
     {
         Asked.Add("test result");

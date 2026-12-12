@@ -28,6 +28,12 @@ if (wanted == CopyBenchmark.Name)
     return Report(await CopyBenchmark.RunAsync(quick).ConfigureAwait(false));
 }
 
+// Compare by content against cmp, on demand and informative: it leaves 2 GB in the temporary folder (docs/adr/0062).
+if (wanted == CompareBenchmark.Name)
+{
+    return Report(await CompareBenchmark.RunAsync(quick).ConfigureAwait(false));
+}
+
 // Find files against find and grep, on demand: it generates its tree the first time (docs/adr/0059).
 if (wanted == SearchBenchmark.Name)
 {

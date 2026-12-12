@@ -37,6 +37,12 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
 
     public bool GainsFromConcurrentTransfers { get; init; }
 
+    /// <summary>
+    /// The most one read returns, whatever the buffer, as a remote or archive reader does: a reader must not take a
+    /// short read for the end of the file. Unlimited by default.
+    /// </summary>
+    public int ReadChunk { get; set; } = int.MaxValue;
+
     /// <summary>Bytes the volume holds; a write past it is <see cref="NoSpace"/>.</summary>
     public long Capacity { get; set; }
 
@@ -65,6 +71,17 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
         {
             _nodes[path] = new Node(FileEntryKind.File) { Content = [.. bytes], LastWrite = lastWriteUtcTicks, Mode = mode };
             _used += bytes.Length;
+        }
+    }
+
+    /// <summary>A file with exactly these bytes.</summary>
+    public void AddFile(string path, byte[] content, long lastWriteUtcTicks = 0)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        lock (_gate)
+        {
+            _nodes[path] = new Node(FileEntryKind.File) { Content = [.. content], LastWrite = lastWriteUtcTicks, Mode = 0b110_100_100 };
+            _used += content.Length;
         }
     }
 
@@ -717,7 +734,7 @@ internal sealed class MemoryFileSystem : ITrashFileSystemProvider
                 }
             }
 
-            int count = Math.Min(buffer.Length, content.Length - _position);
+            int count = Math.Min(Math.Min(buffer.Length, owner.ReadChunk), content.Length - _position);
             content.AsSpan(_position, count).CopyTo(buffer.Span);
             _position += count;
             return ValueTask.FromResult<ReadResult>(new BytesRead(count));

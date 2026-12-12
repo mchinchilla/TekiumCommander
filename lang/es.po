@@ -905,6 +905,11 @@ msgctxt "toolbar.button.test_archives"
 msgid "Test"
 msgstr "Probar"
 
+#. Toolbar button: compares two files byte for byte (docs/adr/0062)
+msgctxt "toolbar.button.compare_content"
+msgid "Compare"
+msgstr "Comparar"
+
 #. Toolbar tooltip. {0}: what the button does; {1}: its keyboard shortcut, never translated
 msgctxt "toolbar.tip"
 msgid "{0} ({1})"
@@ -1228,6 +1233,38 @@ msgstr "Cambió mientras se empaquetaba."
 msgctxt "dialog.test.title"
 msgid "Archive test"
 msgstr "Prueba de archivos comprimidos"
+
+#. Title of the result of comparing two files by content (docs/adr/0062)
+msgctxt "dialog.compare.title"
+msgid "Compare by content"
+msgstr "Comparar por contenido"
+
+#. Progress title while two files are compared byte for byte
+msgctxt "progress.compare"
+msgid "Comparing files"
+msgstr "Comparando archivos"
+
+#. Compare by content without two files to compare
+msgctxt "refuse.compare_pick"
+msgid "Mark two files in one panel, or have a file under the cursor in each panel."
+msgstr "Marca dos archivos en un panel, o deja un archivo bajo el cursor en cada panel."
+
+#. Compare by content: every byte is the same. {0}: the size of each file in bytes
+msgctxt "report.compare.same"
+msgid "The files are identical: {0} byte each."
+msgid_plural "The files are identical: {0} bytes each."
+msgstr[0] "Los archivos son idénticos: {0} byte cada uno."
+msgstr[1] "Los archivos son idénticos: {0} bytes cada uno."
+
+#. Compare by content: the sizes already differ, nothing was read. {0}, {1}: each file's size, as "1,234 bytes"
+msgctxt "report.compare.size"
+msgid "The files differ in size: {0} and {1}."
+msgstr "Los archivos tienen distinto tamaño: {0} y {1}."
+
+#. Compare by content: the first byte that differs. {0}: its offset from the start, counted from zero; {1}: the same in hexadecimal, never translated
+msgctxt "report.compare.content"
+msgid "The files differ from offset {0} (0x{1})."
+msgstr "Los archivos difieren desde la posición {0} (0x{1})."
 
 #. Pack with no installed module that writes any archive format
 msgctxt "refuse.no_packers"
