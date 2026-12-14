@@ -69,12 +69,12 @@
         <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,Auto,90" ColumnSpacing="8">
           <TextBox Name="HostBox" Text="{Binding Host}" FontFamily="{StaticResource TcMonoFont}" />
           <TextBlock Grid.Column="1" Text="{Binding Strings.ConnectionsPort}" VerticalAlignment="Center" />
-          <TextBox Grid.Column="2" Text="{Binding Port}" Watermark="{Binding PortHint}" FontFamily="{StaticResource TcMonoFont}" />
+          <TextBox Grid.Column="2" Text="{Binding Port}" PlaceholderText="{Binding PortHint}" FontFamily="{StaticResource TcMonoFont}" />
         </Grid>
         <TextBlock Grid.Row="3" Text="{Binding Strings.ConnectionsUser}" VerticalAlignment="Center" />
-        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding User}" Watermark="{Binding UserHint}" FontFamily="{StaticResource TcMonoFont}" />
+        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding User}" PlaceholderText="{Binding UserHint}" FontFamily="{StaticResource TcMonoFont}" />
         <TextBlock Grid.Row="4" Text="{Binding Strings.ConnectionsFolder}" VerticalAlignment="Center" />
-        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Folder}" Watermark="{Binding FolderHint}" FontFamily="{StaticResource TcMonoFont}" />
+        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Folder}" PlaceholderText="{Binding FolderHint}" FontFamily="{StaticResource TcMonoFont}" />
         <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Strings.ConnectionsHint}" TextWrapping="Wrap" FontSize="12"
                    Foreground="{StaticResource TcMutedBrush}" />
       </Grid>
