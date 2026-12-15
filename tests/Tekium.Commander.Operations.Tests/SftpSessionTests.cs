@@ -186,7 +186,7 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
 
             var lost = new Unavailable(target, UnavailableReason.ConnectionLost);
             Assert.True(lost.Equals(copied.Value), $"expected {lost}, got {copied.Value}; {string.Join("; ", outcomes)}");
-            TestContext.Current.SendDiagnosticMessage($"stalled copy ended {clock.Elapsed.TotalSeconds:F1} s after the pause");
+            TestContext.Current.SendDiagnosticMessage($"stalled copy ended {clock.Elapsed.TotalSeconds:F1} s after the pause; {string.Join("; ", outcomes)}");
             // The write times out (3 s) and the connection is dropped. The cleanup's delete then connects again, bounded
             // by the connector's own timeout (10 s here). 13.3 s alone; 5 s of slack for a loaded machine running the
             // whole suite. Whether the connection was dropped is checked below, not by time.

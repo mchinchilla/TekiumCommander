@@ -64,6 +64,8 @@ public sealed class SftpServerFixture : IDisposable
     private static async Task<ConnectResult> ConnectAsync(string expected, VfsAuthority authority, ConcurrentQueue<string>? attempts, CancellationToken cancellationToken)
     {
         long started = Stopwatch.GetTimestamp();
+        // Only where the outcome is reported: the pool's state goes with it (see PoolProbe).
+        await using PoolProbe? probe = attempts is null ? null : new PoolProbe();
         var info = new ConnectionInfo(authority.Host, authority.Port, authority.User, new PasswordAuthenticationMethod(authority.User, SshTestServer.Password))
         {
             Timeout = TimeSpan.FromSeconds(10),
@@ -75,24 +77,24 @@ public sealed class SftpServerFixture : IDisposable
         try
         {
             await client.ConnectAsync(cancellationToken).ConfigureAwait(false);
-            attempts?.Enqueue($"connected in {Stopwatch.GetElapsedTime(started).TotalSeconds:F1} s");
+            attempts?.Enqueue($"connected in {Stopwatch.GetElapsedTime(started).TotalSeconds:F1} s ({probe?.Report()})");
             return new Connected(client);
         }
         catch (SshAuthenticationException exception)
         {
-            Report(attempts, started, exception);
+            Report(attempts, started, exception, probe);
             client.Dispose();
             return new ConnectRefused(UnavailableReason.AuthenticationFailed);
         }
         catch (SshConnectionException exception)
         {
-            Report(attempts, started, exception);
+            Report(attempts, started, exception, probe);
             client.Dispose();
             return new ConnectRefused(UnavailableReason.HostKeyDeclined);
         }
         catch (Exception exception) when (exception is SocketException or SshOperationTimeoutException)
         {
-            Report(attempts, started, exception);
+            Report(attempts, started, exception, probe);
             client.Dispose();
             return new ConnectRefused(UnavailableReason.Unreachable);
         }
@@ -105,6 +107,6 @@ public sealed class SftpServerFixture : IDisposable
         }
     }
 
-    private static void Report(ConcurrentQueue<string>? attempts, long started, Exception exception) =>
-        attempts?.Enqueue($"{exception.GetType().Name} after {Stopwatch.GetElapsedTime(started).TotalSeconds:F1} s: {exception.Message}");
+    private static void Report(ConcurrentQueue<string>? attempts, long started, Exception exception, PoolProbe? probe) =>
+        attempts?.Enqueue($"{exception.GetType().Name} after {Stopwatch.GetElapsedTime(started).TotalSeconds:F1} s: {exception.Message} ({probe?.Report()})");
 }
