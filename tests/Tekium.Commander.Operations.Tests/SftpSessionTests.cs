@@ -129,7 +129,7 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
     [Fact]
     public async Task ALostConnectionEndsACopyPromptlyAndTheNextCallReconnects()
     {
-        using var doomed = SftpServerFixture.StartAnother();
+        using var doomed = await SftpServerFixture.StartAnotherAsync();
         await using var sessions = new SftpSessions(SftpServerFixture.For(doomed));
         var provider = new SftpFileSystem(sessions);
         VfsPath target = At(SftpServerFixture.AuthorityOf(doomed), SshTestServer.Home + "/big.bin");
@@ -156,7 +156,7 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
     [Fact]
     public async Task AServerThatStopsAnsweringEndsACopyWithinTheBound()
     {
-        using var frozen = SftpServerFixture.StartAnother();
+        using var frozen = await SftpServerFixture.StartAnotherAsync();
         int attempts = 0;
         var outcomes = new ConcurrentQueue<string>();
         SftpConnector connector = SftpServerFixture.For(frozen, outcomes);
@@ -208,7 +208,7 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
     [Fact]
     public async Task CancellingDuringAStallEndsTheCallAtOnce()
     {
-        using var frozen = SftpServerFixture.StartAnother();
+        using var frozen = await SftpServerFixture.StartAnotherAsync();
         await using var sessions = new SftpSessions(SftpServerFixture.For(frozen));
         var provider = new SftpFileSystem(sessions);
         VfsPath home = At(SftpServerFixture.AuthorityOf(frozen), SshTestServer.Home);
@@ -230,7 +230,7 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
     [Fact]
     public async Task ShuttingDownWithAFrozenServerEndsPromptly()
     {
-        using var frozen = SftpServerFixture.StartAnother();
+        using var frozen = await SftpServerFixture.StartAnotherAsync();
         // Disposed below, where it is measured; the using only covers a failure before it (disposing twice is a no-op).
         await using var sessions = new SftpSessions(SftpServerFixture.For(frozen));
         var provider = new SftpFileSystem(sessions);
@@ -262,7 +262,7 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
     [InlineData("write", 20)]
     public async Task ADropAtAnyMomentIsAResultNeverAnException(string phase, int afterMilliseconds)
     {
-        using var doomed = SftpServerFixture.StartAnother();
+        using var doomed = await SftpServerFixture.StartAnotherAsync();
         doomed.Exec("sh", "-c", phase == "links"
             ? "cd /home/tester && mkdir -p links && cd links && seq 3000 | sed 's|.*|ln -s ../links l&|' | sh"
             : "cd /home/tester && mkdir -p many && cd many && seq 20000 | xargs touch && head -c 33554432 /dev/zero > ../big.bin");
@@ -363,7 +363,7 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
     [Fact]
     public async Task AnUploadDoesNotWaitARoundTripPerBlock()
     {
-        using var slow = SftpServerFixture.StartShapeable();
+        using var slow = await SftpServerFixture.StartShapeableAsync();
         await using var sessions = new SftpSessions(SftpServerFixture.For(slow));
         var provider = new SftpFileSystem(sessions);
         VfsPath file = At(SftpServerFixture.AuthorityOf(slow), SshTestServer.Home + "/up.bin");
@@ -385,7 +385,7 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
     [Fact]
     public async Task ManyLinksAreResolvedTogether()
     {
-        using var slow = SftpServerFixture.StartShapeable();
+        using var slow = await SftpServerFixture.StartShapeableAsync();
         slow.Exec("sh", "-c", $"cd {SshTestServer.Home} && mkdir d links && touch f && cd links && for i in $(seq 0 199); do case $((i % 3)) in 0) ln -s ../d l$i;; 1) ln -s ../f l$i;; 2) ln -s ../none l$i;; esac; done");
         await using var sessions = new SftpSessions(SftpServerFixture.For(slow));
         var provider = new SftpFileSystem(sessions);
@@ -415,7 +415,7 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
     [Fact]
     public async Task AServerThatStopsAnsweringEndsAListingOfLinksWithinTheBound()
     {
-        using var frozen = SftpServerFixture.StartShapeable();
+        using var frozen = await SftpServerFixture.StartShapeableAsync();
         frozen.Exec("sh", "-c", $"cd {SshTestServer.Home} && mkdir links && cd links && seq 3000 | sed 's|.*|ln -s ../links l&|' | sh");
         await using var sessions = new SftpSessions(SftpServerFixture.For(frozen), TimeSpan.FromSeconds(3));
         var provider = new SftpFileSystem(sessions);
@@ -594,7 +594,7 @@ public sealed class SftpSessionTests(SftpServerFixture server) : IClassFixture<S
     [Fact]
     public async Task AServerThatStopsAnsweringEndsUploadsAtOnceWithinTheBound()
     {
-        using var frozen = SftpServerFixture.StartAnother();
+        using var frozen = await SftpServerFixture.StartAnotherAsync();
         await using var sessions = new SftpSessions(SftpServerFixture.For(frozen), TimeSpan.FromSeconds(3));
         var provider = new SftpFileSystem(sessions);
         VfsAuthority authority = SftpServerFixture.AuthorityOf(frozen);

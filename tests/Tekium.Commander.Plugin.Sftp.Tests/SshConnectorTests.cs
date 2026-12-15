@@ -70,7 +70,7 @@ public sealed class SshConnectorTests(ServerFixture fixture) : IClassFixture<Ser
     [InlineData(false)]
     public async Task OnlyTheKeyTheUserSawIsAcceptedOnTheNextAttempt(bool remember)
     {
-        using SshTestServer server = SshTestServer.TryStart(out string? problem) ?? throw Skip(problem);
+        using SshTestServer server = Started(await SshTestServer.StartAsync());
         VfsAuthority authority = VfsAuthority.TryCreate(SshTestServer.User, SshTestServer.Host, server.Port, out VfsAuthority? a) ? a : throw new InvalidOperationException();
         string? replaced = null;
         _prompts.WhileAskingHostKey = () =>
@@ -250,10 +250,15 @@ public sealed class SshConnectorTests(ServerFixture fixture) : IClassFixture<Ser
         }
     }
 
-    private static InvalidOperationException Skip(string? problem)
+    /// <summary>The server started, or the test skipped, never passed, with the reason (no Docker).</summary>
+    private static SshTestServer Started((SshTestServer? Server, string? Problem) start)
     {
-        Assert.Skip("No SSH test server: " + problem);
-        return new InvalidOperationException();
+        if (start.Server is null)
+        {
+            Assert.Skip("No SSH test server: " + start.Problem);
+        }
+
+        return start.Server;
     }
 
     private SshConnector Connector() =>

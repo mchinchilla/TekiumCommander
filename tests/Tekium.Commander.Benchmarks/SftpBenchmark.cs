@@ -39,7 +39,8 @@ internal static class SftpBenchmark
         string phase = OptionText(args, "--phase") ?? "all";
         // Files a copy handles at once; by default what the providers allow (docs/adr/0024, step 4 measures it).
         int? width = args.Contains("--width") ? Option(args, "--width", 1) : null;
-        using SshTestServer? server = SshTestServer.TryStartShapeable(out string? problem, traceRequests: trace);
+        (SshTestServer? server, string? problem) = await SshTestServer.StartShapeableAsync(traceRequests: trace);
+        using SshTestServer? started = server;
         if (server is null)
         {
             failures.Add($"{Name}: not measured, {problem}");

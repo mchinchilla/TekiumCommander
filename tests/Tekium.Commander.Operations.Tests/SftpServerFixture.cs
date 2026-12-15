@@ -16,21 +16,23 @@ namespace Tekium.Commander.Operations.Tests;
 /// the server was given, nothing else: the real connector, with known_hosts and questions, is the plugin's own.
 /// </summary>
 [SuppressMessage("Maintainability", "CA1515:Consider making public types internal", Justification = "A class fixture of a public test class must be public.")]
-public sealed class SftpServerFixture : IDisposable
+public sealed class SftpServerFixture : IAsyncLifetime
 {
-    private readonly SshTestServer? _server;
-    private readonly string? _problem;
+    private SshTestServer? _server;
+    private string? _problem;
 
-    public SftpServerFixture() => _server = SshTestServer.TryStart(out _problem);
+    public async ValueTask InitializeAsync() => (_server, _problem) = await SshTestServer.StartAsync();
 
     /// <summary>A server of its own, for a test that kills it.</summary>
-    internal static SshTestServer StartAnother() => SshTestServer.TryStart(out string? problem) ?? throw Skip(problem);
+    internal static async Task<SshTestServer> StartAnotherAsync() => Started(await SshTestServer.StartAsync());
 
     /// <summary>A server of its own whose network can be slowed down (<see cref="SshTestServer.AddLatency"/>).</summary>
-    internal static SshTestServer StartShapeable() => SshTestServer.TryStartShapeable(out string? problem) ?? throw Skip(problem);
+    internal static async Task<SshTestServer> StartShapeableAsync() => Started(await SshTestServer.StartShapeableAsync());
 
     /// <summary>A server of its own that logs every SFTP request (<see cref="SshTestServer.SftpRequests"/>).</summary>
-    internal static SshTestServer StartTraced() => SshTestServer.TryStartTraced(out string? problem) ?? throw Skip(problem);
+    internal static async Task<SshTestServer> StartTracedAsync() => Started(await SshTestServer.StartTracedAsync());
+
+    private static SshTestServer Started((SshTestServer? Server, string? Problem) start) => start.Server ?? throw Skip(start.Problem);
 
     internal SshTestServer Server => _server ?? throw Skip();
 
@@ -51,7 +53,11 @@ public sealed class SftpServerFixture : IDisposable
     internal static VfsAuthority AuthorityOf(SshTestServer server) =>
         VfsAuthority.TryCreate(SshTestServer.User, SshTestServer.Host, server.Port, out VfsAuthority? authority) ? authority : throw new InvalidOperationException();
 
-    public void Dispose() => _server?.Dispose();
+    public ValueTask DisposeAsync()
+    {
+        _server?.Dispose();
+        return ValueTask.CompletedTask;
+    }
 
     private InvalidOperationException Skip() => Skip(_problem);
 

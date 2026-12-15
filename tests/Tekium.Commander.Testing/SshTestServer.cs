@@ -7,7 +7,7 @@ namespace Tekium.Commander.Testing;
 
 /// <summary>
 /// A real OpenSSH server in a throwaway Docker container (docs/adr/0023): native image, a random port on 127.0.0.1, a
-/// host key generated per server so its fingerprint is known. Without Docker, <c>TryStart</c> says why and the
+/// host key generated per server so its fingerprint is known. Without Docker, <c>StartAsync</c> says why and the
 /// tests that need it are skipped, never passed.
 /// </summary>
 internal sealed class SshTestServer : IDisposable
@@ -41,80 +41,86 @@ internal sealed class SshTestServer : IDisposable
     /// <summary>SHA-256 of the host key, base64 without padding: the form OpenSSH and SSH.NET print.</summary>
     public string HostKeyFingerprint { get; }
 
-    /// <summary>Starts a server, or returns null with the reason it could not.</summary>
-    /// <param name="problem">Why it could not start.</param>
+    /// <summary>
+    /// Starts a server: the server, or null and the reason it could not. Asynchronous from end to end (the docker and
+    /// ssh-keygen processes, the wait for the greeting): tests start servers in parallel, and each start used to hold a
+    /// pool thread for seconds, which on a small CI runner left the SSH client's own continuations waiting.
+    /// </summary>
     /// <param name="sshdOptions">Extra sshd options, such as <c>-o MaxAuthTries=2</c>.</param>
-    public static SshTestServer? TryStart(out string? problem, params string[] sshdOptions) => TryStart(out problem, [], sshdOptions);
+    public static Task<(SshTestServer? Server, string? Problem)> StartAsync(params string[] sshdOptions) => StartAsync([], sshdOptions);
 
     /// <summary>A server that logs every SFTP request, for <see cref="SftpRequests"/>: for tests that count them.</summary>
-    /// <param name="problem">Why it could not start.</param>
-    public static SshTestServer? TryStartTraced(out string? problem) => TryStart(out problem, ["-e", "TEKIUM_SFTP_TRACE=1"], []);
+    public static Task<(SshTestServer? Server, string? Problem)> StartTracedAsync() => StartAsync(["-e", "TEKIUM_SFTP_TRACE=1"], []);
 
     /// <summary>
     /// A server whose network can be slowed down (<see cref="AddLatency"/>): the container gets NET_ADMIN, for netem.
     /// Only for measurements.
     /// </summary>
-    /// <param name="problem">Why it could not start.</param>
     /// <param name="traceRequests">Also log every SFTP request, for <see cref="SftpRequests"/>.</param>
-    public static SshTestServer? TryStartShapeable(out string? problem, bool traceRequests = false) =>
-        TryStart(out problem, traceRequests ? ["--cap-add", "NET_ADMIN", "-e", "TEKIUM_SFTP_TRACE=1"] : ["--cap-add", "NET_ADMIN"], []);
+    public static Task<(SshTestServer? Server, string? Problem)> StartShapeableAsync(bool traceRequests = false) =>
+        StartAsync(traceRequests ? ["--cap-add", "NET_ADMIN", "-e", "TEKIUM_SFTP_TRACE=1"] : ["--cap-add", "NET_ADMIN"], []);
 
     /// <summary>
     /// Delays every packet the server sends by <paramref name="milliseconds"/> (netem): a round trip gains that much,
-    /// as over a WAN. Needs a server from <see cref="TryStartShapeable"/>.
+    /// as over a WAN. Needs a server from <see cref="StartShapeableAsync"/>.
     /// </summary>
     public void AddLatency(int milliseconds) =>
         Assert(
             Run("docker", ["exec", _container, "tc", "qdisc", "replace", "dev", "eth0", "root", "netem", "delay", milliseconds.ToString(CultureInfo.InvariantCulture) + "ms"], out string output) == 0,
             output);
 
-    private static SshTestServer? TryStart(out string? problem, string[] dockerOptions, string[] sshdOptions)
+    private static async Task<(SshTestServer? Server, string? Problem)> StartAsync(string[] dockerOptions, string[] sshdOptions)
     {
         string keys = Path.Combine(Path.GetTempPath(), "tekium-ssh-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(keys);
         string container = "tekium-sftp-" + Guid.NewGuid().ToString("N")[..12];
         try
         {
-            if (Run("docker", ["build", "-q", "-t", Image, Path.Combine(AppContext.BaseDirectory, "SshServer")], out string output) != 0)
+            (int code, string output) = await RunAsync("docker", ["build", "-q", "-t", Image, Path.Combine(AppContext.BaseDirectory, "SshServer")]);
+            if (code != 0)
             {
-                problem = "docker build failed or Docker is not available: " + output;
-                return null;
+                return (null, "docker build failed or Docker is not available: " + output);
             }
 
-            if (Run("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", Path.Combine(keys, "host")], out output) != 0
-                || Run("ssh-keygen", ["-q", "-t", "rsa", "-b", "2048", "-N", "", "-f", Path.Combine(keys, "host_rsa")], out output) != 0
-                || Run("ssh-keygen", ["-l", "-E", "sha256", "-f", Path.Combine(keys, "host.pub")], out output) != 0)
+            foreach (string[] keygen in (string[][])[
+                ["-q", "-t", "ed25519", "-N", "", "-f", Path.Combine(keys, "host")],
+                ["-q", "-t", "rsa", "-b", "2048", "-N", "", "-f", Path.Combine(keys, "host_rsa")],
+                ["-l", "-E", "sha256", "-f", Path.Combine(keys, "host.pub")]])
             {
-                problem = "ssh-keygen failed: " + output;
-                return null;
+                (code, output) = await RunAsync("ssh-keygen", keygen);
+                if (code != 0)
+                {
+                    return (null, "ssh-keygen failed: " + output);
+                }
             }
 
             // "256 SHA256:<base64> comment (ED25519)"
             string fingerprint = output.Split(' ')[1]["SHA256:".Length..];
-            if (Run("docker", ["run", "--rm", "-d", "--name", container, .. dockerOptions, "-p", "127.0.0.1::22", "--tmpfs", OtherFileSystem + ":mode=1777", "--tmpfs", SmallFileSystem + ":size=1m,mode=1777", "-v", keys + ":/keys:ro", Image, .. sshdOptions], out output) != 0
-                || Run("docker", ["port", container, "22"], out output) != 0)
+            (code, output) = await RunAsync("docker", ["run", "--rm", "-d", "--name", container, .. dockerOptions, "-p", "127.0.0.1::22", "--tmpfs", OtherFileSystem + ":mode=1777", "--tmpfs", SmallFileSystem + ":size=1m,mode=1777", "-v", keys + ":/keys:ro", Image, .. sshdOptions]);
+            if (code == 0)
             {
-                problem = "docker run failed: " + output;
-                return null;
+                (code, output) = await RunAsync("docker", ["port", container, "22"]);
+            }
+
+            if (code != 0)
+            {
+                return (null, "docker run failed: " + output);
             }
 
             int port = int.Parse(output.Trim().Split('\n')[0].Split(':')[^1], CultureInfo.InvariantCulture);
             var server = new SshTestServer(container, keys, port, fingerprint);
-            if (!server.WaitForBanner())
+            if (!await server.WaitForBannerAsync())
             {
                 server.Dispose();
-                problem = "the SSH server did not answer";
-                return null;
+                return (null, "the SSH server did not answer");
             }
 
-            problem = null;
-            return server;
+            return (server, null);
         }
         catch (System.ComponentModel.Win32Exception missing)
         {
             // The executable itself is missing: no Docker or no OpenSSH client on this machine.
-            problem = missing.Message;
-            return null;
+            return (null, missing.Message);
         }
     }
 
@@ -142,7 +148,8 @@ internal sealed class SshTestServer : IDisposable
             Run("docker", ["exec", _container, "sh", "-c", $"rm -f {Key} {Key}.pub && ssh-keygen -q -t ed25519 -N '' -f {Key} && kill -HUP $(cat /run/sshd.pid)"], out string output) == 0,
             output);
         Thread.Sleep(300);
-        Assert(WaitForBanner(), "sshd did not listen again after SIGHUP");
+        // Called from a synchronous callback (a host key question), so it waits here; nothing else starts servers then.
+        Assert(WaitForBannerAsync().GetAwaiter().GetResult(), "sshd did not listen again after SIGHUP");
         Assert(Run("docker", ["exec", _container, "ssh-keygen", "-l", "-f", Key + ".pub"], out output) == 0, output);
         return output.Split(' ')[1];
     }
@@ -202,17 +209,18 @@ internal sealed class SshTestServer : IDisposable
         }
     }
 
-    private bool WaitForBanner()
+    private async Task<bool> WaitForBannerAsync()
     {
         for (int attempt = 0; attempt < 100; attempt++)
         {
             try
             {
-                using var client = new TcpClient(Host, Port);
-                using NetworkStream stream = client.GetStream();
-                stream.ReadTimeout = 1000;
+                using var client = new TcpClient();
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+                await client.ConnectAsync(Host, Port, timeout.Token);
+                NetworkStream stream = client.GetStream();
                 byte[] buffer = new byte[4];
-                if (stream.ReadAtLeast(buffer, 4, throwOnEndOfStream: false) == 4 && Encoding.ASCII.GetString(buffer) == "SSH-")
+                if (await stream.ReadAtLeastAsync(buffer, 4, throwOnEndOfStream: false, timeout.Token) == 4 && Encoding.ASCII.GetString(buffer) == "SSH-")
                 {
                     return true;
                 }
@@ -225,11 +233,30 @@ internal sealed class SshTestServer : IDisposable
             {
                 // Not listening yet.
             }
+            catch (OperationCanceledException)
+            {
+                // Connected, and no greeting within the second: try again.
+            }
 
-            Thread.Sleep(100);
+            await Task.Delay(100);
         }
 
         return false;
+    }
+
+    private static async Task<(int Code, string Output)> RunAsync(string file, string[] arguments)
+    {
+        var start = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using Process process = Process.Start(start)!;
+        Task<string> output = process.StandardOutput.ReadToEndAsync();
+        Task<string> error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return (process.ExitCode, await output + await error);
     }
 
     private static int Run(string file, string[] arguments, out string output)

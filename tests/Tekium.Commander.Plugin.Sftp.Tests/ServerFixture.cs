@@ -6,12 +6,12 @@ namespace Tekium.Commander.Plugin.Sftp.Tests;
 
 /// <summary>One OpenSSH server for a test class; skipped, never passed, without Docker.</summary>
 [SuppressMessage("Maintainability", "CA1515:Consider making public types internal", Justification = "A class fixture of a public test class must be public.")]
-public sealed class ServerFixture : IDisposable
+public sealed class ServerFixture : IAsyncLifetime
 {
-    private readonly SshTestServer? _server;
-    private readonly string? _problem;
+    private SshTestServer? _server;
+    private string? _problem;
 
-    public ServerFixture() => _server = SshTestServer.TryStart(out _problem);
+    public async ValueTask InitializeAsync() => (_server, _problem) = await SshTestServer.StartAsync();
 
     internal SshTestServer Server
     {
@@ -26,5 +26,9 @@ public sealed class ServerFixture : IDisposable
         }
     }
 
-    public void Dispose() => _server?.Dispose();
+    public ValueTask DisposeAsync()
+    {
+        _server?.Dispose();
+        return ValueTask.CompletedTask;
+    }
 }

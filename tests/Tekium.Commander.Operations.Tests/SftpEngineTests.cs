@@ -235,7 +235,7 @@ public sealed class SftpEngineTests(SftpServerFixture server) : IClassFixture<Sf
     [Fact]
     public async Task ALostServerWithManyFilesInFlightIsReportedOnce()
     {
-        using var doomed = SftpServerFixture.StartAnother();
+        using var doomed = await SftpServerFixture.StartAnotherAsync();
         await using var sessions = new SftpSessions(SftpServerFixture.For(doomed), TimeSpan.FromSeconds(5));
         var engine = new Engine(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), new SftpFileSystem(sessions));
         for (int i = 0; i < 30; i++)
@@ -265,7 +265,7 @@ public sealed class SftpEngineTests(SftpServerFixture server) : IClassFixture<Sf
     [Fact]
     public async Task CopyingIntoAFullFolderSendsNoMoreRequestsThanIntoAnEmptyOne()
     {
-        using SshTestServer traced = SftpServerFixture.StartTraced();
+        using SshTestServer traced = await SftpServerFixture.StartTracedAsync();
         traced.Exec("sh", "-c", $"cd {SshTestServer.Home} && mkdir empty full && cd full && seq 1000 | sed 's/^/f/' | xargs touch");
         await using var sessions = new SftpSessions(SftpServerFixture.For(traced));
         var provider = new SftpFileSystem(sessions);
@@ -290,7 +290,7 @@ public sealed class SftpEngineTests(SftpServerFixture server) : IClassFixture<Sf
     [Fact]
     public async Task EachFileCostsAKnownNumberOfRequests()
     {
-        using SshTestServer traced = SftpServerFixture.StartTraced();
+        using SshTestServer traced = await SftpServerFixture.StartTracedAsync();
         await using var sessions = new SftpSessions(SftpServerFixture.For(traced));
         var provider = new SftpFileSystem(sessions);
         var engine = new Engine(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), provider);

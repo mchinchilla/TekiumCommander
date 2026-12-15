@@ -102,12 +102,12 @@ public sealed class SftpPluginTests
     /// module's shutdown, closing every connection, lets it go (docs/adr/0021).
     /// </summary>
     [Fact]
-    public void ConnectedToARealServerThenUnloadedItIsCollected()
+    public async Task ConnectedToARealServerThenUnloadedItIsCollected()
     {
-        using SshTestServer server = SshTestServer.TryStart(out string? problem) ?? throw Skip(problem);
+        using SshTestServer server = Started(await SshTestServer.StartAsync());
         string scratch = Path.Combine(Path.GetTempPath(), "tekium-sftp-plugin-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(scratch, "ssh"));
-        File.WriteAllText(Path.Combine(scratch, "ssh", "known_hosts"), $"[{SshTestServer.Host}]:{server.Port} {server.PublicKey("ssh-ed25519")}\n");
+        await File.WriteAllTextAsync(Path.Combine(scratch, "ssh", "known_hosts"), $"[{SshTestServer.Host}]:{server.Port} {server.PublicKey("ssh-ed25519")}\n", TestContext.Current.CancellationToken);
         string? before = Environment.GetEnvironmentVariable("TEKIUM_SSH_HOME");
         string? userAgent = Environment.GetEnvironmentVariable("SSH_AUTH_SOCK");
         // Stands for the user's agent: with the OpenSSH folder overridden it must never be asked. The test's agent is.
@@ -180,10 +180,15 @@ public sealed class SftpPluginTests
         return unloading.Context;
     }
 
-    private static InvalidOperationException Skip(string? problem)
+    /// <summary>The server started, or the test skipped, never passed, with the reason (no Docker).</summary>
+    private static SshTestServer Started((SshTestServer? Server, string? Problem) start)
     {
-        Assert.Skip("No SSH test server: " + problem);
-        return new InvalidOperationException();
+        if (start.Server is null)
+        {
+            Assert.Skip("No SSH test server: " + start.Problem);
+        }
+
+        return start.Server;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

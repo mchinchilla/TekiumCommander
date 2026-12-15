@@ -162,7 +162,7 @@ public sealed class SshAgentSignInTests(ServerFixture fixture) : IClassFixture<S
     [Fact]
     public async Task AServerThatCutsTheSignInShortAsksForThePassword()
     {
-        using SshTestServer strict = SshTestServer.TryStart(out string? problem, "-o", "MaxAuthTries=2") ?? throw Skip(problem);
+        using SshTestServer strict = Started(await SshTestServer.StartAsync("-o", "MaxAuthTries=2"));
         using OpenSshAgent agent = Agent();
         for (int i = 0; i < 4; i++)
         {
@@ -204,7 +204,7 @@ public sealed class SshAgentSignInTests(ServerFixture fixture) : IClassFixture<S
     [Fact]
     public async Task APasswordTheServerNeverTriedIsKeptWhenItCutsTheSignIn()
     {
-        using SshTestServer strict = SshTestServer.TryStart(out string? problem, "-o", "MaxAuthTries=2") ?? throw Skip(problem);
+        using SshTestServer strict = Started(await SshTestServer.StartAsync("-o", "MaxAuthTries=2"));
         using OpenSshAgent agent = Agent();
         for (int i = 0; i < 4; i++)
         {
@@ -259,10 +259,15 @@ public sealed class SshAgentSignInTests(ServerFixture fixture) : IClassFixture<S
 
     private string Unauthorized(string type) => TestKeys.Generate(Keys, Guid.NewGuid().ToString("N"), type);
 
-    private static InvalidOperationException Skip(string? problem)
+    /// <summary>The server started, or the test skipped, never passed, with the reason (no Docker).</summary>
+    private static SshTestServer Started((SshTestServer? Server, string? Problem) start)
     {
-        Assert.Skip("No SSH test server: " + problem);
-        return new InvalidOperationException();
+        if (start.Server is null)
+        {
+            Assert.Skip("No SSH test server: " + start.Problem);
+        }
+
+        return start.Server;
     }
 
     private SshConnector Connector(SshAgent agent) => Connector(agent, Server, Authority);

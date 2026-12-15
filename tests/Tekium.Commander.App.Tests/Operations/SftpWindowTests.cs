@@ -42,7 +42,7 @@ public sealed class SftpWindowTests : IDisposable
     [Fact]
     public Task BothPanelsToAServerAskOnceThenAFileIsCopiedDown() => UiThread.Run(async () =>
     {
-        using SshTestServer server = SshTestServer.TryStart(out string? problem) ?? throw Skip(problem);
+        using SshTestServer server = Started(await SshTestServer.StartAsync());
         server.Exec("sh", "-c", $"cd {SshTestServer.Home} && printf hello > hello.txt && mkdir docs");
         using var harness = new WindowHarness(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), VfsPath.Local(Path.Combine(_folder, "local")), plugins: Plugins);
         var prompts = new ScriptedPrompts();
@@ -92,7 +92,7 @@ public sealed class SftpWindowTests : IDisposable
     [Fact]
     public Task ADeclinedKeyLeavesThePanelSayingSoAndNothingSent() => UiThread.Run(async () =>
     {
-        using SshTestServer server = SshTestServer.TryStart(out string? problem) ?? throw Skip(problem);
+        using SshTestServer server = Started(await SshTestServer.StartAsync());
         using var harness = new WindowHarness(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), VfsPath.Local(Path.Combine(_folder, "local")), plugins: Plugins);
         await harness.ShowAsync();
         // The provider and its default port register one after the other: an address is only understood once both are in.
@@ -113,7 +113,7 @@ public sealed class SftpWindowTests : IDisposable
     [Fact]
     public Task AWrongPasswordIsAskedAgainSayingSo() => UiThread.Run(async () =>
     {
-        using SshTestServer server = SshTestServer.TryStart(out string? problem) ?? throw Skip(problem);
+        using SshTestServer server = Started(await SshTestServer.StartAsync());
         using var harness = new WindowHarness(new LocalFileSystemProvider(DirectoryReaders.ForCurrentOs()), VfsPath.Local(Path.Combine(_folder, "local")), plugins: Plugins);
         await harness.ShowAsync();
         // The provider and its default port register one after the other: an address is only understood once both are in.
@@ -214,9 +214,14 @@ public sealed class SftpWindowTests : IDisposable
         }
     }
 
-    private static InvalidOperationException Skip(string? problem)
+    /// <summary>The server started, or the test skipped, never passed, with the reason (no Docker).</summary>
+    private static SshTestServer Started((SshTestServer? Server, string? Problem) start)
     {
-        Assert.Skip("No SSH test server: " + problem);
-        return new InvalidOperationException();
+        if (start.Server is null)
+        {
+            Assert.Skip("No SSH test server: " + start.Problem);
+        }
+
+        return start.Server;
     }
 }
