@@ -49,16 +49,36 @@ public sealed class TransferRateTests
     }
 
     [Fact]
-    public void AStallPullsTheRateDownAndItRecoversOnceBytesFlowAgain()
+    public void AStallCountsAndIsForgottenOnceBytesFlowAgain()
     {
-        // A conflict question, or a server that pauses: nothing moves for a while.
+        // A disk that stops taking writes for a while: the engine reports nothing until the next buffer goes, and the
+        // time is real time the copy took. (Time spent on a question to the user is not: the engine leaves it out.)
         var rate = new TransferRate();
         (TimeSpan at, long done) = Feed(rate, TimeSpan.Zero, 0, 40 * MB, TimeSpan.FromSeconds(10));
-        (at, done) = Feed(rate, at, done, 0, TimeSpan.FromSeconds(20));
-        Assert.True(rate.BytesPerSecond is null or < 10 * MB);
+        at += TimeSpan.FromSeconds(10);
+        done += 4 * MB;
+        rate.Sample(at, done);
+        Assert.True(rate.BytesPerSecond < 10 * MB);
 
         Feed(rate, at, done, 40 * MB, TimeSpan.FromSeconds(20));
-        Assert.Equal(40 * MB, rate.BytesPerSecond!.Value, 40 * MB * 0.1);
+        Assert.Equal(40 * MB, rate.BytesPerSecond!.Value, 40 * MB * 0.05);
+    }
+
+    [Fact]
+    public void ReportsSecondsApartStillGiveTheRate()
+    {
+        // A slow link: one buffer every second or more.
+        var rate = new TransferRate();
+        TimeSpan at = TimeSpan.Zero;
+        long done = 0;
+        for (int i = 0; i < 20; i++)
+        {
+            rate.Sample(at, done);
+            at += TimeSpan.FromSeconds(1);
+            done += 100_000;
+        }
+
+        Assert.Equal(100_000, rate.BytesPerSecond!.Value, 100_000 * 0.05);
     }
 
     [Fact]

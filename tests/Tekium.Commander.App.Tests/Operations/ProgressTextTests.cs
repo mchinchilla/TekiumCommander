@@ -62,6 +62,19 @@ public sealed class ProgressTextTests : IDisposable
     }
 
     [Fact]
+    public void SpeedAndTimeLeftChangeOnceASecondNotWithEveryReport()
+    {
+        long done = Steady(10 * MB, TimeSpan.FromSeconds(10), done => done + 120 * MB);
+        string shown = _operations.ProgressText;
+
+        // Twice as fast for half a second: the bytes move at once, speed and time left wait for the next second.
+        _operations.Show(_observer, Report(done + 10 * MB, done + 120 * MB, TimeSpan.FromSeconds(10.5)));
+
+        Assert.EndsWith(shown[shown.IndexOf("/s", StringComparison.Ordinal)..], _operations.ProgressText, StringComparison.Ordinal);
+        Assert.Contains(_format.Size(done + 10 * MB), _operations.ProgressText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void WithoutBytesOnlyEntriesAreShown()
     {
         // A delete counts entries, not bytes.

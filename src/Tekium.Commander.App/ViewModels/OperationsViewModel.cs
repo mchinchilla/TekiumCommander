@@ -35,6 +35,9 @@ internal sealed partial class OperationsViewModel : ObservableObject
     /// <summary>A file's own bar shows from this size: a smaller one goes by before the bar could be read.</summary>
     public const long FileBarMinimum = 32L << 20;
 
+    /// <summary>How often speed and time left change on screen: more often, they flicker and nobody reads them.</summary>
+    private static readonly TimeSpan RateRefresh = TimeSpan.FromSeconds(1);
+
     public OperationsViewModel(OperationQueue queue, ModuleCatalog catalog, RowFormat format)
     {
         ArgumentNullException.ThrowIfNull(format);
@@ -193,14 +196,15 @@ internal sealed partial class OperationsViewModel : ObservableObject
         {
             observer.Rate.Sample(progress.Elapsed, progress.BytesDone);
             text = _strings.ProgressJoin(text, _strings.ProgressBytes(_format.Size(progress.BytesDone), _format.Size(progress.BytesTotal)));
-            if (observer.Rate.BytesPerSecond is { } perSecond)
+            if (observer.RateText is null || progress.Elapsed - observer.RateShownAt >= RateRefresh)
             {
-                text = _strings.ProgressJoin(text, _strings.ProgressSpeed(_format.Size((long)perSecond)));
+                observer.RateText = RateText(observer.Rate, progress);
+                observer.RateShownAt = progress.Elapsed;
             }
 
-            if (observer.Rate.Remaining(progress.BytesDone, progress.BytesTotal) is { } left && left > TimeSpan.Zero)
+            if (observer.RateText.Length > 0)
             {
-                text = _strings.ProgressJoin(text, TimeLeft(left));
+                text = _strings.ProgressJoin(text, observer.RateText);
             }
         }
 
@@ -210,6 +214,18 @@ internal sealed partial class OperationsViewModel : ObservableObject
             : 0;
         ShowsFileBar = progress.CurrentTotal >= FileBarMinimum && progress.CurrentTotal < progress.BytesTotal;
         FileFraction = progress.CurrentTotal > 0 ? Math.Min(1, (double)progress.CurrentDone / progress.CurrentTotal) : 0;
+    }
+
+    /// <summary>Speed, then time left, as far as each is known; empty before either is.</summary>
+    private string RateText(TransferRate rate, in OperationProgress progress)
+    {
+        string? text = rate.BytesPerSecond is { } perSecond ? _strings.ProgressSpeed(_format.Size((long)perSecond)) : null;
+        if (rate.Remaining(progress.BytesDone, progress.BytesTotal) is { } left && left > TimeSpan.Zero)
+        {
+            text = text is null ? TimeLeft(left) : _strings.ProgressJoin(text, TimeLeft(left));
+        }
+
+        return text ?? string.Empty;
     }
 
     /// <summary>Rounded up, so it never promises less than is left: by 5 seconds, then by minutes.</summary>

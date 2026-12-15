@@ -1,3 +1,5 @@
+using Tekium.Commander.Operations;
+using Tekium.Commander.App.Operations;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -57,6 +59,24 @@ public sealed class CopyAcceptanceTests
         Assert.DoesNotContain(bar.GetVisualDescendants().OfType<Border>(), b => b.Name == "PART_Indicator" && b.IsEffectivelyVisible && b.Bounds.Width > 1);
         Snapshots.Save(harness.Window, "m3-copy-progress");
         Snapshots.Save(conflict, "m3-conflict-dialog");
+
+        // A large file of a large copy, seconds in (docs/adr/0014): the thin bar under the total shows that file. The
+        // operation is held by the question, so this report is the last one drawn until it is answered.
+        const long MB = 1_000_000;
+        var observer = new UiObserver(harness.Operations, "Copying");
+        for (int tenth = 0; tenth <= 50; tenth++)
+        {
+            harness.Operations.Show(observer, new OperationProgress(
+                5, 15, 3_000 * MB + tenth * 4 * MB, 9_700 * MB, fs.Path("/src/rch6.zip"), Scanning: false,
+                600 * MB, 1_400 * MB, TimeSpan.FromSeconds(tenth / 10.0)));
+        }
+
+        harness.Window.UpdateLayout();
+        ProgressBar fileBar = harness.Window.FindControl<ProgressBar>("FileProgressBar")!;
+        Assert.True(fileBar.IsEffectivelyVisible);
+        Assert.Equal(3, fileBar.Bounds.Height);
+        Assert.True(fileBar.Bounds.Width > 100);
+        Snapshots.Save(harness.Window, "m3-copy-progress-file");
         conflict.GetVisualDescendants().OfType<CheckBox>().Single().IsChecked = true;
         conflict.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Overwrite if older").Command!.Execute(null);
 

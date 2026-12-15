@@ -47,6 +47,9 @@ internal sealed class ScriptedObserver : IOperationObserver
     private int _asking;
     private int _peakAsking;
 
+    /// <summary>Runs as each question is asked: to let time pass while the user thinks.</summary>
+    public Action? OnAsk { get; set; }
+
     /// <summary>Yields while the question is open, so a second one asked meanwhile would overlap and be counted.</summary>
     public async ValueTask<ConflictAnswer> ConflictAsync(EntrySnapshot existing, EntrySnapshot incoming, CancellationToken cancellationToken)
     {
@@ -56,6 +59,8 @@ internal sealed class ScriptedObserver : IOperationObserver
             _peakAsking = Math.Max(_peakAsking, asking);
             Asked.Add((existing.Path.Path, incoming.Path.Path));
         }
+
+        OnAsk?.Invoke();
 
         try
         {

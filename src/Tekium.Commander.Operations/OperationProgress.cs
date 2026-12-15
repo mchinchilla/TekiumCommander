@@ -14,7 +14,10 @@ namespace Tekium.Commander.Operations;
 /// Size of the file in <paramref name="Current"/>; 0 when there is no one file to follow: a folder, an operation that
 /// does not count bytes per file, or several files at once (docs/adr/0024), whose bytes cannot be told apart.
 /// </param>
-/// <param name="Elapsed">Time since the operation started, from the engine's clock: what a rate is measured against.</param>
+/// <param name="Elapsed">
+/// Time the operation has been working, from the engine's clock: since it started, less the time spent waiting for the
+/// user to answer a question, which says nothing about how fast it goes. What a rate is measured against.
+/// </param>
 internal readonly record struct OperationProgress(
     int FilesDone, int FilesTotal, long BytesDone, long BytesTotal, VfsPath Current, bool Scanning,
     long CurrentDone = 0, long CurrentTotal = 0, TimeSpan Elapsed = default);

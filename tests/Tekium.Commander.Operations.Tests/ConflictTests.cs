@@ -253,4 +253,34 @@ public sealed class ConflictTests
         Assert.Single(engine.Observer.Asked);
         Assert.Equal("old", fs.Content("/dst/README.md"));
     }
+
+    [Fact]
+    public async Task TheTimeSpentAnsweringIsNotPartOfTheTimeTheOperationTook()
+    {
+        // The rate shown is bytes over working time: a minute thinking about a question must not make the copy look slow.
+        var fs = new MemoryFileSystem();
+        fs.AddDirectory("/src");
+        fs.AddDirectory("/dst");
+        fs.AddFile("/src/a.txt", "new");
+        fs.AddFile("/dst/a.txt", "old");
+        var clock = new ManualTime();
+        var engine = new Engine(fs) { Time = clock };
+        engine.Observer.Answer(ConflictAction.Overwrite);
+        engine.Observer.OnAsk = () => clock.Now += TimeSpan.FromMinutes(1);
+
+        await engine.CopyAsync(fs, "/dst", "/src/a.txt");
+
+        Assert.Equal("new", fs.Content("/dst/a.txt"));
+        Assert.True(engine.Observer.Reports[^1].Elapsed < TimeSpan.FromSeconds(1));
+    }
+
+    /// <summary>A clock that moves only when told.</summary>
+    private sealed class ManualTime : TimeProvider
+    {
+        public TimeSpan Now { get; set; }
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Now.Ticks;
+    }
 }

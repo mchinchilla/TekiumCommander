@@ -69,11 +69,16 @@ operación los dos paneles tienen que mostrar el disco tal como quedó, sin perd
   entradas hechas de cuántas y, si la operación cuenta bytes, «3.2 GB de 9.7 GB · 38 MB/s · Quedan 3 minutos». La
   velocidad (`TransferRate`, en `Core`) es un promedio simple los primeros 3 s, sin mostrarse, y después una media
   móvil exponencial con constante de 4 s: olvida en segundos el arranque a velocidad de memoria que da la caché de
-  escritura de un USB y la pausa de una pregunta. Se mide contra el reloj del motor (`OperationProgress.Elapsed`), no
-  contra cuándo llega el aviso a la UI, y cada operación tiene la suya. El tiempo restante se redondea hacia arriba (de
+  escritura de un USB y un disco que se detuvo un rato. Se mide contra el reloj del motor (`OperationProgress.Elapsed`),
+  no contra cuándo llega el aviso a la UI, y ese tiempo **no incluye lo que el usuario tarda en responder un
+  conflicto**: el motor lo descuenta, porque no dice nada de lo rápido que copia. No se adivinan pausas por huecos entre
+  avisos: en un enlace lento cada búfer tarda segundos y sería pausa siempre. Cada operación tiene su medición. La
+  velocidad y el tiempo restante cambian en pantalla una vez por segundo, no con cada aviso, para que no parpadeen. El tiempo restante se redondea hacia arriba (de
   a 5 s bajo un minuto, luego minutos, luego horas y minutos) y pasa por plurales CLDR; las partes se unen con la clave
-  `progress.join`, así el traductor elige el separador. Sin bytes (borrar, papelera) queda como antes.
-- **Barra del archivo actual**: delgada, bajo la total, con su fila siempre reservada para que la franja no cambie de
+  `progress.join`, así el traductor elige el separador. Sin bytes (borrar, papelera) queda como antes. Pendiente
+  conocido: mover dentro del mismo volumen avanza archivos enteros por renombre, así que una mudanza larga muestra una
+  velocidad de renombres, no de datos.
+- **Barra del archivo actual**: delgada y en tono apagado, bajo la total, con su fila siempre reservada para que la franja no cambie de
   alto. Solo si se copia un archivo a la vez (con varios en paralelo, ADR 0024, sus bytes no se distinguen y el motor
   no la informa), si el archivo tiene al menos 32 MiB (uno menor solo destellaría) y si no es toda la operación (la
   barra total ya lo es).

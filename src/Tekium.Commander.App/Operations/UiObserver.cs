@@ -23,6 +23,11 @@ internal sealed class UiObserver(OperationsViewModel owner, string title, Action
     /// <summary>This operation's own rate: the next one in the queue starts from nothing.</summary>
     public TransferRate Rate { get; } = new();
 
+    /// <summary>Speed and time left as last shown, and when (operation time): they change once a second, not per report.</summary>
+    public string? RateText { get; set; }
+
+    public TimeSpan RateShownAt { get; set; }
+
     public void Progress(in OperationProgress progress)
     {
         OperationProgress copy = progress;

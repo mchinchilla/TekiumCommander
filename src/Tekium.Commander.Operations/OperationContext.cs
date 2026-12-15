@@ -30,6 +30,9 @@ internal sealed class OperationContext(ModuleCatalog catalog, IOperationObserver
     private long _currentTotal;
     private bool _scanning;
     private readonly long _started = time.GetTimestamp();
+
+    /// <summary>Time spent waiting for the user's answer to a conflict: left out of <see cref="OperationProgress.Elapsed"/>.</summary>
+    private TimeSpan _answering;
     private long _lastReport = long.MinValue;
     private bool _interrupted;
     private readonly CancellationTokenSource _stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -226,7 +229,20 @@ internal sealed class OperationContext(ModuleCatalog catalog, IOperationObserver
                 return decision;
             }
 
-            ConflictAnswer answer = await observer.ConflictAsync(existing, incoming, Token).ConfigureAwait(false);
+            long asked = time.GetTimestamp();
+            ConflictAnswer answer;
+            try
+            {
+                answer = await observer.ConflictAsync(existing, incoming, Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (_lock)
+                {
+                    _answering += time.GetElapsedTime(asked);
+                }
+            }
+
             return _policy.Answer(answer, existing, incoming);
         }
         finally
@@ -252,6 +268,6 @@ internal sealed class OperationContext(ModuleCatalog catalog, IOperationObserver
 
         _lastReport = now;
         observer.Progress(new OperationProgress(
-            _filesDone, _filesTotal, _bytesDone, _bytesTotal, _current, _scanning, _currentDone, _currentTotal, time.GetElapsedTime(_started, now)));
+            _filesDone, _filesTotal, _bytesDone, _bytesTotal, _current, _scanning, _currentDone, _currentTotal, time.GetElapsedTime(_started, now) - _answering));
     }
 }
