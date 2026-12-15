@@ -15,6 +15,11 @@ operación los dos paneles tienen que mostrar el disco tal como quedó, sin perd
 - **Nunca se actúa sobre lo que el usuario no ve.** Una marca cuya entrada deja de verse (se fue del disco, la oculta
   el filtro o el interruptor de ocultos) se descarta. Si la entrada vuelve a verse, vuelve sin marca.
 - Navegar a otra carpeta borra las marcas; recargar la misma las conserva donde sus entradas siguen.
+- **Copiar y mover desmarcan cada entrada en cuanto termina** (2026-12-14), no al final de toda la operación: el motor
+  avisa por cada origen terminado (`IOperationObserver.SourceDone`), con todo lo que contiene, y el panel la desmarca.
+  Una carpeta se desmarca solo si todo lo de adentro se copió. Lo que falló, se omitió o quedó sin hacer por cancelar
+  **sigue marcado**, listo para reintentar, como en Total Commander. Los avisos que aún no se aplicaron al terminar la
+  operación se aplican antes de cerrarla: el último no se pierde detrás de la finalización.
 - Teclas: **Insert** marca y baja (como en otros commanders); **Shift+↓/↑** marca y mueve, porque los teclados de Mac no
   tienen Insert; **Espacio** marca sin moverse. Ninguna actúa dentro de un cuadro de texto.
 - Las marcas se recortan en una pasada sobre la vista, comparando el nombre como span contra el conjunto (búsqueda

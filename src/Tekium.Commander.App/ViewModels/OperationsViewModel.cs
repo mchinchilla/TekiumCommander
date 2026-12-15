@@ -224,13 +224,14 @@ internal sealed partial class OperationsViewModel : ObservableObject
 
         OperationRequest request = kind == TransferKind.Copy ? new CopyRequest(sources, target) : new MoveRequest(sources, target);
         string title = kind == TransferKind.Copy ? _strings.ProgressCopy : _strings.ProgressMove;
-        OperationReport? report = await RunAsync(request, title);
+        // Each source is unmarked as soon as it is done; what failed, was skipped or was left by a cancel stays marked,
+        // ready to try again, as in Total Commander.
+        OperationReport? report = await RunAsync(request, title, marked);
         if (report is null)
         {
             return;
         }
 
-        marked?.ClearMarks();
         await FinishAsync(panel, other, _report.Lines(report));
     }
 
@@ -808,9 +809,10 @@ internal sealed partial class OperationsViewModel : ObservableObject
     }
 
     /// <returns>The report, or null when the window is closing (nothing more to show).</returns>
-    private Task<OperationReport?> RunAsync(OperationRequest request, string title)
+    // marked: the panel whose marks the sources are, to unmark each one as it is done.
+    private Task<OperationReport?> RunAsync(OperationRequest request, string title, PanelViewModel? marked = null)
     {
-        var observer = new UiObserver(this, title);
+        var observer = new UiObserver(this, title, marked is null ? null : marked.Unmark);
         return AwaitAsync(_queue.Enqueue(request, observer), observer);
     }
 
@@ -826,6 +828,7 @@ internal sealed partial class OperationsViewModel : ObservableObject
         }
         finally
         {
+            observer.Drain();
             observer.Ended = true;
             _running--;
             IsBusy = _running > 0;

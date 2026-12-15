@@ -1,3 +1,4 @@
+using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Files;
 using Tekium.Commander.Core.Transfers;
 
@@ -12,6 +13,17 @@ internal sealed class ScriptedObserver : IOperationObserver
     public List<(string Existing, string Incoming)> Asked { get; } = [];
 
     public List<OperationProgress> Reports { get; } = [];
+
+    /// <summary>The sources the engine said were done, in the order it said so.</summary>
+    public List<string> SourcesDone { get; } = [];
+
+    public void SourceDone(VfsPath source)
+    {
+        lock (_lock)
+        {
+            SourcesDone.Add(source.Path);
+        }
+    }
 
     /// <summary>Runs on each progress report: to cancel mid-operation.</summary>
     public Action<OperationProgress>? OnProgress { get; set; }

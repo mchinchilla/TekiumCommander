@@ -72,7 +72,9 @@ public sealed class CopyAcceptanceTests
         Assert.Equal("c", fs.Content("/src/c.txt"));
         Assert.Empty(harness.Window.OwnedWindows);   // nothing failed: no report
         Assert.False(harness.Window.FindControl<Border>("ProgressStrip")!.IsVisible);
-        Assert.Equal(0, harness.ViewModel.Left.MarkedCount);
+        // Copied, unmarked; b.txt, left alone because the target is newer, stays marked.
+        Assert.Equal(1, harness.ViewModel.Left.MarkedCount);
+        Assert.True(harness.ViewModel.Left.Rows.Single(r => r.Name == "b.txt").IsMarked);
         Assert.Contains(harness.ViewModel.Right.Rows, r => r.Name == "c.txt");
 
         // Undo removes what the copy created; the overwrite was not kept, so the report says it stays.

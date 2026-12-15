@@ -63,6 +63,51 @@ public sealed class CopyTests
         Assert.Equal(OperationEnd.Completed, report.End);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    public async Task EachSourceIsReportedDoneOnceAndAFailedOneNever(int width)
+    {
+        _fs.AddFile("/src/a.txt", "alpha");
+        _fs.AddFile("/src/bad.txt", "will fail");
+        _fs.AddDirectory("/src/docs");
+        _fs.AddFile("/src/docs/c.txt", "gamma");
+        _fs.AddDirectory("/src/half");
+        _fs.AddFile("/src/half/ok.txt", "fine");
+        _fs.AddFile("/src/half/no.txt", "will fail");
+        _fs.FailOn(MemoryOp.Read, "/src/bad.txt", MemoryFault.Failed);
+        _fs.FailOn(MemoryOp.Read, "/src/half/no.txt", MemoryFault.Failed);
+        _engine.Width = width;
+
+        OperationReport report = await _engine.CopyAsync(_fs, "/dst", "/src/a.txt", "/src/bad.txt", "/src/docs", "/src/half");
+
+        Assert.Equal(2, report.Failed.Count);
+        // A folder only once everything under it is done: one file failing inside keeps it from being reported.
+        Assert.Equal(["/src/a.txt", "/src/docs"], _engine.Observer.SourcesDone.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task ASourceIsReportedDoneBeforeTheNextOneStarts()
+    {
+        _fs.AddFile("/src/a.txt", "alpha");
+        _fs.AddFile("/src/b.txt", "beta");
+        _engine.Width = 1;
+        int doneWhenBStarted = -1;
+        _engine.Time = new SteppingTime();
+        _engine.Observer.OnProgress = p =>
+        {
+            if (p.Current.Path == "/src/b.txt" && doneWhenBStarted < 0)
+            {
+                doneWhenBStarted = _engine.Observer.SourcesDone.Count;
+            }
+        };
+
+        await _engine.CopyAsync(_fs, "/dst", "/src/a.txt", "/src/b.txt");
+
+        Assert.Equal(1, doneWhenBStarted);
+        Assert.Equal(["/src/a.txt", "/src/b.txt"], _engine.Observer.SourcesDone);
+    }
+
     [Fact]
     public async Task FullDiskFailsTheFilesThatDoNotFitAndKeepsTheOnesThatDo()
     {

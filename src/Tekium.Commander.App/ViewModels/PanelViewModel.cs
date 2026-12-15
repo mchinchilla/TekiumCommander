@@ -724,6 +724,44 @@ internal sealed partial class PanelViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(MarkedSummary));   // as many marks as before can still be other files, of other sizes
     }
 
+    /// <summary>
+    /// Unmarks the entry at <paramref name="path"/>, if this panel still lists it marked: an operation's source, done.
+    /// Ignored once the panel shows another folder.
+    /// </summary>
+    public void Unmark(VfsPath path)
+    {
+        if (_marked.Count == 0)
+        {
+            return;
+        }
+
+        string? name = null;
+        if (IsFound)
+        {
+            // Found files live away from the list (docs/adr/0060): only the list knows which of its names this is.
+            foreach (string marked in _marked)
+            {
+                if (EntryPath(marked) == path)
+                {
+                    name = marked;
+                    break;
+                }
+            }
+        }
+        else if (VfsPaths.TryGetParent(path, out VfsPath parent, out string? child) && parent == _path)
+        {
+            name = child;
+        }
+
+        if (name is null || !_marked.Remove(name))
+        {
+            return;
+        }
+
+        Rows.UnmarkRealized(name);
+        MarkedCount = _marked.Count;
+    }
+
     public void ClearMarks()
     {
         _marked.Clear();

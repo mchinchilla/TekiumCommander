@@ -98,6 +98,16 @@ internal sealed class FileRowCollection : IList, IReadOnlyList<FileRow>
         }
     }
 
+    /// <summary>Clears the mark of the row showing <paramref name="name"/>, if it was created; one created later reads the marks.</summary>
+    public void UnmarkRealized(string name)
+    {
+        int index = IndexOfName(name);
+        if (index >= 0 && _rows[index] is { } row)
+        {
+            row.IsMarked = false;
+        }
+    }
+
     /// <summary>Makes every row created so far show its mark as the set now has it; rows created later read it anyway.</summary>
     public void RefreshRealizedMarks()
     {

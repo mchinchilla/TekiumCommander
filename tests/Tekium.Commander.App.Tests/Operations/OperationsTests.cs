@@ -57,6 +57,52 @@ public sealed class OperationsTests : IDisposable
     });
 
     [Fact]
+    public Task EachEntryIsUnmarkedOnceCopiedNotWhenTheWholeCopyEnds() => UiThread.Run(async () =>
+    {
+        await ShowAsync();
+        Mark(_left, "a.txt");
+        Mark(_left, "b.txt");
+        _prompts.Targets.Enqueue("/dst");
+        var stalled = new TaskCompletionSource();
+        using var resume = new ManualResetEventSlim();
+        _fs.BeforeCall = call =>
+        {
+            if (call == "open /src/b.txt")
+            {
+                stalled.TrySetResult();
+                resume.Wait(TestContext.Current.CancellationToken);   // on the pool: the engine's thread, not the UI's
+            }
+        };
+
+        Task copy = _operations.CopyAsync(_left, _right);
+        await stalled.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await WindowHarness.Until(() => _left.MarkedCount == 1);   // a.txt is done; b.txt is still being copied
+
+        Assert.False(_left.Rows[Array.IndexOf(Names(_left), "a.txt")].IsMarked);
+        Assert.True(_left.Rows[Array.IndexOf(Names(_left), "b.txt")].IsMarked);
+        resume.Set();
+        await copy;
+        Assert.Equal(0, _left.MarkedCount);
+    });
+
+    [Fact]
+    public Task WhatFailsStaysMarkedAndWhatWasCopiedDoesNot() => UiThread.Run(async () =>
+    {
+        _fs.FailOn(MemoryOp.OpenRead, "/src/b.txt", MemoryFault.Denied);
+        await ShowAsync();
+        Mark(_left, "a.txt");
+        Mark(_left, "b.txt");
+        Mark(_left, "c.txt");
+        _prompts.Targets.Enqueue("/dst");
+
+        await _operations.CopyAsync(_left, _right);
+
+        Assert.Equal(1, _left.MarkedCount);
+        Assert.True(_left.Rows[Array.IndexOf(Names(_left), "b.txt")].IsMarked);
+        Assert.False(_left.Rows[Array.IndexOf(Names(_left), "a.txt")].IsMarked);
+    });
+
+    [Fact]
     public Task WithoutMarksTheCursorRowIsCopied() => UiThread.Run(async () =>
     {
         await ShowAsync();

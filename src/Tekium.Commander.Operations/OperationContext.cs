@@ -107,6 +107,12 @@ internal sealed class OperationContext(ModuleCatalog catalog, IOperationObserver
         }
     }
 
+    /// <summary>
+    /// One of the operation's own sources, as the caller gave it, is done, everything under it included: the panel it
+    /// was marked in unmarks it now, not when the whole operation ends.
+    /// </summary>
+    public void SourceDone(VfsPath source) => observer.SourceDone(source);
+
     public void Skip(VfsPath path, SkipReason reason)
     {
         lock (_lock)

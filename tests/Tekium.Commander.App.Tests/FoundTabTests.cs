@@ -170,8 +170,8 @@ public sealed class FoundTabTests
 
         await fs.DeleteAsync(fs.Path("/dst/b.zip"), TestContext.Current.CancellationToken);
         prompts.Asked.Clear();
+        Assert.Equal(1, found.MarkedCount);   // the copied one was unmarked; the skipped one, still marked
         Mark(found, "/top/b.zip");
-        Mark(found, "/top/v1.2/b.zip");
         prompts.Targets.Enqueue("mem:///dst");
         prompts.Conflicts.Enqueue(new ConflictAnswer(ConflictAction.Skip, ForAll: false));
         await harness.Operations.MoveAsync(found, harness.ViewModel.Right);

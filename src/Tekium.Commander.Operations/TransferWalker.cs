@@ -58,7 +58,7 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
             return;
         }
 
-        List<(IFileSystemProvider Provider, EntrySnapshot Entry, string Name)>? roots = await ResolveSourcesAsync(sources, names).ConfigureAwait(false);
+        List<(IFileSystemProvider Provider, EntrySnapshot Entry, string Name, VfsPath Source)>? roots = await ResolveSourcesAsync(sources, names).ConfigureAwait(false);
         if (roots is null)
         {
             context.Finish(OperationEnd.Cancelled);
@@ -80,7 +80,7 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
 
         _targetLineage = await LineageAsync(writable, targetDirectory).ConfigureAwait(false);
         context.BeginScan();
-        foreach ((IFileSystemProvider provider, EntrySnapshot entry, _) in roots)
+        foreach ((IFileSystemProvider provider, EntrySnapshot entry, _, _) in roots)
         {
             await Walk.CountAsync(provider, entry, context).ConfigureAwait(false);
         }
@@ -88,10 +88,10 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
         context.EndScan();
         List<Task<Step>> running = [];
         bool stopped = false;
-        foreach ((IFileSystemProvider provider, EntrySnapshot entry, string name) in roots)
+        foreach ((IFileSystemProvider provider, EntrySnapshot entry, string name, VfsPath source) in roots)
         {
             if (context.Token.IsCancellationRequested
-                || await StartAsync(running, provider, entry, writable, targetDirectory, name).ConfigureAwait(false) == Step.Stop)
+                || await StartAsync(running, provider, entry, writable, targetDirectory, name, source).ConfigureAwait(false) == Step.Stop)
             {
                 stopped = true;
                 break;
@@ -107,17 +107,19 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
 
     /// <summary>
     /// Starts one entry. A file runs as a task once a slot is free, its result collected by <see cref="JoinAsync"/>; the
-    /// rest (folders, links) runs here, in walk order.
+    /// rest (folders, links) runs here, in walk order. <c>source</c> is set for one of the operation's own sources, as
+    /// the caller gave it: once it is done, the observer hears so.
     /// </summary>
     /// <returns>
     /// The entry's step when it ran here (a file too, at width 1); <see cref="Step.Done"/> once a file started; Stop
     /// when stopped.
     /// </returns>
-    private async ValueTask<Step> StartAsync(List<Task<Step>> running, IFileSystemProvider from, EntrySnapshot entry, IWritableFileSystemProvider to, VfsPath folder, string name)
+    private async ValueTask<Step> StartAsync(
+        List<Task<Step>> running, IFileSystemProvider from, EntrySnapshot entry, IWritableFileSystemProvider to, VfsPath folder, string name, VfsPath? source = null)
     {
         if (entry.Kind != FileEntryKind.File)
         {
-            return await TransferAsync(from, entry, to, folder, name).ConfigureAwait(false);
+            return Reported(await TransferAsync(from, entry, to, folder, name).ConfigureAwait(false), source);
         }
 
         // Not cancellable: a slot frees as soon as a file ends, and a stop ends every file in flight.
@@ -128,7 +130,7 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
             return Step.Stop;
         }
 
-        Task<Step> file = FileTaskAsync(from, entry, to, folder, name);
+        Task<Step> file = FileTaskAsync(from, entry, to, folder, name, source);
         if (_width == 1)
         {
             // Nothing overlaps it, not even the walk's next folder: one call at a time is all a width of 1 promises.
@@ -139,11 +141,11 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
         return Step.Done;
     }
 
-    private async Task<Step> FileTaskAsync(IFileSystemProvider from, EntrySnapshot entry, IWritableFileSystemProvider to, VfsPath folder, string name)
+    private async Task<Step> FileTaskAsync(IFileSystemProvider from, EntrySnapshot entry, IWritableFileSystemProvider to, VfsPath folder, string name, VfsPath? source)
     {
         try
         {
-            Step step = await TransferAsync(from, entry, to, folder, name).ConfigureAwait(false);
+            Step step = Reported(await TransferAsync(from, entry, to, folder, name).ConfigureAwait(false), source);
             if (step == Step.Stop)
             {
                 context.Stop();   // a cancel answered to a question, or a cancelled call: the others stop too
@@ -155,6 +157,17 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
         {
             _slots.Release();
         }
+    }
+
+    /// <summary>Tells the observer that one of the operation's own sources is done, when it is one and it is.</summary>
+    private Step Reported(Step step, VfsPath? source)
+    {
+        if (step == Step.Done && source is { } done)
+        {
+            context.SourceDone(done);
+        }
+
+        return step;
     }
 
     /// <summary>Waits for every file started in one folder.</summary>
@@ -174,9 +187,9 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
     }
 
     /// <returns>The sources that exist, or null when cancelled.</returns>
-    private async Task<List<(IFileSystemProvider, EntrySnapshot, string)>?> ResolveSourcesAsync(IReadOnlyList<VfsPath> sources, IReadOnlyList<string>? names)
+    private async Task<List<(IFileSystemProvider, EntrySnapshot, string, VfsPath)>?> ResolveSourcesAsync(IReadOnlyList<VfsPath> sources, IReadOnlyList<string>? names)
     {
-        List<(IFileSystemProvider, EntrySnapshot, string)> roots = [];
+        List<(IFileSystemProvider, EntrySnapshot, string, VfsPath)> roots = [];
         for (int i = 0; i < sources.Count; i++)
         {
             VfsPath source = sources[i];
@@ -199,7 +212,7 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
             };
             if (entry is { } root)
             {
-                roots.Add((provider, root, names?[i] ?? Walk.NameOf(root.Path)));
+                roots.Add((provider, root, names?[i] ?? Walk.NameOf(root.Path), source));
             }
             else if (stat.Value is Cancelled)
             {
