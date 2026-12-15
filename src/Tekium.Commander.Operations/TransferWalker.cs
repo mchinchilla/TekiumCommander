@@ -225,7 +225,8 @@ internal sealed class TransferWalker(OperationContext context, bool move, int? f
 
     private ValueTask<Step> TransferAsync(IFileSystemProvider from, EntrySnapshot entry, IWritableFileSystemProvider to, VfsPath folder, string name)
     {
-        context.Begin(entry.Path);
+        // A file's own progress only at width 1: with several in flight, their bytes cannot be told apart.
+        context.Begin(entry.Path, entry.Kind == FileEntryKind.File && _width == 1 ? entry.Size : 0);
         return entry.Kind switch
         {
             FileEntryKind.File => FileAsync(from, entry, to, folder, name),

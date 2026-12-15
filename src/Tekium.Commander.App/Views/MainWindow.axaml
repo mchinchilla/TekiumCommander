@@ -160,16 +160,29 @@
             Margin="6,6,6,0" IsVisible="{Binding Operations.IsBusy}">
       <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="2">
         <TextBlock Text="{Binding Operations.ProgressTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
-        <!-- Two bars, not one toggled: the theme's indeterminate segment can outlive the switch back. -->
-        <ProgressBar Grid.Column="1" IsIndeterminate="True" IsVisible="{Binding Operations.IsScanning}"
-                     VerticalAlignment="Center" />
-        <ProgressBar Name="ProgressBar" Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding Operations.ProgressFraction}"
-                     IsVisible="{Binding !Operations.IsScanning}" VerticalAlignment="Center" />
+        <!-- The total, and under it a thin bar for one large file at a time: its row is always there, so the strip
+             never changes height as files come and go. -->
+        <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+          <Panel>
+            <!-- Two bars, not one toggled: the theme's indeterminate segment can outlive the switch back. -->
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding Operations.IsScanning}" />
+            <ProgressBar Name="ProgressBar" Minimum="0" Maximum="1" Value="{Binding Operations.ProgressFraction}"
+                         IsVisible="{Binding !Operations.IsScanning}" />
+          </Panel>
+          <Panel Height="3">
+            <ProgressBar Name="FileProgressBar" Minimum="0" Maximum="1" MinHeight="0" Height="3"
+                         Value="{Binding Operations.FileFraction}" IsVisible="{Binding Operations.ShowsFileBar}"
+                         ToolTip.Tip="{Binding Strings.ProgressFileTip}" />
+          </Panel>
+        </StackPanel>
         <Button Grid.Column="2" Grid.RowSpan="2" Content="{Binding Strings.ProgressCancel}"
                 Command="{Binding Operations.CancelCommand}" Focusable="False" VerticalAlignment="Center" />
-        <TextBlock Grid.Row="1" Text="{Binding Operations.ProgressText}" Foreground="{StaticResource TcMutedBrush}" />
-        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Operations.CurrentPath}" TextTrimming="PrefixCharacterEllipsis"
-                   FontFamily="{StaticResource TcMonoFont}" Foreground="{StaticResource TcMutedBrush}" />
+        <!-- Its own row under title and bars: the line grows and shrinks as it runs, and must not move them. -->
+        <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+          <TextBlock Text="{Binding Operations.ProgressText}" Foreground="{StaticResource TcMutedBrush}" />
+          <TextBlock Grid.Column="1" Text="{Binding Operations.CurrentPath}" TextTrimming="PrefixCharacterEllipsis"
+                     FontFamily="{StaticResource TcMonoFont}" Foreground="{StaticResource TcMutedBrush}" />
+        </Grid>
       </Grid>
     </Border>
 

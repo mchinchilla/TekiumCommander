@@ -29,7 +29,7 @@ public sealed class CompareContentTests : IDisposable
         _left = new PanelViewModel(catalog, format);
         _right = new PanelViewModel(catalog, format);
         _queue = new OperationQueue(catalog, TimeProvider.System);
-        _operations = new OperationsViewModel(_queue, catalog, format.Strings) { Prompts = _prompts };
+        _operations = new OperationsViewModel(_queue, catalog, format) { Prompts = _prompts };
         _fs.AddDirectory("/one");
         _fs.AddDirectory("/two");
         _fs.AddFile("/one/a.txt", "hello");

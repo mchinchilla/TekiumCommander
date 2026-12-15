@@ -109,6 +109,43 @@ public sealed class CopyTests
     }
 
     [Fact]
+    public async Task OneFileAtATimeReportsItsOwnBytesAndTheNextStartsFromZero()
+    {
+        int size = 3 * Abstractions.Files.StreamedCopy.BufferSize;
+        _fs.AddFile("/src/a.bin", new string('a', size));
+        _fs.AddFile("/src/b.bin", new string('b', size / 3));
+        _engine.Width = 1;
+        _engine.Time = new SteppingTime();
+
+        await _engine.CopyAsync(_fs, "/dst", "/src/a.bin", "/src/b.bin");
+
+        List<OperationProgress> a = [.. _engine.Observer.Reports.Where(p => p.Current.Path == "/src/a.bin")];
+        List<OperationProgress> b = [.. _engine.Observer.Reports.Where(p => p.Current.Path == "/src/b.bin")];
+        Assert.All(a, p => Assert.Equal(size, p.CurrentTotal));
+        Assert.Equal(0, a[0].CurrentDone);
+        Assert.Contains(a, p => p.CurrentDone > 0 && p.CurrentDone < size);   // in between: the bar moves
+        Assert.Equal(size, a[^1].CurrentDone);
+        Assert.Equal(0, b[0].CurrentDone);
+        Assert.Equal(size / 3, b[0].CurrentTotal);
+        Assert.Equal(size / 3, b[^1].CurrentDone);
+        Assert.True(_engine.Observer.Reports[^1].Elapsed > TimeSpan.Zero);
+    }
+
+    [Fact]
+    public async Task SeveralFilesAtOnceReportNoFileOfTheirOwn()
+    {
+        _fs.AddFile("/src/a.bin", new string('a', 3 * Abstractions.Files.StreamedCopy.BufferSize));
+        _fs.AddFile("/src/b.bin", new string('b', 3 * Abstractions.Files.StreamedCopy.BufferSize));
+        _engine.Width = 8;
+        _engine.Time = new SteppingTime();
+
+        await _engine.CopyAsync(_fs, "/dst", "/src/a.bin", "/src/b.bin");
+
+        Assert.Contains(_engine.Observer.Reports, p => p.BytesDone > 0);
+        Assert.All(_engine.Observer.Reports, p => Assert.Equal(0, p.CurrentTotal));
+    }
+
+    [Fact]
     public async Task FullDiskFailsTheFilesThatDoNotFitAndKeepsTheOnesThatDo()
     {
         var small = new MemoryFileSystem(capacity: 50);   // sources take 35: a copy of a (10) fits, of b (25) does not

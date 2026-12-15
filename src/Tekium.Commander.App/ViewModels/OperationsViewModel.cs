@@ -27,16 +27,22 @@ internal sealed partial class OperationsViewModel : ObservableObject
     private readonly OperationQueue _queue;
     private readonly ModuleCatalog _catalog;
     private readonly Strings _strings;
+    private readonly RowFormat _format;
     private readonly ReportText _report;
     private Task _settled = Task.CompletedTask;
     private int _running;
 
-    public OperationsViewModel(OperationQueue queue, ModuleCatalog catalog, Strings strings)
+    /// <summary>A file's own bar shows from this size: a smaller one goes by before the bar could be read.</summary>
+    public const long FileBarMinimum = 32L << 20;
+
+    public OperationsViewModel(OperationQueue queue, ModuleCatalog catalog, RowFormat format)
     {
+        ArgumentNullException.ThrowIfNull(format);
         _queue = queue;
         _catalog = catalog;
-        _strings = strings;
-        _report = new ReportText(strings);
+        _format = format;
+        _strings = format.Strings;
+        _report = new ReportText(_strings);
     }
 
     /// <summary>What modules ask the user (a server key, a password); the window attaches to answer.</summary>
@@ -69,6 +75,17 @@ internal sealed partial class OperationsViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsScanning { get; private set; }
+
+    /// <summary>0 to 1: the one large file being copied, when there is one to follow (see <see cref="ShowsFileBar"/>).</summary>
+    [ObservableProperty]
+    public partial double FileFraction { get; private set; }
+
+    /// <summary>
+    /// Whether the thin bar of the current file shows: one file at a time (docs/adr/0024), of at least
+    /// <see cref="FileBarMinimum"/>, and not the whole operation, which the main bar already is.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool ShowsFileBar { get; private set; }
 
     [ObservableProperty]
     public partial string CurrentPath { get; private set; } = string.Empty;
@@ -154,18 +171,59 @@ internal sealed partial class OperationsViewModel : ObservableObject
             ? Task.FromResult(new ConflictAnswer(ConflictAction.Cancel, ForAll: true))
             : prompts.AskConflictAsync(existing, incoming, cancellationToken);
 
-    /// <summary>Progress of the running operation, on the UI thread.</summary>
+    /// <summary>
+    /// Progress of the running operation, on the UI thread: entries, and where there are bytes, how many of how many,
+    /// how fast and how long is left, once the operation's rate can be told (<see cref="TransferRate"/>).
+    /// </summary>
     internal void Show(UiObserver observer, in OperationProgress progress)
     {
         ProgressTitle = observer.Title;
         IsScanning = progress.Scanning;
-        CurrentPath = VfsPaths.Display(progress.Current);
-        ProgressText = progress.Scanning
-            ? _strings.ProgressScanning
-            : _strings.ProgressFiles(progress.FilesTotal, progress.FilesDone.ToString("N0", _strings.Formatting));
+        CurrentPath = string.IsNullOrEmpty(progress.Current.Scheme) ? string.Empty : VfsPaths.Display(progress.Current);   // none yet
+        if (progress.Scanning)
+        {
+            ProgressText = _strings.ProgressScanning;
+            ShowsFileBar = false;
+            ProgressFraction = 0;
+            return;
+        }
+
+        string text = _strings.ProgressFiles(progress.FilesTotal, progress.FilesDone.ToString("N0", _strings.Formatting));
+        if (progress.BytesTotal > 0)
+        {
+            observer.Rate.Sample(progress.Elapsed, progress.BytesDone);
+            text = _strings.ProgressJoin(text, _strings.ProgressBytes(_format.Size(progress.BytesDone), _format.Size(progress.BytesTotal)));
+            if (observer.Rate.BytesPerSecond is { } perSecond)
+            {
+                text = _strings.ProgressJoin(text, _strings.ProgressSpeed(_format.Size((long)perSecond)));
+            }
+
+            if (observer.Rate.Remaining(progress.BytesDone, progress.BytesTotal) is { } left && left > TimeSpan.Zero)
+            {
+                text = _strings.ProgressJoin(text, TimeLeft(left));
+            }
+        }
+
+        ProgressText = text;
         ProgressFraction = progress.BytesTotal > 0 ? (double)progress.BytesDone / progress.BytesTotal
             : progress.FilesTotal > 0 ? (double)progress.FilesDone / progress.FilesTotal
             : 0;
+        ShowsFileBar = progress.CurrentTotal >= FileBarMinimum && progress.CurrentTotal < progress.BytesTotal;
+        FileFraction = progress.CurrentTotal > 0 ? Math.Min(1, (double)progress.CurrentDone / progress.CurrentTotal) : 0;
+    }
+
+    /// <summary>Rounded up, so it never promises less than is left: by 5 seconds, then by minutes.</summary>
+    private string TimeLeft(TimeSpan left)
+    {
+        if (left < TimeSpan.FromMinutes(1))
+        {
+            return _strings.ProgressLeftSeconds(Math.Max(5, (long)Math.Ceiling(left.TotalSeconds / 5) * 5));
+        }
+
+        long minutes = (long)Math.Ceiling(left.TotalMinutes);
+        return minutes < 60
+            ? _strings.ProgressLeftMinutes(minutes)
+            : _strings.ProgressLeftHours(minutes / 60, minutes % 60);
     }
 
     // The other panel's Place, not its Path: opposite found files (docs/adr/0060) the folder their search started in is
@@ -835,8 +893,8 @@ internal sealed partial class OperationsViewModel : ObservableObject
             if (!IsBusy)
             {
                 ProgressTitle = ProgressText = CurrentPath = string.Empty;
-                ProgressFraction = 0;
-                IsScanning = false;
+                ProgressFraction = FileFraction = 0;
+                IsScanning = ShowsFileBar = false;
             }
 
             CanUndo = _queue.CanUndo;

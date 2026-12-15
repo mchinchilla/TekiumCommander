@@ -27,7 +27,7 @@ public sealed class OperationsTests : IDisposable
         _left = new PanelViewModel(catalog, format);
         _right = new PanelViewModel(catalog, format);
         _queue = new OperationQueue(catalog, TimeProvider.System);
-        _operations = new OperationsViewModel(_queue, catalog, format.Strings) { Prompts = _prompts };
+        _operations = new OperationsViewModel(_queue, catalog, format) { Prompts = _prompts };
         _fs.AddDirectory("/src");
         _fs.AddDirectory("/dst");
         _fs.AddFile("/src/a.txt", "a");

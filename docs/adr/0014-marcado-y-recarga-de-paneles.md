@@ -65,6 +65,18 @@ operación los dos paneles tienen que mostrar el disco tal como quedó, sin perd
 - El informe es una lista virtualizada: una copia masiva denegada informa una línea por entrada, decenas de miles.
 - El progreso se muestra en una franja sobre las teclas de función, solo mientras hay una operación, con su botón
   Cancelar.
+- **Qué dice la franja** (2026-12-14). Debajo del título, en una fila propia para que su largo no mueva la barra:
+  entradas hechas de cuántas y, si la operación cuenta bytes, «3.2 GB de 9.7 GB · 38 MB/s · Quedan 3 minutos». La
+  velocidad (`TransferRate`, en `Core`) es un promedio simple los primeros 3 s, sin mostrarse, y después una media
+  móvil exponencial con constante de 4 s: olvida en segundos el arranque a velocidad de memoria que da la caché de
+  escritura de un USB y la pausa de una pregunta. Se mide contra el reloj del motor (`OperationProgress.Elapsed`), no
+  contra cuándo llega el aviso a la UI, y cada operación tiene la suya. El tiempo restante se redondea hacia arriba (de
+  a 5 s bajo un minuto, luego minutos, luego horas y minutos) y pasa por plurales CLDR; las partes se unen con la clave
+  `progress.join`, así el traductor elige el separador. Sin bytes (borrar, papelera) queda como antes.
+- **Barra del archivo actual**: delgada, bajo la total, con su fila siempre reservada para que la franja no cambie de
+  alto. Solo si se copia un archivo a la vez (con varios en paralelo, ADR 0024, sus bytes no se distinguen y el motor
+  no la informa), si el archivo tiene al menos 32 MiB (uno menor solo destellaría) y si no es toda la operación (la
+  barra total ya lo es).
 - **Cerrar con una operación en curso** pregunta. Si se confirma, se cancela la operación en curso y todas las que
   esperan (`OperationQueue.CancelAll`), y la ventana cierra cuando se detuvieron: cada entrada en curso se limpia, así
   que no queda ningún archivo a medio escribir. Un conflicto que llega mientras se cierra se responde Cancelar, y uno

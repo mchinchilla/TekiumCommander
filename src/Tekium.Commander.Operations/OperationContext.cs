@@ -26,7 +26,10 @@ internal sealed class OperationContext(ModuleCatalog catalog, IOperationObserver
     private long _bytesDone;
     private long _bytesTotal;
     private VfsPath _current;
+    private long _currentDone;
+    private long _currentTotal;
     private bool _scanning;
+    private readonly long _started = time.GetTimestamp();
     private long _lastReport = long.MinValue;
     private bool _interrupted;
     private readonly CancellationTokenSource _stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -78,11 +81,18 @@ internal sealed class OperationContext(ModuleCatalog catalog, IOperationObserver
     }
 
     /// <summary>An entry starts. With several files at once, the progress shows the last one that started.</summary>
-    public void Begin(VfsPath current)
+    /// <param name="current">The entry.</param>
+    /// <param name="size">
+    /// A file's size, for its own progress, only when it is the one file in flight: every byte advanced until the next
+    /// entry begins is its. 0 for anything else.
+    /// </param>
+    public void Begin(VfsPath current, long size = 0)
     {
         lock (_lock)
         {
             _current = current;
+            _currentDone = 0;
+            _currentTotal = size;
             Tick(force: false);
         }
     }
@@ -92,6 +102,11 @@ internal sealed class OperationContext(ModuleCatalog catalog, IOperationObserver
         lock (_lock)
         {
             _bytesDone += bytes;
+            if (_currentTotal > 0)
+            {
+                _currentDone += bytes;
+            }
+
             Tick(force: false);
         }
     }
@@ -236,6 +251,7 @@ internal sealed class OperationContext(ModuleCatalog catalog, IOperationObserver
         }
 
         _lastReport = now;
-        observer.Progress(new OperationProgress(_filesDone, _filesTotal, _bytesDone, _bytesTotal, _current, _scanning));
+        observer.Progress(new OperationProgress(
+            _filesDone, _filesTotal, _bytesDone, _bytesTotal, _current, _scanning, _currentDone, _currentTotal, time.GetElapsedTime(_started, now)));
     }
 }

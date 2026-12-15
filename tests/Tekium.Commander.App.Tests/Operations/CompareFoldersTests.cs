@@ -36,7 +36,7 @@ public sealed class CompareFoldersTests : IDisposable
         _left = new PanelViewModel(_catalog, format);
         _right = new PanelViewModel(_catalog, format);
         _queue = new OperationQueue(_catalog, TimeProvider.System);
-        _operations = new OperationsViewModel(_queue, _catalog, format.Strings) { Prompts = _prompts };
+        _operations = new OperationsViewModel(_queue, _catalog, format) { Prompts = _prompts };
         _fs.AddDirectory("/one");
         _fs.AddDirectory("/two");
         _fs.AddDirectory("/one/sub");

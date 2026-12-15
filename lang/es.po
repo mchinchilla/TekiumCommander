@@ -564,6 +564,47 @@ msgid_plural "{1} of {0} files"
 msgstr[0] "{1} de {0} archivo"
 msgstr[1] "{1} de {0} archivos"
 
+#. Progress: bytes so far of the total. {0}: size done, {1}: total size (both already with their unit)
+msgctxt "progress.bytes"
+msgid "{0} of {1}"
+msgstr "{0} de {1}"
+
+#. Progress: transfer speed. {0}: a size with its unit, moved per second
+msgctxt "progress.speed"
+msgid "{0}/s"
+msgstr "{0}/s"
+
+#. Progress: time left, under a minute. {0}: seconds (picks the plural form)
+msgctxt "progress.left_seconds"
+msgid "{0} second left"
+msgid_plural "{0} seconds left"
+msgstr[0] "Queda {0} segundo"
+msgstr[1] "Quedan {0} segundos"
+
+#. Progress: time left, under an hour. {0}: minutes (picks the plural form)
+msgctxt "progress.left_minutes"
+msgid "{0} minute left"
+msgid_plural "{0} minutes left"
+msgstr[0] "Queda {0} minuto"
+msgstr[1] "Quedan {0} minutos"
+
+#. Progress: time left, an hour or more. {0}: hours (picks the plural form), {1}: minutes
+msgctxt "progress.left_hours"
+msgid "{0} hour {1} min left"
+msgid_plural "{0} hours {1} min left"
+msgstr[0] "Queda {0} hora {1} min"
+msgstr[1] "Quedan {0} horas {1} min"
+
+#. Progress: joins two parts of the progress line, e.g. "5 of 15 files · 3.2 GB of 9.7 GB". {0}, {1}: the parts
+msgctxt "progress.join"
+msgid "{0} · {1}"
+msgstr "{0} · {1}"
+
+#. Progress: tooltip of the thin bar under the total, shown while one large file is copied
+msgctxt "progress.file_tip"
+msgid "Progress of this file"
+msgstr "Progreso de este archivo"
+
 #. Progress button
 msgctxt "progress.cancel"
 msgid "Cancel"

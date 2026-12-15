@@ -82,7 +82,7 @@ internal sealed class WindowHarness : IDisposable
         _left = new PanelViewModel(catalog, format);
         _right = new PanelViewModel(catalog, format);
         Queue = new OperationQueue(catalog, TimeProvider.System);
-        Operations = new OperationsViewModel(Queue, catalog, format.Strings);
+        Operations = new OperationsViewModel(Queue, catalog, format);
         ViewModel = new MainWindowViewModel(_left, _right, Operations, format, languages ?? RepositoryCatalogs.Open(),
             new SettingsViewModel(format.Strings, null, settings ?? AppSettings.Default),
             viewers: new ViewersViewModel(catalog, format))

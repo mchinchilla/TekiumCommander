@@ -41,7 +41,7 @@ public sealed class UpdatesViewModelTests : IDisposable
         _left = new PanelViewModel(catalog, format);
         _right = new PanelViewModel(catalog, format);
         _queue = new OperationQueue(catalog, TimeProvider.System);
-        _operations = new OperationsViewModel(_queue, catalog, format.Strings) { Prompts = _prompts };
+        _operations = new OperationsViewModel(_queue, catalog, format) { Prompts = _prompts };
         _log = new UpdateCheckLog(Path.Combine(_folder, "last-update-check"));
     }
 
