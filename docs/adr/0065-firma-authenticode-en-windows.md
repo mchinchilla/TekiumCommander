@@ -1,8 +1,10 @@
 # 0065 — Firma Authenticode en Windows: gratis, con SignPath Foundation, en dos rondas alrededor de `vpk pack`
 
-**Estado:** propuesta · 2026-12-17 · M6 · el usuario decidió el 2026-12-17 no pagar por firmar: el proyecto es de
-código abierto y nunca va a generar dinero. El mismo día eligió la licencia MIT (`LICENSE`). Pendiente: que SignPath
-acepte el proyecto.
+**Estado:** rechazada · 2026-12-17 · M6 · el usuario decidió el 2026-12-17 no pagar por firmar, porque el proyecto es
+de código abierto y nunca va a generar dinero. El mismo día eligió la licencia MIT (`LICENSE`) y después **descartó
+firmar en Windows por completo**, también por SignPath: no es importante, y quien no quiera el aviso de Defender
+puede compilar desde el código fuente. Los paquetes de Windows siguen sin firmar (ADR 0030), y M6 no depende de la
+firma en Windows. El análisis queda abajo por si algún día se retoma.
 
 ## Contexto
 
