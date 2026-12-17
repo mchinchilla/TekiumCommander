@@ -17,11 +17,11 @@ M4: `.tar.gz` y una interfaz para descargar plugins. M5 hecho el 2026-12-02: SFT
 la subida mantiene escrituras en vuelo y los enlaces se resuelven juntos (ADR 0023
 §5 y §7). Una operación copia hasta 16 archivos a la vez cuando un extremo gana con ello (ADR 0024, contrato 0.7): a
 +50 ms, 100 archivos pequeños suben en 8,1 s, contra 16,7 s de OpenSSH (antes 105,6 s). M6 en curso (ADR 0025),
-al 2026-12-11: `.app` de macOS por arquitectura, firmado ad hoc, con `.zip`, `.pkg` y un `.pkg` universal (ADR 0034,
-0049); Windows `Setup.exe` y portable (ADR 0030); AppImage x64 y arm64 (ADR 0031); actualizaciones con Velopack en los
+al 2026-12-17: `.app` de macOS por arquitectura, con `.zip`, `.pkg` y un `.pkg` universal (ADR 0034, 0049), firmados
+con Developer ID y notarizados, verificado: desde la 0.5.164 el Release los publica así y Gatekeeper los acepta en
+Apple silicon y en Intel (ADR 0066); Windows `Setup.exe` y portable (ADR 0030); AppImage x64 y arm64 (ADR 0031); actualizaciones con Velopack en los
 tres (ADR 0032); un tag `v*` hace que GitHub arme todos los paquetes y publique el Release (ADR 0049); idiomas y
-plugins del usuario en su carpeta de datos. Falta para cerrar M6: probar en una Mac ajena el `.pkg` notarizado (ADR 0066; en
-Windows no se firma, ADR 0065), decidir si el `.deb` sale del hito (ADR 0031 lo dejó fuera porque Velopack no lo arma), la licencia de
+plugins del usuario en su carpeta de datos. Falta para cerrar M6 (en Windows no se firma, ADR 0065): decidir si el `.deb` sale del hito (ADR 0031 lo dejó fuera porque Velopack no lo arma), la licencia de
 Inter (ADR 0027), el idioma al abrir desde el Finder sin `LANG` (ADR 0025) y ejecutar el instalador de Windows y el
 AppImage x64 en máquinas reales. Fuera de los hitos, por pedido del usuario: visores como plugins (ADR 0035–0040,
 0051), empaquetadores (ADR 0042), buscar archivos (ADR 0059–0061), comparar por contenido (ADR 0062), comparar directorios (ADR 0063), visor de diferencias de texto (ADR 0064) y otras mejoras
