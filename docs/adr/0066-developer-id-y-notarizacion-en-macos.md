@@ -123,11 +123,13 @@ En esta Mac (arm64), el 2026-12-17, con la versión 0.5.161 y las variables del 
   se descomprimió con `ditto`, con lo que la app heredó la cuarentena. `spctl` acepta el `.app`
   (`source=Notarized Developer ID`). Arrancó con hardened runtime y con los 9 plugins cargados, y dibujó la primera
   ventana en 553 ms.
-- **El CI, a medias:** los dos `.p12`, codificados en base64 y decodificados como en el workflow, se importaron en un
-  llavero temporal, y de ahí salieron las dos identidades. El workflow entero todavía no corrió en GitHub.
+- **En GitHub** (run 50144505863, "Run workflow" sin tag, 0.5.163): el llavero del run se armó desde los secretos y
+  `build.sh` firmó con Developer ID. Las cinco notarizaciones salieron `Accepted`: el `.app` y el `.pkg` de cada
+  arquitectura, y el universal. El job `macos` tardó 14,5 minutos. `macos-install` instaló el universal en Apple
+  silicon y en Intel; en los dos, `spctl` aceptó la app (`source=Notarized Developer ID`), el ticket estaba grapado y
+  la app arrancó.
 
-Sin verificar: el x64 ejecutándose (lo instala y lo arranca `macos-install` en un runner Intel), el doble clic real
-en una Mac ajena y una actualización de Velopack entre dos versiones notarizadas.
+Sin verificar: el doble clic real en una Mac ajena y una actualización de Velopack entre dos versiones notarizadas.
 
 ## Consecuencias
 
