@@ -134,14 +134,27 @@
     </PropertyGroup>
     <!-- The whole tree: a plugin with a native library keeps it under runtimes/<rid>/native/ (docs/adr/0037). Of those,
          only the app's own runtime identifier's, when it has one: the others would never load. -->
+    <!-- Nor the plugin's own per-RID outputs: the SDK nests them in its RID-less output (bin/<config>/net11.0/osx-x64/),
+         and a RID-less build of the plugin (the solution's) hands that folder over with every one a publish left there:
+         whole copies of the plugin, for other systems, shipped (docs/adr/0066). -->
     <ItemGroup>
       <_TekiumPluginFile Remove="@(_TekiumPluginFile)" />
       <_TekiumPluginFile Include="$(_TekiumPluginOutput)/**/*" />
       <_TekiumPluginFile Remove="@(_TekiumPluginFile)"
                          Condition="'$(RuntimeIdentifier)' != '' and $([System.String]::Copy('%(RecursiveDir)').Replace('\','/').StartsWith('runtimes/')) and !$([System.String]::Copy('%(RecursiveDir)').Replace('\','/').StartsWith('runtimes/$(RuntimeIdentifier)/'))" />
+      <_TekiumPluginFile Remove="@(_TekiumPluginFile)"
+                         Condition="$([System.Text.RegularExpressions.Regex]::IsMatch($([System.String]::Copy('%(RecursiveDir)').Replace('\','/')), '^(win|osx|linux|linux-musl|linux-bionic|freebsd)-(x64|x86|arm64|arm)/'))" />
+      <_TekiumPluginDestination Remove="@(_TekiumPluginDestination)" />
+      <_TekiumPluginDestination Include="@(_TekiumPluginFile->'$(OutDir)plugins/$(_TekiumPluginFolder)/%(RecursiveDir)%(Filename)%(Extension)')" />
+      <!-- What an earlier build left in the plugin's folder and this one no longer has: PublishPlugins publishes the
+           whole folder, so it would ship too. -->
+      <_TekiumPluginStale Remove="@(_TekiumPluginStale)" />
+      <_TekiumPluginStale Include="$(OutDir)plugins/$(_TekiumPluginFolder)/**/*" />
+      <_TekiumPluginStale Remove="@(_TekiumPluginDestination)" />
     </ItemGroup>
+    <Delete Files="@(_TekiumPluginStale)" />
     <Copy SourceFiles="@(_TekiumPluginFile)"
-          DestinationFiles="@(_TekiumPluginFile->'$(OutDir)plugins/$(_TekiumPluginFolder)/%(RecursiveDir)%(Filename)%(Extension)')"
+          DestinationFiles="@(_TekiumPluginDestination)"
           SkipUnchangedFiles="true" />
   </Target>
 
