@@ -219,4 +219,9 @@ ADR. Los presupuestos de rendimiento nunca se suben para que el build pase: una 
 idioma basta con crear `lang/<cultura>.po`, sin tocar código (ver
 [Idiomas](https://github.com/mchinchilla/TekiumCommander/wiki/Idiomas) en la wiki).
 
+## Licencia
+
+[MIT](LICENSE). Los componentes de terceros conservan sus licencias, que van en la carpeta `licenses` de cada
+paquete.
+
 <p align="center"><sub>Parte de la familia de productos Tekium.</sub></p>

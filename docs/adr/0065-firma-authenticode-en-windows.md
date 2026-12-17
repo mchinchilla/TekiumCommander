@@ -1,7 +1,8 @@
 # 0065 — Firma Authenticode en Windows: gratis, con SignPath Foundation, en dos rondas alrededor de `vpk pack`
 
 **Estado:** propuesta · 2026-12-17 · M6 · el usuario decidió el 2026-12-17 no pagar por firmar: el proyecto es de
-código abierto y nunca va a generar dinero. Pendiente: elegir una licencia OSI y que SignPath acepte el proyecto.
+código abierto y nunca va a generar dinero. El mismo día eligió la licencia MIT (`LICENSE`). Pendiente: que SignPath
+acepte el proyecto.
 
 ## Contexto
 
@@ -34,7 +35,7 @@ condiciones (signpath.org/terms) y cómo queda este proyecto frente a ellas:
 
 | Condición | Estado |
 |---|---|
-| Licencia OSI, sin licencia dual comercial, para todos los componentes | **Falta:** el repositorio no tiene licencia. Las dependencias sí cumplen (Avalonia, SSH.NET, Jab, SharpCompress y CommunityToolkit son MIT; Markdig es BSD-2; PDFium es BSD/Apache; las fuentes son OFL) |
+| Licencia OSI, sin licencia dual comercial, para todos los componentes | Cumple: el proyecto es MIT desde el 2026-12-17. Las dependencias sí cumplen (Avalonia, SSH.NET, Jab, SharpCompress y CommunityToolkit son MIT; Markdig es BSD-2; PDFium es BSD/Apache; las fuentes son OFL) |
 | Nada propietario | Cumple |
 | Mantenido activamente y ya publicado en la forma que se firma | Cumple: hay Releases con `Setup.exe` desde el ADR 0049 |
 | Compilado de forma verificable, en runners alojados por GitHub | Cumple: el job `windows` corre en `ubuntu-latest` |
@@ -90,8 +91,6 @@ mientras SignPath no acepte el proyecto.
 
 ## Consecuencias
 
-- Hay que elegir una licencia OSI y publicarla en el repositorio. Ninguna decisión técnica depende de cuál sea, pero
-  tiene que ser sin licencia dual comercial.
 - M6 en Windows queda cerrado en cuanto un `Setup.exe` firmado se instale en un Windows 11 real sin que Defender lo
   ponga en cuarentena. Que SmartScreen siga avisando al principio es lo esperado.
 - El release de Windows tarda más y pide dos aprobaciones en SignPath. Los paquetes de macOS y Linux no cambian.

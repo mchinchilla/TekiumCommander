@@ -211,4 +211,9 @@ the ADRs. Performance budgets are never raised to make a build pass: a regressio
 language, add `lang/<culture>.po`; no code changes are needed (see
 [Languages](https://github.com/mchinchilla/TekiumCommander/wiki/Languages) in the wiki).
 
+## License
+
+[MIT](LICENSE). Third-party components keep their own licenses, which ship in the `licenses` folder of every
+package.
+
 <p align="center"><sub>Part of the Tekium product family.</sub></p>
