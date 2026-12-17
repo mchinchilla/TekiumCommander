@@ -134,9 +134,16 @@ En esta Mac (arm64), el 2026-12-17, con la versión 0.5.161 y las variables del 
   firmados y notarizados. El job de instalación en Apple silicon se canceló la primera vez porque GitHub no consiguió
   un runner de arm64 en 15 minutos. Se relanzó, pasó, y el Release se publicó.
 
+- **Actualización de ad hoc a notarizada, en la Mac del usuario:** la 0.5.156 ad hoc de `/Applications` se actualizó
+  sola a la 0.5.164. Velopack bajó el delta, lo aplicó en 3,8 s, `UpdateMac` reemplazó el bundle ("Package version
+  0.5.164 applied successfully") y volvió a abrir la app en la carpeta donde estaba. El bundle que quedó pasa
+  `codesign --verify --deep --strict` y `spctl` lo acepta con `source=Notarized Developer ID`, con el ticket grapado.
+  Lleva los 9 plugins, una sola `libpdfium.dylib` (15 MB de plugins) y la licencia MIT. Era lo que el ADR 0034
+  temía: el sello del bundle sobrevive a una actualización.
+
 El 2026-12-17 el usuario dio la notarización por verificada con esto, sin la prueba del doble clic en una Mac ajena
 (PLAN.md). Queda por ver una actualización de Velopack entre dos versiones notarizadas: la primera será de la 0.5.164
-a la siguiente. Las instalaciones ad hoc anteriores pasan a la 0.5.164 por el mismo camino de siempre (§6).
+a la siguiente.
 
 ## Consecuencias
 
