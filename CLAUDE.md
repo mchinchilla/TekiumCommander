@@ -73,6 +73,7 @@ TEKIUM_SNAPSHOT_DIR=<dir> dotnet test tests/Tekium.Commander.App.Tests      # ad
 dotnet run --project src/Tekium.Commander.Host [ruta]   # la app; Host es el ejecutable
 dotnet publish src/Tekium.Commander.Host -c Release     # R2R composite, NO AOT
 packaging/macos/build.sh [arm64|x64]                    # .app firmado ad hoc, .zip y .pkg con Velopack (ADR 0034, 0049)
+TEKIUM_MAC_SIGN_APP="Developer ID Application: …" TEKIUM_MAC_SIGN_INSTALL="Developer ID Installer: …" TEKIUM_MAC_NOTARY=TekiumCommander packaging/macos/build.sh   # con Developer ID, notarizado y grapado (ADR 0066)
 packaging/macos/universal.sh                            # tras build.sh arm64 y x64: un .pkg que instala la de cada Mac (ADR 0049)
 git tag v$(packaging/version.sh) && git push origin v$(packaging/version.sh)   # GitHub genera todos los paquetes y publica el Release (ADR 0049)
 packaging/downloads.sh                                  # descargas por Release: apps, actualizaciones (delta/full) y búsquedas, sin las del workflow

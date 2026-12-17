@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# macOS app with Velopack, one per architecture, signed ad hoc (docs/adr/0034, 0049). Run on a Mac.
+# macOS app with Velopack, one per architecture (docs/adr/0034, 0049). Run on a Mac. Signed ad hoc, or with Developer ID
+# and notarized when the environment names the identities (docs/adr/0066):
+#   TEKIUM_MAC_SIGN_APP      "Developer ID Application: <name> (<team>)", in a keychain on the search list
+#   TEKIUM_MAC_SIGN_INSTALL  "Developer ID Installer: <name> (<team>)"
+#   TEKIUM_MAC_NOTARY        a notarytool keychain profile (xcrun notarytool store-credentials); needs the two above
 #   packaging/macos/build.sh [arm64|x64]      (default: this machine's)
 # Output: artifacts/packages/TekiumCommander-<version>-macos-<arch>.zip (the .app, to drag anywhere) and .pkg (the
 # installer), and the Velopack release (full package and feed files) in artifacts/macos/<arch>/releases.
@@ -22,6 +26,20 @@ feed=()
 if [[ -n "${TEKIUM_FEED_URL:-}" ]]; then
   [[ "$TEKIUM_FEED_URL" == https://* ]] || { echo "build.sh: TEKIUM_FEED_URL must be https" >&2; exit 2; }
   feed=("-p:TekiumUpdateFeed=$TEKIUM_FEED_URL")
+fi
+# Developer ID or ad hoc, all or nothing: a half-signed release would pass here and fail on the user's Mac.
+sign_app="${TEKIUM_MAC_SIGN_APP:-}"
+sign_install="${TEKIUM_MAC_SIGN_INSTALL:-}"
+notary="${TEKIUM_MAC_NOTARY:-}"
+signing=()
+if [[ -n "$sign_app$sign_install$notary" ]]; then
+  [[ -n "$sign_app" && -n "$sign_install" && -n "$notary" ]] \
+    || { echo "build.sh: TEKIUM_MAC_SIGN_APP, TEKIUM_MAC_SIGN_INSTALL and TEKIUM_MAC_NOTARY go together" >&2; exit 2; }
+  signing=(--signAppIdentity "$sign_app" --signInstallIdentity "$sign_install" --notaryProfile "$notary")
+  echo "build.sh: signing with $sign_app, notarizing with profile $notary"
+else
+  signing=(--signAppIdentity -)
+  echo "build.sh: no Developer ID in the environment: signed ad hoc, not notarized"
 fi
 work="$repo/artifacts/macos/$arch"
 publish="$work/publish"
@@ -77,14 +95,30 @@ done
 iconutil -c icns "$iconset" -o "$bundle/Contents/Resources/TekiumCommander.icns"
 rm -rf "$iconset"
 
+# With Developer ID, every Mach-O in Resources signed first, with the hardened runtime and a secure timestamp: codesign
+# --deep only reaches code in the bundle's code folders, and Apple refused the native libraries it left in Resources
+# (libAvaloniaNative, libpdfium) as "not signed with a valid Developer ID certificate" (docs/adr/0066). Those already
+# signed by Microsoft's Developer ID get ours too: one team signs all that ships.
+if [[ -n "$sign_app" ]]; then
+  machos=()
+  while IFS= read -r -d '' candidate; do
+    if file -b "$candidate" | grep -q '^Mach-O'; then
+      machos+=("$candidate")
+    fi
+  done < <(find "$bundle/Contents/Resources" -type f -print0)
+  echo "build.sh: signing ${#machos[@]} Mach-O files in Resources"
+  codesign --force --options runtime --timestamp --sign "$sign_app" "${machos[@]}"
+fi
+
 # Deltas against the previous release need zstd; without it only the full package is made (docs/adr/0032).
 delta=()
 if ! command -v zstd >/dev/null; then
   delta=(--delta None)
   echo "build.sh: no zstd here: full package only, no delta"
 fi
-# Signed ad hoc ("-"), deep, with the hardened runtime and the entitlements of docs/adr/0025 §3. The pack id and the
-# channel per architecture as on Windows and Linux (docs/adr/0030, 0031); the bundle id is in Info.plist.
+# Signed deep, with the hardened runtime and the entitlements of docs/adr/0025 §3: ad hoc, or with Developer ID and then
+# notarized and stapled, the app and the .pkg (docs/adr/0066). The pack id and the channel per architecture as on
+# Windows and Linux (docs/adr/0030, 0031); the bundle id is in Info.plist.
 dotnet vpk "[osx]" pack ${delta[@]+"${delta[@]}"} \
   --packId TekiumCommander \
   --packVersion "$version" \
@@ -92,7 +126,7 @@ dotnet vpk "[osx]" pack ${delta[@]+"${delta[@]}"} \
   --mainExe TekiumCommander \
   --packTitle TekiumCommander \
   --packAuthors Tekium \
-  --signAppIdentity - \
+  "${signing[@]}" \
   --signEntitlements "$here/TekiumCommander.entitlements" \
   --runtime "osx-$arch" \
   --channel "osx-$arch" \
@@ -107,6 +141,13 @@ mkdir -p "$inside"
 ditto -x -k "$portable" "$inside"
 app="$inside/TekiumCommander.app"
 codesign --verify --deep --strict "$app"
+# Signed as asked: Gatekeeper takes it as notarized Developer ID, with the ticket stapled for when there is no network.
+if [[ -n "$sign_app" ]]; then
+  spctl --assess --type execute "$app" || { echo "build.sh: Gatekeeper refuses the app" >&2; exit 1; }
+  xcrun stapler validate -q "$app" || { echo "build.sh: the app has no notarization ticket stapled" >&2; exit 1; }
+  spctl --assess --type install "$setup" || { echo "build.sh: Gatekeeper refuses the pkg" >&2; exit 1; }
+  xcrun stapler validate -q "$setup" || { echo "build.sh: the pkg has no notarization ticket stapled" >&2; exit 1; }
+fi
 for required in MacOS/TekiumCommander MacOS/UpdateMac MacOS/TekiumCommander.dll MacOS/libhostfxr.dylib; do
   if [[ ! -e "$app/Contents/$required" ]]; then
     echo "build.sh: the app lacks Contents/$required" >&2
@@ -135,6 +176,9 @@ rm -rf "$check"
 mkdir -p "$check"
 unzip -q "$clean" -d "$check"
 codesign --verify --deep --strict "$check/TekiumCommander.app"
+if [[ -n "$sign_app" ]]; then
+  xcrun stapler validate -q "$check/TekiumCommander.app" || { echo "build.sh: the zip lost the app's ticket" >&2; exit 1; }
+fi
 rm -rf "$check"
 if zipinfo -1 "$clean" | grep -E '(^|/)(__MACOSX|\.DS_Store|\._[^/]*)(/|$)'; then
   echo "build.sh: the zip carries macOS metadata" >&2

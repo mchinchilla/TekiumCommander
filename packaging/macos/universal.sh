@@ -3,10 +3,17 @@
 # one that matches the processor. .NET cannot make one universal binary: ReadyToRun code is per architecture.
 #   packaging/macos/universal.sh            (after build.sh arm64 and build.sh x64, at the same version)
 # Output: artifacts/packages/TekiumCommander-<version>-macos-universal.pkg. What it installs updates itself on its own
-# channel (osx-arm64 or osx-x64), as if installed from its own .pkg.
+# channel (osx-arm64 or osx-x64), as if installed from its own .pkg. With TEKIUM_MAC_SIGN_INSTALL and TEKIUM_MAC_NOTARY,
+# as for build.sh, it is signed with Developer ID, notarized and stapled (docs/adr/0066); without them, unsigned.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
+sign_install="${TEKIUM_MAC_SIGN_INSTALL:-}"
+notary="${TEKIUM_MAC_NOTARY:-}"
+if [[ -n "$sign_install$notary" && ( -z "$sign_install" || -z "$notary" ) ]]; then
+  echo "universal.sh: TEKIUM_MAC_SIGN_INSTALL and TEKIUM_MAC_NOTARY go together" >&2
+  exit 2
+fi
 version="$("$repo/packaging/version.sh")"
 packages="$repo/artifacts/packages"
 work="$repo/artifacts/macos/universal"
@@ -19,6 +26,7 @@ done
 rm -rf "$work"
 mkdir -p "$work/components"
 
+# Expanding a component drops its signature: the distribution below is what gets signed and notarized.
 # Each component again under its own identifier: one distribution cannot hold two with the same.
 for arch in arm64 x64; do
   source="$arm"
@@ -63,7 +71,16 @@ xmllint --noout "$work/Distribution"
 
 out="$packages/TekiumCommander-$version-macos-universal.pkg"
 rm -f "$packages"/TekiumCommander-*-macos-universal.pkg
-productbuild --distribution "$work/Distribution" --package-path "$work/components" "$out" >/dev/null
+sign=()
+[[ -n "$sign_install" ]] && sign=(--sign "$sign_install" --timestamp)
+productbuild --distribution "$work/Distribution" --package-path "$work/components" ${sign[@]+"${sign[@]}"} "$out" >/dev/null
+if [[ -n "$sign_install" ]]; then
+  xcrun notarytool submit "$out" --keychain-profile "$notary" --wait --timeout 30m \
+    | tee "$work/notary.log"
+  grep -q 'status: Accepted' "$work/notary.log" || { echo "universal.sh: Apple did not accept the pkg" >&2; exit 1; }
+  xcrun stapler staple -q "$out"
+  spctl --assess --type install "$out" || { echo "universal.sh: Gatekeeper refuses the pkg" >&2; exit 1; }
+fi
 if pkgutil --payload-files "$out" | grep -E '(^|/)(__MACOSX|\.DS_Store)(/|$)'; then
   echo "universal.sh: the pkg carries macOS metadata" >&2
   exit 1
