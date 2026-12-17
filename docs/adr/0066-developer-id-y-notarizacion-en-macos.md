@@ -1,7 +1,8 @@
 # 0066 — macOS con Developer ID y notarización: el `.app`, el `.zip` y los `.pkg`, en el CI con un llavero propio
 
 **Estado:** aceptada · 2026-12-17 · M6 · el 2026-12-17 el usuario renovó su membresía del Apple Developer Program
-(individual, Team ID `C9Y6L4V8MD`), creó los certificados y la API key, y pidió el ADR, `build.sh` y el workflow
+(individual, Team ID `C9Y6L4V8MD`), creó los certificados y la API key, y pidió el ADR, `build.sh` y el workflow ·
+verificada y publicada desde la 0.5.164
 
 ## Contexto
 
@@ -129,7 +130,13 @@ En esta Mac (arm64), el 2026-12-17, con la versión 0.5.161 y las variables del 
   silicon y en Intel; en los dos, `spctl` aceptó la app (`source=Notarized Developer ID`), el ticket estaba grapado y
   la app arrancó.
 
-Sin verificar: el doble clic real en una Mac ajena y una actualización de Velopack entre dos versiones notarizadas.
+- **Publicado:** la 0.5.164 (tag `v0.5.164`, run 50148683308) es el primer Release con los paquetes de macOS
+  firmados y notarizados. El job de instalación en Apple silicon se canceló la primera vez porque GitHub no consiguió
+  un runner de arm64 en 15 minutos. Se relanzó, pasó, y el Release se publicó.
+
+El 2026-12-17 el usuario dio la notarización por verificada con esto, sin la prueba del doble clic en una Mac ajena
+(PLAN.md). Queda por ver una actualización de Velopack entre dos versiones notarizadas: la primera será de la 0.5.164
+a la siguiente. Las instalaciones ad hoc anteriores pasan a la 0.5.164 por el mismo camino de siempre (§6).
 
 ## Consecuencias
 
