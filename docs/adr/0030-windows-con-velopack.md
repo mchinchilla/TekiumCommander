@@ -111,7 +111,8 @@ El binario de arm64 es arm64 (máquina `0xAA64` en el PE), tanto el lanzador com
   que termine. En macOS sí termina.
 - **SmartScreen y la firma:** el instalador y los `.exe` van **sin firmar**. `vpk` lo avisa: "241 file(s) will not be
   signed". SmartScreen mostrará "Windows protegió su PC" hasta que haya firma de código (`--signTemplate`) y
-  reputación. **Como en macOS con la firma ad hoc, M6 no queda cumplido en Windows sin firma.**
+  reputación. **Como en macOS con la firma ad hoc, M6 no queda cumplido en Windows sin firma.** Propuesta en el
+  ADR 0065.
 - **El ícono de la ventana y de la barra de tareas al ejecutar.** Windows debería tomarlo del `.exe`. No se define
   `Window.Icon` a ciegas: si hace falta, se agrega tras probarlo.
 - **Los textos del instalador son de Velopack, no del catálogo.** Son pocos y los muestra un ejecutable ajeno; si hace
