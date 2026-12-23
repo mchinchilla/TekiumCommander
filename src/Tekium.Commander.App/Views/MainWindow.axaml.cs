@@ -66,11 +66,7 @@ internal sealed partial class MainWindow : Window
         RightPanel.OpenRequested += async (_, _) => await OpenAsync(viewModel.Right);
         // The saved tabs around the panels on screen, listing nothing (docs/adr/0041); kept again on closing.
         viewModel.RestoreTabs(options.Tabs);
-        foreach (ItemsControl strip in (ReadOnlySpan<ItemsControl>)[LeftTabStrip, RightTabStrip])
-        {
-            strip.AddHandler(Button.ClickEvent, OnTabClick);
-            strip.AddHandler(PointerReleasedEvent, OnTabPointerReleased, RoutingStrategies.Tunnel);
-        }
+        WireTabs();
 
         // Where it was when the app last closed, before it is first shown (docs/adr/0045).
         Restore(viewModel.Settings.Window);
@@ -723,41 +719,6 @@ internal sealed partial class MainWindow : Window
             e.Handled = true;
             ActiveView.FocusRows();
         }
-    }
-
-    /// <summary>A click on a tab shows it and makes its side the active one (docs/adr/0041).</summary>
-    private async void OnTabClick(object? sender, RoutedEventArgs e)
-    {
-        if (_viewModel is null || e.Source is not Control { DataContext: PanelViewModel tab } source)
-        {
-            return;
-        }
-
-        e.Handled = true;
-        // The tab's own close button; a side's last tab stays (its strip is hidden then anyway).
-        if (source.Classes.Contains("tabclose"))
-        {
-            await _viewModel.CloseTabAsync(tab);
-        }
-        else
-        {
-            await _viewModel.SelectTabAsync(tab);
-        }
-
-        ActiveView.FocusRows();
-    }
-
-    /// <summary>A middle click on a tab closes it, as in browsers; a side's last tab stays.</summary>
-    private async void OnTabPointerReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        if (_viewModel is null || e.InitialPressMouseButton != MouseButton.Middle || e.Source is not Control { DataContext: PanelViewModel tab })
-        {
-            return;
-        }
-
-        e.Handled = true;
-        await _viewModel.CloseTabAsync(tab);
-        ActiveView.FocusRows();
     }
 
     private async void OnKeyDownTunnel(object? sender, KeyEventArgs e)

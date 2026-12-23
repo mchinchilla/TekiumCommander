@@ -1,5 +1,7 @@
 using System.IO.Compression;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -261,6 +263,143 @@ public sealed class TabsWindowTests : IDisposable
         Assert.False(context.IsAlive, "a tab not on screen kept the archives plugin's context");
         Assert.Same(first, vm.Left);
     });
+
+    [Fact]
+    public Task DraggingATabPutsItWhereItIsDroppedAndShowsNoOther() => UiThread.Run(async () =>
+    {
+        using WindowHarness harness = await ThreeTabsAsync();
+        MainWindowViewModel vm = harness.ViewModel;
+        PanelViewModel shown = vm.Left;
+        PanelViewModel[] tabs = [.. vm.LeftTabs.Tabs];
+        await PressAsync(harness, PhysicalKey.Tab);
+        Assert.Same(vm.Right, vm.Active);
+
+        // The first after the last, dropped on the free part; the line shows on the last one's far edge meanwhile.
+        Point from = At(harness, tabs[0], 0.5);
+        Point free = Free(harness, "LeftTabStrip");
+        harness.Window.MouseDown(from, MouseButton.Left);
+        harness.Window.MouseMove(new Point(from.X + 10, from.Y));
+        harness.Window.MouseMove(free);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("dragging", TabButton(harness, tabs[0]).Classes);
+        Assert.Contains("dropafter", Container(harness, tabs[2]).Classes);
+        Snapshots.Save(harness.Window, "tabs-dragging");
+        harness.Window.MouseUp(free, MouseButton.Left);
+        Settle(harness);
+
+        Assert.Equal([tabs[1], tabs[2], tabs[0]], vm.LeftTabs.Tabs);
+        Assert.Same(shown, vm.Left);
+        Assert.Same(vm.Right, vm.Active);   // a drop is not a click
+        Assert.Equal([.. vm.LeftTabs.Tabs.Select(tab => tab.Path)], vm.Settings.LeftTabs!.Locations);
+        Assert.Equal(2, vm.Settings.LeftTabs.Current);
+        Assert.DoesNotContain(tabs, tab => TabButton(harness, tab).Classes.Contains("dragging")
+            || Container(harness, tab).Classes.Any(name => name is "dropbefore" or "dropafter"));
+
+        // Back to the front.
+        Drag(harness, At(harness, tabs[0], 0.5), At(harness, tabs[1], 0.2));
+        Assert.Equal(tabs, vm.LeftTabs.Tabs);
+
+        // Where it already is, and out of the strip: nothing moves.
+        Drag(harness, At(harness, tabs[0], 0.2), At(harness, tabs[1], 0.2));
+        Drag(harness, At(harness, tabs[0], 0.5), new Point(from.X, from.Y + 200));
+        Assert.Equal(tabs, vm.LeftTabs.Tabs);
+        Assert.Same(shown, vm.Left);
+
+        // A click after all that is still a click.
+        Point click = At(harness, tabs[1], 0.3);
+        harness.Window.MouseDown(click, MouseButton.Left);
+        harness.Window.MouseUp(click, MouseButton.Left);
+        await WindowHarness.Until(() => ReferenceEquals(vm.Left, tabs[1]) && ReferenceEquals(vm.Active, tabs[1]));
+    });
+
+    [Fact]
+    public Task ADoubleClickOnTheFreePartOfTheStripOpensATabAtItsEnd() => UiThread.Run(async () =>
+    {
+        using WindowHarness harness = await ThreeTabsAsync();
+        MainWindowViewModel vm = harness.ViewModel;
+        PanelViewModel[] tabs = [.. vm.LeftTabs.Tabs];
+        await PressAsync(harness, PhysicalKey.Tab);   // the right side is the active one
+
+        Point free = Free(harness, "LeftTabStrip");
+        Click(harness, free);
+        Settle(harness);
+        Assert.Equal(3, vm.LeftTabs.Tabs.Count);
+        Click(harness, free);
+        await WindowHarness.Until(() => vm.LeftTabs.Tabs.Count == 4 && vm.Left.Rows.Count > 0);
+
+        // Last, though the tab on screen was the first; at its folder, shown, and its side active.
+        Assert.Equal(tabs, vm.LeftTabs.Tabs.Take(3));
+        Assert.Same(vm.LeftTabs.Tabs[3], vm.Left);
+        Assert.Same(vm.Left, vm.Active);
+        Assert.Equal(tabs[0].Path, vm.Left.Path);
+        Assert.Single(vm.RightTabs.Tabs);
+    });
+
+    [Fact]
+    public Task ADoubleClickOnATabOpensNoOther() => UiThread.Run(async () =>
+    {
+        using WindowHarness harness = await ThreeTabsAsync();
+        MainWindowViewModel vm = harness.ViewModel;
+        PanelViewModel second = vm.LeftTabs.Tabs[1];
+
+        Point at = At(harness, second, 0.3);
+        Click(harness, at);
+        Click(harness, at);
+        await WindowHarness.Until(() => ReferenceEquals(vm.Left, second) && second.Rows.Count > 0);
+        Settle(harness);
+
+        Assert.Equal(3, vm.LeftTabs.Tabs.Count);
+    });
+
+    /// <summary>The folder (on screen), alpha and beta on the left; one tab on the right.</summary>
+    private async Task<WindowHarness> ThreeTabsAsync()
+    {
+        VfsPath alpha = VfsPath.Local(Path.Combine(_folder, "alpha"));
+        var harness = new WindowHarness(Local(), new StartupTabs(new SideStart([Folder, alpha, Beta], 0, Folder, null), StartupTabs.Single(Folder).Right));
+        await harness.ShowAsync();
+        await harness.ViewModel.Left.Completed;
+        Settle(harness);
+        return harness;
+    }
+
+    private static Button TabButton(WindowHarness harness, PanelViewModel tab) => harness.Window.GetVisualDescendants().OfType<Button>()
+        .Single(button => button.Classes.Contains("tab") && ReferenceEquals(button.DataContext, tab));
+
+    private static ContentPresenter Container(WindowHarness harness, PanelViewModel tab) => TabButton(harness, tab).FindAncestorOfType<ContentPresenter>()!;
+
+    /// <summary>A point of the tab, <paramref name="across"/> of its width from its start.</summary>
+    private static Point At(WindowHarness harness, PanelViewModel tab, double across)
+    {
+        Button button = TabButton(harness, tab);
+        return button.TranslatePoint(new Point(button.Bounds.Width * across, button.Bounds.Height / 2), harness.Window)!.Value;
+    }
+
+    private static Point Free(WindowHarness harness, string name)
+    {
+        ItemsControl strip = harness.Window.FindControl<ItemsControl>(name)!;
+        return strip.TranslatePoint(new Point(strip.Bounds.Width - 10, strip.Bounds.Height / 2), harness.Window)!.Value;
+    }
+
+    private static void Click(WindowHarness harness, Point at)
+    {
+        harness.Window.MouseDown(at, MouseButton.Left);
+        harness.Window.MouseUp(at, MouseButton.Left);
+    }
+
+    private static void Drag(WindowHarness harness, Point from, Point to)
+    {
+        harness.Window.MouseDown(from, MouseButton.Left);
+        harness.Window.MouseMove(new Point(from.X + 10, from.Y));
+        harness.Window.MouseMove(to);
+        harness.Window.MouseUp(to, MouseButton.Left);
+        Settle(harness);
+    }
+
+    private static void Settle(WindowHarness harness)
+    {
+        Dispatcher.UIThread.RunJobs();
+        harness.Window.UpdateLayout();
+    }
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 

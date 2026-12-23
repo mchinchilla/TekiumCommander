@@ -122,6 +122,8 @@
 
   <!-- A panel's tabs (docs/adr/0041): quiet chips; the one on screen in the accent. Never take the keyboard. -->
   <Style Selector="ItemsControl.tabs">
+    <!-- So the free part takes the pointer: a double click there opens a tab (docs/adr/0067). -->
+    <Setter Property="Background" Value="Transparent" />
     <Setter Property="Margin" Value="0,0,0,4" />
   </Style>
   <Style Selector="Button.tab">
@@ -143,6 +145,18 @@
   </Style>
   <Style Selector="Button.tab.current /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="BorderBrush" Value="{StaticResource TcAccentBrush}" />
+  </Style>
+
+  <!-- Dragged to reorder (docs/adr/0067): the tab fades, and a line shows where it would go, in the gap beside a
+       tab. On the tab's container: a border that is not uniform, as the tab's own, draws no box shadow. The color is TcAccent: a box shadow takes no resource. -->
+  <Style Selector="Button.tab.dragging">
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
+  <Style Selector="ItemsControl.tabs ContentPresenter.dropbefore">
+    <Setter Property="BoxShadow" Value="inset 2 0 0 0 #22D3EE" />
+  </Style>
+  <Style Selector="ItemsControl.tabs ContentPresenter.dropafter">
+    <Setter Property="BoxShadow" Value="inset -2 0 0 0 #22D3EE" />
   </Style>
 
   <!-- A favorite on the bar (docs/adr/0056): quieter than a tab, the pointer brings it up. Never takes the keyboard. -->

@@ -42,6 +42,7 @@ abrían en la carpeta de inicio (o la que llegaba por la línea de comandos).
 - **Ctrl+T y Ctrl+W no actúan dentro de un cuadro de texto**, como Ctrl+R.
 - **Un clic en una pestaña la muestra y activa su lado.** Un clic con el botón del medio la cierra, como en los
   navegadores. También la cierra la × pequeña de cada pestaña (ADR 0055).
+- **Arrastrar una pestaña la reordena, y un doble clic en la parte libre de la tira abre otra** (ADR 0067).
 - **Las pestañas nunca toman el foco**: el teclado vuelve a las filas.
 - **La tira de pestañas solo aparece con más de una** pestaña en ese lado.
   - Con una sola no se ve ni se mide, y no le cuesta nada al primer cuadro.
@@ -148,5 +149,5 @@ abrían en la carpeta de inicio (o la que llegaba por la línea de comandos).
 - Una pestaña visible en un servidor reconecta sola al arrancar, y puede pedir la contraseña si el agente no la tiene.
 - Las teclas solo se probaron en Avalonia headless, que no pasa por el sistema. Falta confirmar en la app real que
   macOS no se queda con ⌘T, ⌘W o Ctrl+Tab.
-- Lo que no se hizo: abrir la carpeta bajo el cursor en una pestaña nueva, arrastrar pestañas, bloquearlas o
-  renombrarlas.
+- Lo que no se hizo: abrir la carpeta bajo el cursor en una pestaña nueva, bloquear pestañas o renombrarlas.
+  Arrastrarlas llegó con el ADR 0067.

@@ -30,12 +30,35 @@ internal sealed partial class PanelTabs : ObservableObject
     [ObservableProperty]
     public partial bool HasSeveral { get; private set; }
 
-    /// <summary>Puts <paramref name="tab"/> right after the current one; it does not show it.</summary>
-    public void Insert(PanelViewModel tab)
+    /// <summary>Puts <paramref name="tab"/> right after the current one, or after all of them; it does not show it.</summary>
+    public void Insert(PanelViewModel tab, bool last = false)
     {
         ArgumentNullException.ThrowIfNull(tab);
-        Tabs.Insert(Tabs.IndexOf(Current) + 1, tab);
+        Tabs.Insert(last ? Tabs.Count : Tabs.IndexOf(Current) + 1, tab);
         HasSeveral = true;
+    }
+
+    /// <summary>
+    /// Puts <paramref name="tab"/> before the tab now at <paramref name="before"/>, or last when that is the count. The
+    /// one on screen stays on screen.
+    /// </summary>
+    /// <returns>Whether the order changed.</returns>
+    public bool Move(PanelViewModel tab, int before)
+    {
+        int from = Tabs.IndexOf(tab);
+        if (from < 0)
+        {
+            return false;   // closed while it was dragged
+        }
+
+        int to = Math.Clamp(before > from ? before - 1 : before, 0, Tabs.Count - 1);
+        if (to == from)
+        {
+            return false;
+        }
+
+        Tabs.Move(from, to);
+        return true;
     }
 
     /// <summary>Restored tabs around the current one (docs/adr/0041): <paramref name="before"/> it, then <paramref name="after"/> it.</summary>

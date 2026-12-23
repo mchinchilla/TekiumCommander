@@ -145,9 +145,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
     /// <summary>
     /// Ctrl+T (Cmd+T): a tab right after the active one, at the same folder and in the same order, and shown
-    /// (docs/adr/0041). Its history starts there.
+    /// (docs/adr/0041). Its history starts there. With <paramref name="last"/>, after all the side's tabs.
     /// </summary>
-    public async Task NewTabAsync(VfsPath? at = null)
+    public async Task NewTabAsync(VfsPath? at = null, bool last = false)
     {
         if (ActiveTabs.Tabs.Count >= TabsCodec.MaxTabsPerSide)
         {
@@ -158,10 +158,35 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         from.EndTypeAhead();
         PanelViewModel tab = from.Twin();
         tab.Defer(at ?? from.Path);   // its place from the start: saved, and shown again, before its listing arrives
-        ActiveTabs.Insert(tab);
+        ActiveTabs.Insert(tab, last);
         Show(ActiveTabs, tab);
         SaveTabs();
         await tab.ShowTabAsync();
+    }
+
+    /// <summary>
+    /// A double click on the free part of a side's strip (docs/adr/0067): that side becomes the active one and gets a
+    /// tab after all of its own, where the pointer is, at the folder it shows.
+    /// </summary>
+    public Task NewLastTabAsync(PanelTabs side)
+    {
+        ArgumentNullException.ThrowIfNull(side);
+        Activate(side.Current);
+        return NewTabAsync(last: true);
+    }
+
+    /// <summary>
+    /// A tab dropped among its side's (docs/adr/0067): it goes before the one now at <paramref name="before"/>. Nothing
+    /// is listed, and the tab on screen and the active side stay.
+    /// </summary>
+    public void MoveTab(PanelViewModel tab, int before)
+    {
+        ArgumentNullException.ThrowIfNull(tab);
+        PanelTabs side = LeftTabs.Tabs.Contains(tab) ? LeftTabs : RightTabs;
+        if (side.Move(tab, before))
+        {
+            SaveTabs();
+        }
     }
 
     /// <summary>
@@ -273,7 +298,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    /// <summary>Keeps the tabs in settings.json: on opening, closing or switching one, and when the window closes.</summary>
+    /// <summary>Keeps the tabs in settings.json: on opening, closing, moving or switching one, and when the window closes.</summary>
     public void SaveTabs() => Settings.ChooseTabs(LeftTabs.Saved(), RightTabs.Saved());
 
     /// <summary>
