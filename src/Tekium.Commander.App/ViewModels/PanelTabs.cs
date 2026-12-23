@@ -38,6 +38,14 @@ internal sealed partial class PanelTabs : ObservableObject
         HasSeveral = true;
     }
 
+    /// <summary>Puts a tab that comes from the other side at <paramref name="index"/>, or last past the end; it does not show it.</summary>
+    public void InsertAt(PanelViewModel tab, int index)
+    {
+        ArgumentNullException.ThrowIfNull(tab);
+        Tabs.Insert(Math.Clamp(index, 0, Tabs.Count), tab);
+        HasSeveral = true;
+    }
+
     /// <summary>
     /// Puts <paramref name="tab"/> before the tab now at <paramref name="before"/>, or last when that is the count. The
     /// one on screen stays on screen.

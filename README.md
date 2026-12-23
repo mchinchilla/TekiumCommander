@@ -129,7 +129,7 @@ The essentials. On macOS, ⌘ replaces Ctrl and Alt is the ⌥ Option key. The
 | Ctrl/⌘+R | Reload (local folders update by themselves; useful over SFTP and network drives) |
 | Ctrl/⌘+D | Favorites (open one, or keep the current folder) |
 | Ctrl/⌘+F | Connections (saved SFTP servers and the hosts of `~/.ssh/config`) |
-| Ctrl/⌘+T · Ctrl/⌘+W | New tab · Close tab (or the × on the tab, or a middle click). With several tabs, a double click on the free part of the strip opens one too; drag a tab to reorder |
+| Ctrl/⌘+T · Ctrl/⌘+W | New tab · Close tab (or the × on the tab, or a middle click). With several tabs, a double click on the free part of the strip opens one too; drag a tab to reorder it or take it to the other panel |
 | Ctrl+Tab · Ctrl+Shift+Tab | Next tab · Previous tab |
 | Ctrl/⌘+, | Settings |
 | F10 | Quit |

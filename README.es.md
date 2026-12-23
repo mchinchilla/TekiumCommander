@@ -136,7 +136,7 @@ wiki.
 | Ctrl/⌘+R | Recargar (el disco local ya se actualiza solo; útil en SFTP y unidades de red) |
 | Ctrl/⌘+D | Favoritos (abrir uno o guardar la carpeta actual) |
 | Ctrl/⌘+F | Conexiones (servidores SFTP guardados y los hosts de `~/.ssh/config`) |
-| Ctrl/⌘+T · Ctrl/⌘+W | Pestaña nueva · Cerrar pestaña (o la × de la pestaña, o clic con el botón central). Con varias pestañas, un doble clic en la parte libre de la tira también abre una; se arrastran para ordenarlas |
+| Ctrl/⌘+T · Ctrl/⌘+W | Pestaña nueva · Cerrar pestaña (o la × de la pestaña, o clic con el botón central). Con varias pestañas, un doble clic en la parte libre de la tira también abre una; se arrastran para ordenarlas o pasarlas al otro panel |
 | Ctrl+Tab · Ctrl+Mayús+Tab | Pestaña siguiente · anterior |
 | Ctrl/⌘+, | Configuración |
 | F10 | Salir |

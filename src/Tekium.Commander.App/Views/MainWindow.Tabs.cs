@@ -9,7 +9,7 @@ namespace Tekium.Commander.App.Views;
 
 /// <summary>
 /// The mouse on the strips of tabs: a click shows one, a middle click or its × closes it (docs/adr/0041); dragging one
-/// reorders its side, and a double click on the free part opens another (docs/adr/0067).
+/// reorders its side or takes it to the other one, and a double click on the free part opens another (docs/adr/0067).
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -17,8 +17,8 @@ internal sealed partial class MainWindow
     private Point _tabPressedAt;
     private Button? _draggedTab;
 
-    /// <summary>The container of the tab that shows where the dragged one would go, and the class that says on which of its edges.</summary>
-    private (Control Tab, string Edge)? _tabDropMark;
+    /// <summary>What shows where the dragged tab would go, a tab's container or the other panel, and the class that marks it.</summary>
+    private (Control Target, string Mark)? _tabDropMark;
 
     private void WireTabs()
     {
@@ -57,13 +57,13 @@ internal sealed partial class MainWindow
     /// <summary>A double click where the strip has no tab opens one there, as in editors; on a tab it is two clicks.</summary>
     private async void OnTabStripDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (_viewModel is null || e.Source is not Control { DataContext: not PanelViewModel })
+        if (_viewModel is null || sender is not ItemsControl strip || e.Source is not Control { DataContext: not PanelViewModel })
         {
             return;
         }
 
         e.Handled = true;
-        await _viewModel.NewLastTabAsync(ReferenceEquals(sender, RightTabStrip) ? _viewModel.RightTabs : _viewModel.LeftTabs);
+        await _viewModel.NewLastTabAsync(TabsOf(strip));
         ActiveView.FocusRows();
     }
 
@@ -102,7 +102,7 @@ internal sealed partial class MainWindow
             button.PointerCaptureLost += OnTabCaptureLost;
         }
 
-        MarkTabDrop(strip, tab, TabDropIndex(strip, e));
+        MarkTabDrop(strip, tab, TabDropAt(strip, tab, e));
     }
 
     /// <summary>A middle click on a tab closes it, as in browsers; a drag's release puts the tab where it was dropped.</summary>
@@ -119,11 +119,19 @@ internal sealed partial class MainWindow
         if (dragged && pressed is not null)
         {
             e.Handled = true;   // a drop is not a click: the button never sees this release
-            if (TabDropIndex(strip, e) is { } before)
+            if (TabDropAt(strip, pressed, e) is not var (target, before))
             {
-                _viewModel.MoveTab(pressed, before);
+                return;
             }
 
+            if (ReferenceEquals(target, strip))
+            {
+                _viewModel.MoveTab(pressed, before);
+                return;
+            }
+
+            await _viewModel.MoveTabAcrossAsync(pressed, TabsOf(target), before);
+            ActiveView.FocusRows();
             return;
         }
 
@@ -150,13 +158,38 @@ internal sealed partial class MainWindow
         }
     }
 
+    private PanelTabs TabsOf(ItemsControl strip) => ReferenceEquals(strip, RightTabStrip) ? _viewModel!.RightTabs : _viewModel!.LeftTabs;
+
+    /// <summary>
+    /// Where a tab dragged from <paramref name="from"/> would go: a place in its own strip or in the other one, or last
+    /// on the other side when over its panel, which may show no strip; none elsewhere, or where it may not go.
+    /// </summary>
+    private (ItemsControl Strip, int Before)? TabDropAt(ItemsControl from, PanelViewModel tab, PointerEventArgs e)
+    {
+        if (TabDropIndex(from, e) is { } own)
+        {
+            return (from, own);
+        }
+
+        (ItemsControl other, FilePanel panel) = ReferenceEquals(from, LeftTabStrip) ? (RightTabStrip, RightPanel) : (LeftTabStrip, LeftPanel);
+        PanelTabs side = TabsOf(other);
+        if (_viewModel?.CanMoveAcross(tab, side) != true)
+        {
+            return null;
+        }
+
+        return TabDropIndex(other, e) is { } index ? (other, index)
+            : new Rect(panel.Bounds.Size).Contains(e.GetPosition(panel)) ? (other, side.Tabs.Count)
+            : null;
+    }
+
     /// <summary>
     /// The index of the tab the dropped one goes before, in reading order over the strip's rows; the count, after the
     /// last; none outside the strip. The panel's coordinates are logical, so right to left needs nothing more.
     /// </summary>
     private static int? TabDropIndex(ItemsControl strip, PointerEventArgs e)
     {
-        if (strip.ItemsPanelRoot is not { } panel || !new Rect(strip.Bounds.Size).Contains(e.GetPosition(strip)))
+        if (!strip.IsVisible || strip.ItemsPanelRoot is not { } panel || !new Rect(strip.Bounds.Size).Contains(e.GetPosition(strip)))
         {
             return null;
         }
@@ -174,27 +207,51 @@ internal sealed partial class MainWindow
         return panel.Children.Count;
     }
 
-    /// <summary>A line on the edge where <paramref name="tab"/> would go; none where it would stay.</summary>
-    private void MarkTabDrop(ItemsControl strip, PanelViewModel tab, int? before)
+    /// <summary>
+    /// A line on the edge where <paramref name="tab"/> would go, or the edge of the other panel when its side shows no
+    /// strip; none where it would stay.
+    /// </summary>
+    private void MarkTabDrop(ItemsControl from, PanelViewModel tab, (ItemsControl Strip, int Before)? drop)
     {
         ClearTabDropMark();
-        int from = strip.Items.IndexOf(tab);
-        if (before is not { } index || from < 0 || index == from || index == from + 1 || strip.ItemsPanelRoot is not { } panel)
+        if (drop is not var (strip, before))
         {
             return;
         }
 
-        (int at, string edge) = index < panel.Children.Count ? (index, "dropbefore") : (index - 1, "dropafter");
-        Control marked = panel.Children[at];
-        marked.Classes.Add(edge);
-        _tabDropMark = (marked, edge);
+        if (!strip.IsVisible)
+        {
+            MarkTabDrop(ReferenceEquals(strip, LeftTabStrip) ? LeftPanel : RightPanel, "tabdrop");
+            return;
+        }
+
+        int own = ReferenceEquals(strip, from) ? strip.Items.IndexOf(tab) : -1;
+        if ((own >= 0 && (before == own || before == own + 1)) || strip.ItemsPanelRoot is not { Children.Count: > 0 } panel)
+        {
+            return;
+        }
+
+        if (before < panel.Children.Count)
+        {
+            MarkTabDrop(panel.Children[before], "dropbefore");
+        }
+        else
+        {
+            MarkTabDrop(panel.Children[^1], "dropafter");
+        }
+    }
+
+    private void MarkTabDrop(Control target, string mark)
+    {
+        target.Classes.Add(mark);
+        _tabDropMark = (target, mark);
     }
 
     private void ClearTabDropMark()
     {
-        if (_tabDropMark is var (marked, edge))
+        if (_tabDropMark is var (target, mark))
         {
-            marked.Classes.Remove(edge);
+            target.Classes.Remove(mark);
             _tabDropMark = null;
         }
     }

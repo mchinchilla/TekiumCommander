@@ -10,6 +10,7 @@ using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.App.Startup;
 using Tekium.Commander.App.ViewModels;
+using Tekium.Commander.App.Views;
 using Tekium.Commander.FileSystem;
 using Tekium.Commander.Plugins;
 using Xunit;
@@ -349,6 +350,77 @@ public sealed class TabsWindowTests : IDisposable
         Settle(harness);
 
         Assert.Equal(3, vm.LeftTabs.Tabs.Count);
+    });
+
+    [Fact]
+    public Task ATabDroppedOnTheOtherPanelGoesThereWithItsMarksAndHistory() => UiThread.Run(async () =>
+    {
+        using WindowHarness harness = await ThreeTabsAsync();
+        MainWindowViewModel vm = harness.ViewModel;
+        PanelViewModel[] tabs = [.. vm.LeftTabs.Tabs];
+        PanelViewModel right = vm.Right;
+        await tabs[0].LoadAsync(Beta);
+        await tabs[0].BackAsync();
+        await WindowHarness.Until(() => tabs[0].Path == Folder && tabs[0].Rows.Count == 4);
+        await PressAsync(harness, PhysicalKey.Home);
+        await PressAsync(harness, PhysicalKey.ArrowDown);
+        await PressAsync(harness, PhysicalKey.Insert);
+        Assert.Equal(1, tabs[0].MarkedCount);
+        Assert.Same(tabs[0], vm.Active);
+
+        // The right side has one tab, so no strip: its panel takes it, last.
+        FilePanel panel = harness.Window.FindControl<FilePanel>("RightPanel")!;
+        Point over = panel.TranslatePoint(new Point(panel.Bounds.Width / 2, panel.Bounds.Height / 2), harness.Window)!.Value;
+        Point from = At(harness, tabs[0], 0.5);
+        harness.Window.MouseDown(from, MouseButton.Left);
+        harness.Window.MouseMove(new Point(from.X + 10, from.Y));
+        harness.Window.MouseMove(over);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("tabdrop", panel.Classes);
+        Snapshots.Save(harness.Window, "tabs-dragging-across");
+        harness.Window.MouseUp(over, MouseButton.Left);
+        await WindowHarness.Until(() => tabs[1].Rows.Count > 0 && tabs[0].State.Value is Panels.PanelReady);
+        Settle(harness);
+
+        Assert.DoesNotContain("tabdrop", panel.Classes);
+        Assert.Equal([tabs[1], tabs[2]], vm.LeftTabs.Tabs);
+        Assert.Equal([right, tabs[0]], vm.RightTabs.Tabs);
+        Assert.Same(tabs[1], vm.Left);   // the one after it shows where it was
+        Assert.Same(tabs[0], vm.Right);
+        Assert.Same(tabs[0], vm.Active);
+        Assert.Same(vm.Left, vm.Inactive);
+        Assert.Equal([tabs[0]], vm.AllPanels.Where(tab => tab.IsActive));
+        Assert.Equal([tabs[1], tabs[0]], vm.AllPanels.Where(tab => tab.IsCurrentTab));
+        Assert.Equal(1, tabs[0].MarkedCount);
+        Assert.Equal([Folder, Folder], vm.Settings.RightTabs!.Locations);
+        Assert.Equal((2, 1), (vm.Settings.LeftTabs!.Locations.Count, vm.Settings.RightTabs.Current));
+        await tabs[0].ForwardAsync();
+        Assert.Equal(Beta, tabs[0].Path);
+    });
+
+    [Fact]
+    public Task ATabDroppedOnTheOtherStripGoesWhereItLandsAndASideKeepsItsLastTab() => UiThread.Run(async () =>
+    {
+        using WindowHarness harness = await ThreeTabsAsync();
+        MainWindowViewModel vm = harness.ViewModel;
+        PanelViewModel[] tabs = [.. vm.LeftTabs.Tabs];
+        PanelViewModel right = vm.Right;
+        await vm.MoveTabAcrossAsync(tabs[2], vm.RightTabs, 1);
+        Settle(harness);
+        Assert.Equal([right, tabs[2]], vm.RightTabs.Tabs);
+        Assert.Same(tabs[0], vm.Left);   // it was not on screen: the left side shows what it did
+
+        // Between the two of the right strip; the left strip hides with one tab left.
+        Drag(harness, At(harness, tabs[1], 0.4), At(harness, tabs[2], 0.2));
+        await WindowHarness.Until(() => tabs[1].State.Value is Panels.PanelReady);
+        Settle(harness);
+        Assert.Equal([right, tabs[1], tabs[2]], vm.RightTabs.Tabs);
+        Assert.Same(tabs[1], vm.Active);
+        Assert.False(harness.Window.FindControl<ItemsControl>("LeftTabStrip")!.IsVisible);
+
+        await vm.MoveTabAcrossAsync(tabs[0], vm.RightTabs, 0);
+        Assert.Equal([tabs[0]], vm.LeftTabs.Tabs);
+        Assert.Equal(3, vm.RightTabs.Tabs.Count);
     });
 
     /// <summary>The folder (on screen), alpha and beta on the left; one tab on the right.</summary>

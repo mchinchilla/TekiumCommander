@@ -189,6 +189,46 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    /// <summary>Whether <paramref name="tab"/> may go to <paramref name="to"/>, the other side: a side keeps its last tab, and has a cap.</summary>
+    public bool CanMoveAcross(PanelViewModel tab, PanelTabs to)
+    {
+        ArgumentNullException.ThrowIfNull(tab);
+        ArgumentNullException.ThrowIfNull(to);
+        PanelTabs from = ReferenceEquals(to, LeftTabs) ? RightTabs : LeftTabs;
+        return from.Tabs.Count > 1 && from.Tabs.Contains(tab) && to.Tabs.Count < TabsCodec.MaxTabsPerSide;
+    }
+
+    /// <summary>
+    /// A tab dropped on the other side (docs/adr/0067): the same panel, with its history, marks and cursor, goes before
+    /// the one at <paramref name="before"/> there, shows, and its new side becomes the active one.
+    /// </summary>
+    public async Task MoveTabAcrossAsync(PanelViewModel tab, PanelTabs to, int before)
+    {
+        if (!CanMoveAcross(tab, to))
+        {
+            return;
+        }
+
+        PanelTabs from = ReferenceEquals(to, LeftTabs) ? RightTabs : LeftTabs;
+        bool shown = ReferenceEquals(tab, from.Current);
+        bool active = ReferenceEquals(tab, Active);
+        tab.EndTypeAhead();
+        to.Current.EndTypeAhead();
+        from.Remove(tab);
+        if (active)
+        {
+            tab.IsActive = false;
+            Active = from.Current;
+            from.Current.IsActive = true;
+        }
+
+        to.InsertAt(tab, before);
+        Show(to, tab);
+        SaveTabs();
+        // Together: a slow server on one side does not keep the other waiting.
+        await Task.WhenAll(tab.ShowTabAsync(), shown ? from.Current.ShowTabAsync() : Task.CompletedTask);
+    }
+
     /// <summary>
     /// What a search found, as a folder (docs/adr/0060), in a tab of its own beside the active one, so no panel loses
     /// its place; with the side's tabs full, in the active tab, whose Back returns to where it was.

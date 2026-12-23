@@ -159,6 +159,12 @@
     <Setter Property="BoxShadow" Value="inset -2 0 0 0 #22D3EE" />
   </Style>
 
+  <!-- A tab dragged over the other panel, whose side shows no strip: it would open there. -->
+  <Style Selector=":is(UserControl).tabdrop Border.panel">
+    <Setter Property="BorderBrush" Value="{StaticResource TcAccentBrush}" />
+    <Setter Property="Background" Value="{StaticResource TcChipHoverBrush}" />
+  </Style>
+
   <!-- A favorite on the bar (docs/adr/0056): quieter than a tab, the pointer brings it up. Never takes the keyboard. -->
   <Style Selector="Button.favorite">
     <Setter Property="Background" Value="Transparent" />
