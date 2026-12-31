@@ -5,8 +5,10 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Tekium.Commander.App.Viewing;
 using Tekium.Commander.Core.Diffing;
+using Tekium.Commander.Core.Search;
 
 namespace Tekium.Commander.App.Views;
 
@@ -71,6 +73,13 @@ internal sealed class DiffLinesView : Control
     public static readonly StyledProperty<IBrush?> EmptyBrushProperty =
         AvaloniaProperty.Register<DiffLinesView, IBrush?>(nameof(EmptyBrush));
 
+    /// <summary>Behind the text selected, on the side it is selected on (docs/adr/0068).</summary>
+    public static readonly StyledProperty<IBrush?> SelectionBrushProperty =
+        AvaloniaProperty.Register<DiffLinesView, IBrush?>(nameof(SelectionBrush));
+
+    /// <summary>How often the view scrolls while a drag is held past its column's edge.</summary>
+    private static readonly TimeSpan DragScrollInterval = TimeSpan.FromMilliseconds(50);
+
     private const double Gap = 10;
     private const double Divider = 1;
     private const double LineSpacing = 1.35;
@@ -82,14 +91,31 @@ internal sealed class DiffLinesView : Control
     private double _lineHeight = 18;
     private double _charWidth = 8;
     private Typeface _typeface;
+    private readonly DispatcherTimer _dragScroll;
+
+    /// <summary>The side a drag began on, and stays on whatever column it passes over; null when there is no drag.</summary>
+    private TextViewerViewModel? _dragSide;
+    private Point _dragAt;
 
     static DiffLinesView()
     {
         AffectsRender<DiffLinesView>(
             TopLineProperty, LeftOffsetProperty, FontFamilyProperty, FontSizeProperty, ForegroundProperty, GutterForegroundProperty,
-            ChangedBrushProperty, ChangedTextBrushProperty, DeletedBrushProperty, InsertedBrushProperty, EmptyBrushProperty);
+            ChangedBrushProperty, ChangedTextBrushProperty, DeletedBrushProperty, InsertedBrushProperty, EmptyBrushProperty, SelectionBrushProperty);
         FocusableProperty.OverrideDefaultValue<DiffLinesView>(true);
         ClipToBoundsProperty.OverrideDefaultValue<DiffLinesView>(true);
+    }
+
+    public DiffLinesView()
+    {
+        _dragScroll = new DispatcherTimer { Interval = DragScrollInterval };
+        _dragScroll.Tick += (_, _) => DragScroll();
+    }
+
+    public IBrush? SelectionBrush
+    {
+        get => GetValue(SelectionBrushProperty);
+        set => SetValue(SelectionBrushProperty, value);
     }
 
     public DiffViewerViewModel? Source
@@ -211,6 +237,8 @@ internal sealed class DiffLinesView : Control
 
     public override void Render(DrawingContext context)
     {
+        // Avalonia gives the pointer only where something is drawn: past the lines' ends too (docs/adr/0068).
+        context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
         if (Source is not { Rows: { } rows } source)
         {
             return;
@@ -233,8 +261,8 @@ internal sealed class DiffLinesView : Control
                 ? Differing(left, right)
                 : (0, 0, 0);
             (IBrush? leftBack, IBrush? rightBack) = Backs(row.Kind);
-            DrawSide(context, 0, column, y, gutterWidth, row.Left, left, leftBack, start, leftEnd, text, gutter);
-            DrawSide(context, rightStart, column, y, gutterWidth, row.Right, right, rightBack, start, rightEnd, text, gutter);
+            DrawSide(context, 0, column, y, gutterWidth, row.Left, left, leftBack, start, leftEnd, text, gutter, source.Left.Selection);
+            DrawSide(context, rightStart, column, y, gutterWidth, row.Right, right, rightBack, start, rightEnd, text, gutter, source.Right.Selection);
         }
 
         if (EmptyBrush is { } rule)
@@ -272,7 +300,7 @@ internal sealed class DiffLinesView : Control
 
     private void DrawSide(
         DrawingContext context, double x, double width, double y, double gutterWidth, int line, string? content, IBrush? back,
-        int start, int end, IBrush text, IBrush gutter)
+        int start, int end, IBrush text, IBrush gutter, TextSelection? selection)
     {
         if (back is not null)
         {
@@ -286,15 +314,25 @@ internal sealed class DiffLinesView : Control
 
         var number = Format((line + 1).ToString(CultureInfo.InvariantCulture), gutter);
         context.DrawText(number, new Point(x + gutterWidth - Gap - number.Width, y));
-        if (string.IsNullOrEmpty(content))
+        if (content is null)
         {
-            return;   // empty, or on its way: LinesArrived draws again
+            return;   // on its way: LinesArrived draws again
         }
 
         using (context.PushClip(new Rect(x + gutterWidth, y, Math.Max(0, width - gutterWidth), _lineHeight)))
         {
             var origin = new Point(x + gutterWidth - LeftOffset, y);
-            FormattedText formatted = Format(content, text);
+            FormattedText? formatted = content.Length > 0 ? Format(content, text) : null;
+            if (selection is { } selected && SelectionBrush is { } marked)
+            {
+                LineText.DrawSelection(context, marked, selected, line, content.Length, formatted, origin, _lineHeight, _charWidth / 2);
+            }
+
+            if (formatted is null)
+            {
+                return;
+            }
+
             if (end > start && ChangedTextBrush is { } brush && formatted.BuildHighlightGeometry(origin, start, end - start) is { } changed)
             {
                 context.DrawGeometry(brush, null, changed);
@@ -312,6 +350,7 @@ internal sealed class DiffLinesView : Control
             if (change.OldValue is DiffViewerViewModel old)
             {
                 Unhook(old);
+                EndDrag();
             }
 
             if (change.NewValue is DiffViewerViewModel source)
@@ -350,6 +389,78 @@ internal sealed class DiffLinesView : Control
         UpdateExtent();
     }
 
+    /// <summary>As in the text viewer, on the side clicked: a click starts a selection, two take the word, three the line.</summary>
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        Focus();
+        if (Source is not { Rows.Count: > 0 } source)
+        {
+            return;
+        }
+
+        Point point = e.GetPosition(this);
+        TextViewerViewModel side = point.X < ColumnWidth() ? source.Left : source.Right;
+        source.ActiveSide = side;   // with the right button too: its menu selects all of the side it opened on
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        TextPosition at = HitTest(source, side, point, out int character);
+        if (e.ClickCount >= 3 && character >= 0)
+        {
+            side.SelectLine(at.Line);
+            return;
+        }
+
+        if (e.ClickCount == 2 && character >= 0)
+        {
+            side.SelectWord(at with { Column = character });
+            return;
+        }
+
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+        {
+            side.ExtendSelection(at);
+        }
+        else
+        {
+            side.Select(at, at);
+        }
+
+        _dragSide = side;
+        _dragAt = point;
+        e.Pointer.Capture(this);
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (_dragSide is not { } side || Source is not { Rows: not null } source)
+        {
+            return;
+        }
+
+        _dragAt = e.GetPosition(this);
+        side.ExtendSelection(HitTest(source, side, _dragAt, out _));
+        _dragScroll.IsEnabled = !TextArea(source, side).Contains(_dragAt);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        EndDrag();
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        EndDrag();
+    }
+
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
@@ -365,6 +476,75 @@ internal sealed class DiffLinesView : Control
         }
 
         e.Handled = true;
+    }
+
+    private void EndDrag()
+    {
+        _dragSide = null;
+        _dragScroll.Stop();
+    }
+
+    /// <summary>One step towards where the drag is held, faster the farther it is, and the selection follows.</summary>
+    private void DragScroll()
+    {
+        if (_dragSide is not { } side || Source is not { Rows: not null } source)
+        {
+            EndDrag();
+            return;
+        }
+
+        Rect area = TextArea(source, side);
+        double down = _dragAt.Y < area.Top ? _dragAt.Y - area.Top : Math.Max(0, _dragAt.Y - area.Bottom);
+        double across = _dragAt.X < area.Left ? _dragAt.X - area.Left : Math.Max(0, _dragAt.X - area.Right);
+        if (down != 0)
+        {
+            TopLine += Math.Sign(down) * Math.Ceiling(Math.Abs(down) / _lineHeight);
+        }
+
+        LeftOffset += across;
+        side.ExtendSelection(HitTest(source, side, _dragAt, out _));
+    }
+
+    /// <summary>Where a side's text is drawn, beside its line numbers.</summary>
+    private Rect TextArea(DiffViewerViewModel source, TextViewerViewModel side)
+    {
+        double gutter = GutterWidth(source.Rows!);
+        double start = side == source.Left ? 0 : ColumnWidth() + Divider;
+        return new Rect(start + gutter, 0, Math.Max(0, ColumnWidth() - gutter), Bounds.Height);
+    }
+
+    /// <summary>
+    /// The place in a side's file nearest to a point, held within the rows on screen. Where that side has no line, the
+    /// end of the one above, and no character (-1): the row is only there to face the other side's.
+    /// </summary>
+    private TextPosition HitTest(DiffViewerViewModel source, TextViewerViewModel side, Point point, out int character)
+    {
+        character = 0;
+        DiffRows rows = source.Rows!;
+        bool left = side == source.Left;
+        double y = Math.Clamp(point.Y, 0, Math.Max(0, Bounds.Height - 1));
+        int row = Math.Clamp(FirstLine + (int)(y / _lineHeight), 0, rows.Count - 1);
+        int line = left ? rows[row].Left : rows[row].Right;
+        if (line < 0)
+        {
+            character = -1;
+            int above = rows.LinesAbove(row, left);
+            return above > 0 ? new TextPosition(above - 1, int.MaxValue) : default;
+        }
+
+        return side.LineAt(line) is { } text
+            ? new TextPosition(line, LineText.ColumnAt(text, _typeface, FontSize, point.X - TextArea(source, side).X + LeftOffset, out character))
+            : new TextPosition(line, 0);
+    }
+
+    /// <summary>Where a column of a row is drawn on a side, halfway down: what tests click on.</summary>
+    internal Point PointOf(TextViewerViewModel side, int row, int column)
+    {
+        DiffViewerViewModel source = Source!;
+        int line = side == source.Left ? source.Rows![row].Left : source.Rows![row].Right;
+        string text = line < 0 ? string.Empty : side.LineAt(line) ?? string.Empty;
+        double x = text.Length > 0 ? LineText.StartOf(Format(text, Brushes.White), Math.Min(column, text.Length)) : 0;
+        return new Point(TextArea(source, side).X - LeftOffset + x, (row - FirstLine + 0.5) * _lineHeight);
     }
 
     private static double CoerceTopLine(AvaloniaObject target, double value) =>
@@ -407,6 +587,10 @@ internal sealed class DiffLinesView : Control
         if (e.PropertyName is nameof(TextViewerViewModel.MaxLineLength))
         {
             UpdateExtent();
+        }
+        else if (e.PropertyName is nameof(TextViewerViewModel.Selection))
+        {
+            InvalidateVisual();
         }
     }
 

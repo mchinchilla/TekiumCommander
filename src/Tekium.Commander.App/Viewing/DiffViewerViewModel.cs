@@ -62,6 +62,7 @@ internal sealed partial class DiffViewerViewModel : ObservableObject, IOpenViewe
         ModuleIds = moduleIds;
         Left = new TextViewerViewModel(left, leftName, leftLocation, moduleIds, format, static _ => { });
         Right = new TextViewerViewModel(right, rightName, rightLocation, moduleIds, format, static _ => { });
+        ActiveSide = Left;
         Left.PropertyChanged += OnSideChanged;
         Right.PropertyChanged += OnSideChanged;
         Title = format.Strings.DiffTitle(leftName, rightName);
@@ -106,6 +107,17 @@ internal sealed partial class DiffViewerViewModel : ObservableObject, IOpenViewe
     /// <summary>The longer of the two sides' longest lines: how far the view scrolls sideways.</summary>
     public int MaxLineLength => Math.Max(Left.MaxLineLength, Right.MaxLineLength);
 
+    /// <summary>That a copy is running, or why nothing was copied; null otherwise.</summary>
+    [ObservableProperty]
+    public partial string? CopyNotice { get; private set; }
+
+    /// <summary>The side last clicked: what "Select all" selects (docs/adr/0068). The left one until then.</summary>
+    public TextViewerViewModel ActiveSide { get; set; }
+
+    /// <summary>The side with something selected; null when neither has. Never both: selecting on one clears the other.</summary>
+    public TextViewerViewModel? SelectedSide =>
+        Left.Selection is { IsEmpty: false } ? Left : Right.Selection is { IsEmpty: false } ? Right : null;
+
     /// <summary>
     /// The row the eye is on, as the view says: a third of the way down, where a difference asked for is placed. Next
     /// and previous count from it, so the difference shown is never asked for again.
@@ -137,6 +149,24 @@ internal sealed partial class DiffViewerViewModel : ObservableObject, IOpenViewe
     /// <summary>Brings the difference before <see cref="ViewFocus"/> into view; false when there is none.</summary>
     public bool PreviousChange() => Request(Rows?.PreviousChange(ViewFocus) ?? -1);
 
+    /// <summary>Selects the whole file of <see cref="ActiveSide"/>.</summary>
+    public void SelectAll() => ActiveSide.SelectAll();
+
+    /// <summary>
+    /// The text selected, as its file has it; null when there is nothing to put on the clipboard. A copy of the other
+    /// side still running stops: ending later, it would replace this one.
+    /// </summary>
+    public Task<string?> CopyAsync()
+    {
+        if (SelectedSide is not { } side)
+        {
+            return Task.FromResult<string?>(null);
+        }
+
+        (side == Left ? Right : Left).StopCopying();
+        return side.CopyAsync();
+    }
+
     public void RequestClose() => CloseRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Stops comparing, waits for it, and disposes both documents. Idempotent.</summary>
@@ -147,13 +177,22 @@ internal sealed partial class DiffViewerViewModel : ObservableObject, IOpenViewe
 
     /// <summary>
     /// A side could not read lines it shows again (a connection dropped): said in the banner, or its rows would be
-    /// left empty with nothing said. The first problem stays.
+    /// left empty with nothing said. The first problem stays. What is selected on one side takes it from the other.
     /// </summary>
     private void OnSideChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(TextViewerViewModel.Problem) && sender is TextViewerViewModel { Problem: { } problem })
         {
             Problem ??= problem;
+        }
+        else if (e.PropertyName == nameof(TextViewerViewModel.CopyNotice))
+        {
+            CopyNotice = Left.CopyNotice ?? Right.CopyNotice;
+        }
+        else if (e.PropertyName == nameof(TextViewerViewModel.Selection) && sender is TextViewerViewModel { Selection: not null } side)
+        {
+            ActiveSide = side;
+            (side == Left ? Right : Left).ClearSelection();
         }
     }
 

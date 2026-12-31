@@ -51,6 +51,20 @@ public sealed class DiffRowsTests
     }
 
     [Fact]
+    public void TheLinesOfASideAboveARowCountWhereItHasNone()
+    {
+        // left:  a b c d       right: a X Y Z d, then W only on the right
+        var rows = new DiffRows([new DiffHunk(1, 2, 1, 3), new DiffHunk(4, 0, 5, 1)], 4, 6);
+        int[] left = [0, 1, 2, 3, 3, 4];
+
+        for (int row = 0; row < rows.Count; row++)
+        {
+            Assert.Equal(left[row], rows.LinesAbove(row, left: true));
+            Assert.Equal(row, rows.LinesAbove(row, left: false));
+        }
+    }
+
+    [Fact]
     public void NextAndPreviousGoToTheStartOfEachChange()
     {
         var rows = new DiffRows([new DiffHunk(2, 1, 2, 1), new DiffHunk(6, 2, 6, 0)], 10, 8);

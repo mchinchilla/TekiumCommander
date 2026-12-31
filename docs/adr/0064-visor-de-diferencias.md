@@ -80,6 +80,8 @@ tramo y busca la fila por bisección, así un archivo de millones de líneas cue
 - **Teclas:** F8 o Alt+↓ van a la diferencia siguiente; Mayús+F8 o Alt+↑, a la anterior. Esc o F10 cierran. Al
   terminar de comparar va a la primera diferencia. Cada diferencia se pone a un tercio de la altura y la siguiente se
   cuenta desde ahí, así la que ya se ve nunca se vuelve a pedir.
+- **Copiar** (ADR 0068 §7): el ratón selecciona en un lado a la vez; Ctrl+C (⌘C) copia y Ctrl+A (⌘A) selecciona todo el lado
+  del último clic.
 - Sobre cada columna, el nombre de su archivo y su codificación; el lugar, al pasar el puntero. En el pie, cuántas
   diferencias, con plural CLDR.
 - No es modal. Al cerrarla se sueltan los dos documentos. Si se descarga un plugin del que depende (el visor o el

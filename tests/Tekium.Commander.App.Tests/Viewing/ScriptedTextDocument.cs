@@ -10,6 +10,9 @@ internal sealed class ScriptedTextDocument(IReadOnlyList<string> lines) : ITextD
     /// <summary>Every read fails from now on, as when a connection drops.</summary>
     public bool Broken { get; set; }
 
+    /// <summary>When set, every read waits for it, or for its cancellation.</summary>
+    public Task? Hold { get; set; }
+
     public bool Disposed { get; private set; }
 
     public string EncodingName => "UTF-8";
@@ -26,9 +29,25 @@ internal sealed class ScriptedTextDocument(IReadOnlyList<string> lines) : ITextD
             return new(new Cancelled());
         }
 
+        if (Hold is { } hold)
+        {
+            return new(ReadWhenAsync(hold, first, count, maxChars, cancellationToken));
+        }
+
+        return new(Read(first, count, maxChars));
+    }
+
+    private async Task<TextReadResult> ReadWhenAsync(Task hold, int first, int count, int maxChars, CancellationToken cancellationToken)
+    {
+        await Task.WhenAny(hold, Task.Delay(Timeout.Infinite, cancellationToken));
+        return cancellationToken.IsCancellationRequested ? new Cancelled() : Read(first, count, maxChars);
+    }
+
+    private TextReadResult Read(int first, int count, int maxChars)
+    {
         if (Broken)
         {
-            return new(new Failed(VfsPath.Local("/scripted"), 5));
+            return new Failed(VfsPath.Local("/scripted"), 5);
         }
 
         var read = new List<string>();
@@ -37,7 +56,7 @@ internal sealed class ScriptedTextDocument(IReadOnlyList<string> lines) : ITextD
             read.Add(lines[i].Length > maxChars ? lines[i][..maxChars] : lines[i]);
         }
 
-        return new(new LinesRead(read));
+        return new LinesRead(read);
     }
 
     public ValueTask DisposeAsync()

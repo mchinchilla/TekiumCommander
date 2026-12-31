@@ -11,7 +11,8 @@
         Background="{StaticResource TcInkBrush}"
         FontFeatures="-calt, -liga, -dlig">
   <!-- Two text files side by side, read-only (docs/adr/0064). Not modal. Esc or F10 close it; F8 or Alt+Down go to the
-       next difference, Shift+F8 or Alt+Up to the previous one. The left file stays on the left whatever the
+       next difference, Shift+F8 or Alt+Up to the previous one. Ctrl+C copies what is selected with the mouse on one side,
+       and Ctrl+A selects all of the side last clicked (docs/adr/0068). The left file stays on the left whatever the
        interface's direction, as the panels it came from: the columns, and the text in them, run left to right. -->
   <DockPanel>
     <!-- Above each column, its file: name, then encoding; the place in the tooltip. -->
@@ -35,13 +36,17 @@
         <TextBlock Text="{Binding Problem}" Foreground="{StaticResource TcWarningBrush}" TextWrapping="Wrap" />
       </StackPanel>
     </Border>
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" Padding="12,6" IsVisible="{Binding CopyNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <TextBlock Text="{Binding CopyNotice}" TextWrapping="Wrap" />
+    </Border>
     <Grid ColumnDefinitions="*,Auto" RowDefinitions="*,Auto" Background="{StaticResource TcFieldBrush}" FlowDirection="LeftToRight">
       <views:DiffLinesView Name="Lines" Source="{Binding}" Margin="0,8"
                            FontFamily="{StaticResource TcMonoFont}" FontSize="13"
                            Foreground="#E6E7EB" GutterForeground="{StaticResource TcMutedBrush}"
                            ChangedBrush="{StaticResource TcDiffChangedBrush}" ChangedTextBrush="{StaticResource TcDiffChangedTextBrush}"
                            DeletedBrush="{StaticResource TcDiffDeletedBrush}" InsertedBrush="{StaticResource TcDiffInsertedBrush}"
-                           EmptyBrush="{StaticResource TcHairlineBrush}" />
+                           EmptyBrush="{StaticResource TcHairlineBrush}" SelectionBrush="{StaticResource TcSelectionBrush}"
+                           Cursor="Ibeam" />
       <ScrollBar Grid.Column="1" Orientation="Vertical" AllowAutoHide="False"
                  Maximum="{Binding #Lines.MaxTopLine}" ViewportSize="{Binding #Lines.VisibleLines}"
                  SmallChange="1" LargeChange="{Binding #Lines.VisibleLines}"

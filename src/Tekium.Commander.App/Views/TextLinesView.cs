@@ -5,7 +5,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Media;
-using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
 using Tekium.Commander.App.Viewing;
 using Tekium.Commander.Core.Search;
@@ -231,7 +230,11 @@ internal sealed class TextLinesView : Control
             {
                 var origin = new Point(gutterWidth - LeftOffset, y);
                 FormattedText? formatted = line.Length > 0 ? Format(line, text) : null;
-                DrawSelection(context, source.Selection, index, line.Length, formatted, origin);
+                if (source.Selection is { } selected && SelectionBrush is { } marked)
+                {
+                    LineText.DrawSelection(context, marked, selected, index, line.Length, formatted, origin, _lineHeight, _charWidth / 2);
+                }
+
                 if (formatted is null)
                 {
                     continue;
@@ -244,33 +247,6 @@ internal sealed class TextLinesView : Control
 
                 context.DrawText(formatted, origin);
             }
-        }
-    }
-
-    /// <summary>The selection's part on one line; past the line's end, a little more where its break is selected too.</summary>
-    private void DrawSelection(DrawingContext context, TextSelection? selection, int index, int length, FormattedText? line, Point origin)
-    {
-        if (selection is not { IsEmpty: false } selected || SelectionBrush is not { } brush || index < selected.Start.Line || index > selected.End.Line)
-        {
-            return;
-        }
-
-        int start = index == selected.Start.Line ? Math.Min(selected.Start.Column, length) : 0;
-        int end = index == selected.End.Line ? Math.Min(selected.End.Column, length) : length;
-        if (end > start && line?.BuildHighlightGeometry(origin, start, end - start) is { } behind)
-        {
-            // As high as the line, not as its letters: the lines selected then make one block.
-            Rect bounds = behind.Bounds;
-            double scale = _lineHeight / Math.Max(1, bounds.Height);
-            using (context.PushTransform(Matrix.CreateScale(1, scale) * Matrix.CreateTranslation(0, origin.Y - (bounds.Y * scale))))
-            {
-                context.DrawGeometry(brush, null, behind);
-            }
-        }
-
-        if (index < selected.End.Line)
-        {
-            context.FillRectangle(brush, new Rect(origin.X + (line?.WidthIncludingTrailingWhitespace ?? 0), origin.Y, _charWidth / 2, _lineHeight));
         }
     }
 
@@ -444,8 +420,7 @@ internal sealed class TextLinesView : Control
     }
 
     /// <summary>
-    /// The place between two characters nearest to a point, held within the lines on screen. It is measured on the line
-    /// as laid out, never by counting characters: wide and combining characters do not take one cell each.
+    /// The place between two characters nearest to a point, held within the lines on screen.
     /// </summary>
     /// <param name="source">What is shown.</param>
     /// <param name="point">In this control's coordinates; it may be outside it, while dragging.</param>
@@ -460,11 +435,7 @@ internal sealed class TextLinesView : Control
             return new TextPosition(line, 0);
         }
 
-        double x = Math.Max(0, point.X - GutterWidth(source) + LeftOffset);
-        using var layout = new TextLayout(text, _typeface, FontSize, null);
-        CharacterHit hit = layout.TextLines[0].GetCharacterHitFromDistance(x);
-        character = Math.Min(hit.FirstCharacterIndex, text.Length - 1);
-        return new TextPosition(line, Math.Min(hit.FirstCharacterIndex + hit.TrailingLength, text.Length));
+        return new TextPosition(line, LineText.ColumnAt(text, _typeface, FontSize, point.X - GutterWidth(source) + LeftOffset, out character));
     }
 
     /// <summary>Where a place on screen is drawn, halfway down its line: what tests click on.</summary>
@@ -473,7 +444,7 @@ internal sealed class TextLinesView : Control
         double x = 0;
         if (place.Column > 0 && Source?.LineAt(place.Line) is { Length: > 0 } line)
         {
-            x = Format(line, Brushes.White).BuildHighlightGeometry(default, 0, Math.Min(place.Column, line.Length))?.Bounds.Right ?? 0;
+            x = LineText.StartOf(Format(line, Brushes.White), Math.Min(place.Column, line.Length));
         }
 
         return new Point((Source is { } source ? GutterWidth(source) : 0) - LeftOffset + x, (place.Line - FirstLine + 0.5) * _lineHeight);

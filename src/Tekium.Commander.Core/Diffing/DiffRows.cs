@@ -65,6 +65,23 @@ internal sealed class DiffRows
         }
     }
 
+    /// <summary>How many lines of a side are above <paramref name="row"/>: on an empty row, where that side goes on.</summary>
+    public int LinesAbove(int row, bool left)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)row, (uint)Count, nameof(row));
+        int h = Last(row);
+        if (h < 0)
+        {
+            return row;
+        }
+
+        DiffHunk hunk = _hunks[h];
+        int within = row - _starts[h];
+        int size = Math.Max(hunk.LeftCount, hunk.RightCount);
+        (int start, int count) = left ? (hunk.LeftStart, hunk.LeftCount) : (hunk.RightStart, hunk.RightCount);
+        return start + Math.Min(within, count) + Math.Max(0, within - size);
+    }
+
     /// <summary>The first row of the first change after <paramref name="row"/>; -1 when there is none.</summary>
     public int NextChange(int row)
     {

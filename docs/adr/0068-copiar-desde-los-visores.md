@@ -7,7 +7,7 @@
 Los visores muestran y buscan (ADR 0061), pero casi no dejaban llevarse nada: solo Excel copiaba una celda, y Word y
 Markdown un trozo de un párrafo. El usuario pidió seleccionar texto u otros objetos y copiarlos al portapapeles. Se hace
 por etapas. La primera: **texto, rango de Excel e imagen completa**. La segunda: **el texto de un PDF** (§5).
-La tercera: **Word y Markdown** (§6), que comparten visor.
+La tercera: **Word y Markdown** (§6), que comparten visor. La cuarta: **las diferencias** (§7).
 
 ## Decisión
 
@@ -87,6 +87,16 @@ La tercera: **Word y Markdown** (§6), que comparten visor.
   - dentro de una sola celda es texto normal, sin comillas. Una tabla de una sola columna también: así llegan los bloques
     de código y las citas.
 
+### 7. Diferencias
+
+- Se selecciona un lado a la vez, con el ratón y las teclas del §2. Seleccionar en un lado borra lo del otro, y un
+  arrastre se queda en el lado donde empezó aunque el puntero pase a la otra columna.
+- Cada lado ya era un visor de texto por dentro (ADR 0064 §3): se copia lo que dice su archivo, con sus tabulaciones y sin
+  las filas vacías que solo enfrentan al otro lado. Una de esas filas cuenta como el final de la línea de arriba;
+  un doble o triple clic en ella no selecciona nada.
+- Copiar un lado detiene la copia del otro que siga en curso: al terminar después, reemplazaría a la más nueva.
+- Ctrl+A (⌘A) selecciona todo el lado del último clic, también el del botón derecho; antes de un clic, el izquierdo.
+
 ## Verificación
 
 - En `Core`: `TextDocumentCopierTests`, `TextWordsTests` y `TabbedTextTests`, escritas antes que el código.
@@ -102,6 +112,8 @@ La tercera: **Word y Markdown** (§6), que comparten visor.
 - Word y Markdown: `DocumentTextCopierTests` en `Core`; `RichTextCopyTests` con la ventana y el plugin de Markdown reales
   (listas, tablas, texto de derecha a izquierda, arrastrar desde el margen y más allá del borde) y un `.docx` copiado
   entero (`RichTextViewerWindowTests`). Captura `viewer-rich-selection`.
+- Diferencias: `DiffRowsTests` en `Core` y `DiffCopyTests` con la ventana real (también con desplazamiento lateral, los
+  clics en filas vacías y dos copias a la vez). Captura `viewer-diff-selection`.
 - **Sin verificar:** el portapapeles real de macOS, Windows y Linux, sobre todo con imágenes. El de las pruebas es el de
   Avalonia headless, en memoria. Tampoco se midió el tiempo de copiar una selección grande.
 
@@ -121,4 +133,4 @@ La tercera: **Word y Markdown** (§6), que comparten visor.
 
 ## Pendiente
 
-El visor de diferencias, un lado a la vez; PowerPoint.
+PowerPoint: el texto de las diapositivas. Las notas ya se pueden seleccionar.

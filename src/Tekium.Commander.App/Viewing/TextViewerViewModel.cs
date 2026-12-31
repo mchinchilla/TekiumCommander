@@ -187,6 +187,13 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewe
         Selection = new TextSelection(anchor, caret);
     }
 
+    /// <summary>Nothing selected: the other side of a comparison took the selection.</summary>
+    public void ClearSelection()
+    {
+        CopyNotice = _copying is null ? null : CopyNotice;
+        Selection = null;
+    }
+
     /// <summary>Moves the selection's end to <paramref name="caret"/>; where it began stays.</summary>
     public void ExtendSelection(TextPosition caret) => Select(Selection?.Anchor ?? caret, caret);
 
@@ -272,7 +279,7 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewe
     }
 
     /// <summary>Stops the copy that is running: it reads in small steps, so it ends at once.</summary>
-    private void StopCopying() => _copying?.Cancel();
+    public void StopCopying() => _copying?.Cancel();
 
     /// <summary>
     /// The selection is by columns as shown, and a copy is by the file's characters: both ends are taken back through
