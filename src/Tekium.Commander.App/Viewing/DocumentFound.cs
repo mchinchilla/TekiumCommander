@@ -1,3 +1,5 @@
+using Tekium.Commander.Core.Viewing;
+
 namespace Tekium.Commander.App.Viewing;
 
 /// <summary>A match in a formatted document (docs/adr/0061).</summary>

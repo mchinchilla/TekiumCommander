@@ -166,7 +166,7 @@ public sealed class RichTextFindTests : IDisposable
     private static string? Highlighted(Window window)
     {
         var text = new StringBuilder();
-        foreach (SelectableTextBlock block in window.GetVisualDescendants().OfType<SelectableTextBlock>())
+        foreach (DocumentTextBlock block in window.GetVisualDescendants().OfType<DocumentTextBlock>())
         {
             foreach (Inline inline in block.Inlines ?? [])
             {
@@ -183,7 +183,7 @@ public sealed class RichTextFindTests : IDisposable
     /// <summary>Whether the paragraph with the highlighted text is within the scroller's view.</summary>
     private static bool Shown(Window window, ScrollViewer scroller)
     {
-        foreach (SelectableTextBlock block in window.GetVisualDescendants().OfType<SelectableTextBlock>())
+        foreach (DocumentTextBlock block in window.GetVisualDescendants().OfType<DocumentTextBlock>())
         {
             if ((block.Inlines ?? []).Any(inline => inline is Run { Background: not null })
                 && block.TranslatePoint(default, scroller) is { } top)

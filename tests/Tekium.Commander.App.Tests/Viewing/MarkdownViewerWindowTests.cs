@@ -91,7 +91,7 @@ public sealed class MarkdownViewerWindowTests : IDisposable
         var window = new RichTextViewerWindow(viewer);
         window.Show(harness.Window);
         Render(window);
-        Assert.Contains("line 1 line 2 ", ShownText(window), StringComparison.Ordinal);   // line breaks read as spaces
+        Assert.Contains("line 1\nline 2\n", ShownText(window), StringComparison.Ordinal);
 
         Press(window, PhysicalKey.End);
         Render(window);
@@ -148,7 +148,7 @@ public sealed class MarkdownViewerWindowTests : IDisposable
     private static string ShownText(Window window)
     {
         var text = new StringBuilder();
-        foreach (SelectableTextBlock block in window.GetVisualDescendants().OfType<SelectableTextBlock>())
+        foreach (DocumentTextBlock block in window.GetVisualDescendants().OfType<DocumentTextBlock>())
         {
             foreach (Inline inline in block.Inlines ?? [])
             {

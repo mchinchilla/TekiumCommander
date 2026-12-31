@@ -3,6 +3,7 @@ using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
 using Tekium.Commander.Core.Search;
+using Tekium.Commander.Core.Viewing;
 
 namespace Tekium.Commander.App.Viewing;
 
@@ -58,6 +59,14 @@ internal sealed partial class RichTextViewerViewModel : ObservableObject, IOpenV
     /// <summary>The match shown; null when there is none.</summary>
     [ObservableProperty]
     public partial DocumentFound? Found { get; private set; }
+
+    /// <summary>What is selected; null until something is (docs/adr/0068).</summary>
+    [ObservableProperty]
+    public partial DocumentSelection? Selection { get; private set; }
+
+    /// <summary>Why nothing was copied; null otherwise.</summary>
+    [ObservableProperty]
+    public partial string? CopyNotice { get; private set; }
 
     /// <summary>The first row of the view on screen, as the window says: the first search starts there.</summary>
     public int ViewTop { get; set; }
@@ -183,6 +192,41 @@ internal sealed partial class RichTextViewerViewModel : ObservableObject, IOpenV
         return found;
     }
 
+    public void Select(DocumentPlace anchor, DocumentPlace caret)
+    {
+        CopyNotice = null;
+        Selection = new DocumentSelection(anchor, caret);
+    }
+
+    /// <summary>Moves the selection's end to <paramref name="caret"/>; where it began stays.</summary>
+    public void ExtendSelection(DocumentPlace caret) => Select(Selection?.Anchor ?? caret, caret);
+
+    public void SelectAll() => Select(default, DocumentPlace.End);
+
+    /// <summary>
+    /// The text selected. Null when there is nothing to put on the clipboard; <see cref="CopyNotice"/> then says why,
+    /// unless nothing was selected. Put together off the UI thread; nothing is read, the document is in memory.
+    /// </summary>
+    public Task<string?> CopyAsync() => CopyAsync(TextDocumentCopier.MaxChars);
+
+    internal async Task<string?> CopyAsync(int maxChars)
+    {
+        if (_isClosed || Selection is not { IsEmpty: false } selection)
+        {
+            return null;
+        }
+
+        CopyNotice = null;
+        IReadOnlyList<DocumentItem> items = Items;
+        string? text = await Task.Run(() => DocumentTextCopier.Copy(items, selection, Environment.NewLine, maxChars));
+        if (text is null)
+        {
+            CopyNotice = Strings.ViewerCopyTooLong(maxChars);
+        }
+
+        return text is { Length: > 0 } ? text : null;
+    }
+
     public Task CloseAsync()
     {
         if (!_isClosed)
@@ -211,12 +255,12 @@ internal sealed partial class RichTextViewerViewModel : ObservableObject, IOpenV
             {
                 for (int first = 0; first < table.Rows.Count; first += RowsPerItem)
                 {
-                    items.Add(new DocumentItem(block, first, Math.Min(RowsPerItem, table.Rows.Count - first)));
+                    items.Add(new DocumentItem(block, first, Math.Min(RowsPerItem, table.Rows.Count - first)) { Index = items.Count });
                 }
             }
             else
             {
-                items.Add(new DocumentItem(block, 0, block.Value is DocumentTable whole ? whole.Rows.Count : 0));
+                items.Add(new DocumentItem(block, 0, block.Value is DocumentTable whole ? whole.Rows.Count : 0) { Index = items.Count });
             }
         }
 

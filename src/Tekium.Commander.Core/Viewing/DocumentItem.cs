@@ -1,6 +1,6 @@
 using Tekium.Commander.Abstractions.Viewing;
 
-namespace Tekium.Commander.App.Viewing;
+namespace Tekium.Commander.Core.Viewing;
 
 /// <summary>
 /// One row of the document's view: a block, or a stretch of a long table's rows, so a table of a thousand rows is
@@ -11,6 +11,9 @@ namespace Tekium.Commander.App.Viewing;
 /// <param name="RowCount">For a table, how many rows are shown here.</param>
 internal sealed record DocumentItem(DocumentBlock Block, int FirstRow, int RowCount)
 {
+    /// <summary>Which row of the view it is, from 0.</summary>
+    public int Index { get; init; }
+
     /// <summary>
     /// Its paragraphs in the order the view draws them, table cells and nested tables included: what a search reads and
     /// how a match names its paragraph (docs/adr/0061). A cell past the table's columns is not drawn, and not listed.
@@ -52,6 +55,15 @@ internal sealed record DocumentItem(DocumentBlock Block, int FirstRow, int RowCo
         return text.ToString();
     }
 
+    /// <summary>The paragraphs of a cell, as <see cref="CollectParagraphs"/> lists them.</summary>
+    public static void CollectCellParagraphs(DocumentTableCell cell, List<DocumentParagraph> into)
+    {
+        foreach (DocumentBlock inner in cell.Blocks)
+        {
+            Collect(inner, 0, inner.Value is DocumentTable nested ? nested.Rows.Count : 0, into);
+        }
+    }
+
     private static void Collect(DocumentBlock block, int firstRow, int rowCount, List<DocumentParagraph> into)
     {
         switch (block)
@@ -72,11 +84,7 @@ internal sealed record DocumentItem(DocumentBlock Block, int FirstRow, int RowCo
                             break;
                         }
 
-                        foreach (DocumentBlock inner in cell.Blocks)
-                        {
-                            Collect(inner, 0, inner.Value is DocumentTable nested ? nested.Rows.Count : 0, into);
-                        }
-
+                        CollectCellParagraphs(cell, into);
                         column += Math.Min(Math.Max(1, cell.ColumnSpan), columns - column);
                     }
                 }

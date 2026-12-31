@@ -7,6 +7,7 @@
 Los visores muestran y buscan (ADR 0061), pero casi no dejaban llevarse nada: solo Excel copiaba una celda, y Word y
 Markdown un trozo de un párrafo. El usuario pidió seleccionar texto u otros objetos y copiarlos al portapapeles. Se hace
 por etapas. La primera: **texto, rango de Excel e imagen completa**. La segunda: **el texto de un PDF** (§5).
+La tercera: **Word y Markdown** (§6), que comparten visor.
 
 ## Decisión
 
@@ -70,6 +71,22 @@ por etapas. La primera: **texto, rango de Excel e imagen completa**. La segunda:
 - La selección se marca en violeta: el blanco translúcido de los otros visores no se ve sobre papel, y el celeste es el de
   lo encontrado.
 
+### 6. Word y Markdown
+
+- La selección cruza párrafos, listas y tablas, con el ratón y las teclas del §2; el triple clic toma el párrafo. Antes
+  cada párrafo era un `SelectableTextBlock` con su selección propia. Ahora la ventana sigue el ratón y cada párrafo
+  (`DocumentTextBlock`) dibuja solo su parte, así que la selección sigue ahí aunque su fila salga de la vista.
+- Un lugar es fila de la vista, párrafo y carácter (`DocumentPlace`, en `Core`). Un punto se busca por estructura: la
+  fila, la celda y el párrafo más cercanos. En la parte vacía de una celda sigue siendo esa celda.
+- Un salto de línea dentro de un párrafo queda en su texto. Como `LineBreak` ocupa dos caracteres en Windows, y los
+  lugares dejarían de coincidir.
+- Al copiar (`DocumentTextCopier`, en `Core`), un párrafo es una línea y las imágenes no dejan nada:
+  - una lista lleva su número o su viñeta, salvo que se copie solo un trozo de un elemento;
+  - una tabla va separada por tabuladores, como un rango de Excel (§3). Si empieza a mitad de una fila y sigue en otras,
+    las celdas anteriores van en blanco para que las columnas no se corran;
+  - dentro de una sola celda es texto normal, sin comillas. Una tabla de una sola columna también: así llegan los bloques
+    de código y las citas.
+
 ## Verificación
 
 - En `Core`: `TextDocumentCopierTests`, `TextWordsTests` y `TabbedTextTests`, escritas antes que el código.
@@ -82,6 +99,9 @@ por etapas. La primera: **texto, rango de Excel e imagen completa**. La segunda:
 - PDF: `PageTextMapTests` y `PageTextCopierTests` en `Core`; `PageCopyTests` con la ventana, el plugin y PDFium reales
   (de una página a otra, desde el margen y entre páginas, antes de que se lea el texto, y un PDF sin texto). Captura
   `viewer-pdf-selection`.
+- Word y Markdown: `DocumentTextCopierTests` en `Core`; `RichTextCopyTests` con la ventana y el plugin de Markdown reales
+  (listas, tablas, texto de derecha a izquierda, arrastrar desde el margen y más allá del borde) y un `.docx` copiado
+  entero (`RichTextViewerWindowTests`). Captura `viewer-rich-selection`.
 - **Sin verificar:** el portapapeles real de macOS, Windows y Linux, sobre todo con imágenes. El de las pruebas es el de
   Avalonia headless, en memoria. Tampoco se midió el tiempo de copiar una selección grande.
 
@@ -101,4 +121,4 @@ por etapas. La primera: **texto, rango de Excel e imagen completa**. La segunda:
 
 ## Pendiente
 
-Word y Markdown, seleccionando a través de párrafos y tablas; el visor de diferencias, un lado a la vez; PowerPoint.
+El visor de diferencias, un lado a la vez; PowerPoint.

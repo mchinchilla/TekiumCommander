@@ -152,7 +152,8 @@ public sealed record DocumentImage(ImageEncoding? Encoding, ReadOnlyMemory<byte>
   - `+` y `−`: zoom, de 50 % a 300 %;
   - `0` o `1`: 100 %;
   - Esc, F3 o F10: cerrar.
-- **Selección:** se puede seleccionar texto dentro de un párrafo, no entre párrafos.
+- **Selección:** se puede seleccionar texto dentro de un párrafo, no entre párrafos. Desde el ADR 0068 §6, en todo el
+  documento.
 - **Pie:** el formato ("DOCX"), el tamaño del archivo y el zoom.
 
 ## Verificación con archivos reales
@@ -184,6 +185,6 @@ Se leyeron los 33 `.docx` distintos que Spotlight encuentra en este Mac fuera de
   escribirla.
 - **Pendiente:**
   - buscar texto;
-  - seleccionar entre párrafos;
+  - seleccionar entre párrafos (hecho: ADR 0068 §6);
   - notas al pie;
   - ODT y RTF, con el mismo modelo.

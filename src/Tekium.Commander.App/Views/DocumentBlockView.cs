@@ -5,6 +5,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.App.Viewing;
+using Tekium.Commander.Core.Viewing;
 
 namespace Tekium.Commander.App.Views;
 
@@ -26,11 +27,15 @@ internal sealed class DocumentBlockView : Decorator
     public static readonly AttachedProperty<DocumentPictures?> PicturesProperty =
         AvaloniaProperty.RegisterAttached<DocumentBlockView, Control, DocumentPictures?>("Pictures", inherits: true);
 
-    /// <summary>Device-independent pixels per point: 100 % is the document's size on paper.</summary>
     /// <summary>The match a search found (docs/adr/0061): the block that holds it draws it highlighted.</summary>
     public static readonly AttachedProperty<DocumentFound?> FoundProperty =
         AvaloniaProperty.RegisterAttached<DocumentBlockView, Control, DocumentFound?>("Found", inherits: true);
 
+    /// <summary>What is selected in the document (docs/adr/0068): each block draws its part.</summary>
+    public static readonly AttachedProperty<DocumentSelection?> SelectionProperty =
+        AvaloniaProperty.RegisterAttached<DocumentBlockView, Control, DocumentSelection?>("Selection", inherits: true);
+
+    /// <summary>Device-independent pixels per point: 100 % is the document's size on paper.</summary>
     internal const double PixelsPerPoint = 96.0 / 72.0;
 
     /// <summary>Body text when the document does not say, in points: Word's default.</summary>
@@ -51,6 +56,9 @@ internal sealed class DocumentBlockView : Decorator
     /// <summary>Paragraphs built so far in this build: each one's number, as <see cref="DocumentItem.CollectParagraphs"/> counts.</summary>
     private int _paragraphs;
 
+    /// <summary>The paragraphs built, in that order.</summary>
+    private readonly List<DocumentTextBlock> _texts = [];
+
     public DocumentItem? Item
     {
         get => GetValue(ItemProperty);
@@ -69,6 +77,13 @@ internal sealed class DocumentBlockView : Decorator
 
     public static void SetFound(Control control, DocumentFound? found) => control.SetValue(FoundProperty, found);
 
+    public static DocumentSelection? GetSelection(Control control) => control.GetValue(SelectionProperty);
+
+    public static void SetSelection(Control control, DocumentSelection? selection) => control.SetValue(SelectionProperty, selection);
+
+    /// <summary>The paragraphs built, each at its number.</summary>
+    internal IReadOnlyList<DocumentTextBlock> Texts => _texts;
+
     /// <summary>The paragraph that holds the match, once built: the window brings it into view.</summary>
     public Control? Matched { get; private set; }
 
@@ -83,6 +98,10 @@ internal sealed class DocumentBlockView : Decorator
             && (ReferenceEquals(change.GetOldValue<DocumentFound?>()?.Item, item) || ReferenceEquals(change.GetNewValue<DocumentFound?>()?.Item, item)))
         {
             Build();   // only the block the match leaves and the one it goes to
+        }
+        else if (change.Property == SelectionProperty)
+        {
+            ShowSelection();
         }
     }
 
@@ -106,11 +125,64 @@ internal sealed class DocumentBlockView : Decorator
     {
         _picturesLetGo = false;
         _paragraphs = 0;
+        _texts.Clear();
         Matched = null;
         ReleasePictures();
         DocumentItem? item = Item;
         Child = item is null ? null : Block(item.Block, item.FirstRow, item.RowCount, GetZoom(this) * PixelsPerPoint);
+        ShowSelection();
     }
+
+    private void ShowSelection()
+    {
+        DocumentSelection? selection = GetSelection(this);
+        int item = Item?.Index ?? 0;
+        foreach (DocumentTextBlock text in _texts)
+        {
+            if (selection is { IsEmpty: false } selected && selected.TryRange(item, text.Number, text.Whole.Length, out int start, out int end))
+            {
+                text.ShowSelected(start, end);
+            }
+            else
+            {
+                text.ShowSelected(0, 0);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The paragraph nearest to a point: down to the cell it is in, or beside, then to the closest text in that cell.
+    /// Null when there is no text, as in a picture.
+    /// </summary>
+    /// <param name="point">In this control's coordinates; it may be outside it.</param>
+    public DocumentTextBlock? TextAt(Point point) => Child is { } child ? Nearest(child, point) : null;
+
+    private DocumentTextBlock? Nearest(Control control, Point point)
+    {
+        switch (control)
+        {
+            case DocumentTextBlock text:
+                return text;
+            case Border { Child: { } inside }:
+                return Nearest(inside, point);
+            case Panel panel:
+                Point local = this.TranslatePoint(point, panel) ?? point;
+                foreach (Control child in panel.Children.OrderBy(child => Away(child.Bounds.Top, child.Bounds.Bottom, local.Y)).ThenBy(child => Away(child.Bounds.Left, child.Bounds.Right, local.X)))
+                {
+                    if (Nearest(child, point) is { } found)
+                    {
+                        return found;
+                    }
+                }
+
+                return null;
+            default:
+                return null;   // a picture, a list marker
+        }
+    }
+
+    /// <summary>How far <paramref name="at"/> is from a stretch; 0 inside it.</summary>
+    internal static double Away(double from, double to, double at) => Math.Max(0, Math.Max(from - at, at - to));
 
     private void ReleasePictures()
     {
@@ -128,7 +200,7 @@ internal sealed class DocumentBlockView : Decorator
 
     private Control Block(DocumentBlock block, int firstRow, int rowCount, double scale) => block switch
     {
-        DocumentParagraph paragraph => Paragraph(paragraph, scale, MatchIn(_paragraphs++)),
+        DocumentParagraph paragraph => Paragraph(paragraph, scale, _paragraphs++),
         DocumentTable table => Table(table, firstRow, rowCount, scale),
         DocumentImage image => Picture(image, scale),
     };
@@ -137,12 +209,15 @@ internal sealed class DocumentBlockView : Decorator
     private DocumentFound? MatchIn(int number) =>
         GetFound(this) is { } found && ReferenceEquals(found.Item, Item) && found.Paragraph == number ? found : null;
 
-    private Control Paragraph(DocumentParagraph paragraph, double scale, DocumentFound? found)
+    private Control Paragraph(DocumentParagraph paragraph, double scale, int number)
     {
+        DocumentFound? found = MatchIn(number);
         int heading = Math.Clamp(paragraph.HeadingLevel, 0, HeadingSizes.Length);
         double size = (heading > 0 ? HeadingSizes[heading - 1] : DefaultSize) * scale;
-        var text = new SelectableTextBlock
+        var text = new DocumentTextBlock
         {
+            Number = number,
+            Whole = DocumentItem.TextOf(paragraph),
             TextWrapping = TextWrapping.Wrap,
             FontSize = size,
             Foreground = Ink,
@@ -165,6 +240,7 @@ internal sealed class DocumentBlockView : Decorator
             offset += run.Text.Length;
         }
 
+        _texts.Add(text);
         if (found is not null)
         {
             Matched = text;
@@ -202,40 +278,18 @@ internal sealed class DocumentBlockView : Decorator
     }
 
     /// <summary>
-    /// Adds <c>run</c>, which starts at <c>offset</c> in its paragraph's text. The characters of <c>found</c>, the match
-    /// in this paragraph if there is one, get <c>highlight</c> behind them.
+    /// Adds the run, which starts at <paramref name="offset"/> in its paragraph's text, split where the match in this
+    /// paragraph begins and ends, if there is one. A line broken inside it stays in the text: as a line break of its
+    /// own it would take two characters on Windows, and places in the text would no longer match (docs/adr/0068).
     /// </summary>
     private static void AddRun(InlineCollection inlines, DocumentRun run, double paragraphSize, double scale, int offset, DocumentFound? found, IBrush? highlight)
     {
-        // Lines broken inside the paragraph become line breaks; the rest of the text stays one run.
-        int start = 0;
-        while (start <= run.Text.Length)
-        {
-            int end = run.Text.IndexOf('\n', start, StringComparison.Ordinal);
-            int stop = end < 0 ? run.Text.Length : end;
-            if (stop > start)
-            {
-                AddPiece(inlines, run, start, stop, paragraphSize, scale, offset, found, highlight);
-            }
-
-            if (end < 0)
-            {
-                break;
-            }
-
-            inlines.Add(new LineBreak());
-            start = end + 1;
-        }
-    }
-
-    /// <summary>Characters <paramref name="start"/> to <paramref name="stop"/> of the run: split where the match begins and ends.</summary>
-    private static void AddPiece(InlineCollection inlines, DocumentRun run, int start, int stop, double paragraphSize, double scale, int offset, DocumentFound? found, IBrush? highlight)
-    {
-        int from = start;
+        int from = 0;
+        int stop = run.Text.Length;
         if (found is { } match && highlight is not null)
         {
-            int matchStart = Math.Clamp(match.Start - offset, start, stop);
-            int matchEnd = Math.Clamp(match.Start + match.Length - offset, start, stop);
+            int matchStart = Math.Clamp(match.Start - offset, 0, stop);
+            int matchEnd = Math.Clamp(match.Start + match.Length - offset, 0, stop);
             if (matchEnd > matchStart)
             {
                 if (matchStart > from)

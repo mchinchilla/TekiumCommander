@@ -3,6 +3,7 @@ using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
 using Tekium.Commander.Core.Search;
+using Tekium.Commander.Core.Viewing;
 
 namespace Tekium.Commander.App.Viewing;
 

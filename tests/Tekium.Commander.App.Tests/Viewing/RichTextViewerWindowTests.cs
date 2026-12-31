@@ -95,6 +95,22 @@ public sealed class RichTextViewerWindowTests : IDisposable
     });
 
     [Fact]
+    public Task AWholeWordDocumentIsCopiedWithItsListAndTable() => UiThread.Run(async () =>
+    {
+        using WindowHarness harness = await OpenAsync();
+        (RichTextViewerWindow window, RichTextViewerViewModel viewer) = await ShowAsync(harness, "report.docx");
+
+        viewer.SelectAll();
+        string copied = (await viewer.CopyAsync())!;
+
+        string[] lines = copied.Split(Environment.NewLine);
+        Assert.Equal("Quarterly report", lines[0]);
+        Assert.Contains(lines, line => line.StartsWith("1. ", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.StartsWith("North\t", StringComparison.Ordinal));
+        window.Close();
+    });
+
+    [Fact]
     public Task ALongDocumentBuildsOnlyWhatIsInView() => UiThread.Run(async () =>
     {
         using WindowHarness harness = await OpenAsync();
@@ -279,7 +295,7 @@ public sealed class RichTextViewerWindowTests : IDisposable
     private static string ShownText(Window window)
     {
         var text = new StringBuilder();
-        foreach (SelectableTextBlock block in window.GetVisualDescendants().OfType<SelectableTextBlock>())
+        foreach (DocumentTextBlock block in window.GetVisualDescendants().OfType<DocumentTextBlock>())
         {
             foreach (Inline inline in block.Inlines ?? [])
             {
@@ -297,12 +313,12 @@ public sealed class RichTextViewerWindowTests : IDisposable
         [.. window.GetVisualDescendants().OfType<DocumentBlockView>()
             .Select(view => view.Child)
             .OfType<Grid>()
-            .Select(grid => grid.Children.OfType<TextBlock>().FirstOrDefault(child => child is not SelectableTextBlock)?.Text)
+            .Select(grid => grid.Children.OfType<TextBlock>().FirstOrDefault(child => child is not DocumentTextBlock)?.Text)
             .Where(marker => marker is not null)];   // a table is a grid too, of cells
 
     /// <summary>The font size of the first body paragraph (the one after the heading).</summary>
     private static double FirstBodySize(Window window) =>
-        window.GetVisualDescendants().OfType<SelectableTextBlock>().Skip(1).First().FontSize;
+        window.GetVisualDescendants().OfType<DocumentTextBlock>().Skip(1).First().FontSize;
 
     /// <summary>The colour across a picture, at mid height: it is drawn from the start of its line.</summary>
     private static Color Sample(Window window, DocumentPictureView picture, double across)

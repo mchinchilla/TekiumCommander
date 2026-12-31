@@ -2,7 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Media;
 using Tekium.Commander.Abstractions.Viewing;
-using Tekium.Commander.App.Viewing;
+using Tekium.Commander.Core.Viewing;
 
 namespace Tekium.Commander.App.Views;
 

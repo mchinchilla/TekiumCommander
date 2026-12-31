@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:viewing="using:Tekium.Commander.App.Viewing"
+        xmlns:core="using:Tekium.Commander.Core.Viewing"
         xmlns:views="using:Tekium.Commander.App.Views"
         x:Class="Tekium.Commander.App.Views.RichTextViewerWindow"
         x:DataType="viewing:RichTextViewerViewModel"
@@ -10,8 +11,9 @@
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource TcInkBrush}">
   <!-- Formatted text, reflowed to the window (docs/adr/0038 §4). Not modal: several can be open. Esc, F3 or F10 close
-       it; F7 or Ctrl+F finds text in it (docs/adr/0061), and F3 is then Find next. The document sits on a sheet of paper; each paragraph keeps its own direction, the footer follows the
-       interface's. -->
+       it; F7 or Ctrl+F finds text in it (docs/adr/0061), and F3 is then Find next.
+       Ctrl+C copies what is selected with the mouse or Ctrl+A (docs/adr/0068). The document sits on a sheet of paper; each
+       paragraph keeps its own direction, the footer follows the interface's. -->
   <DockPanel>
     <views:FindBar Name="Bar" DockPanel.Dock="Top" DataContext="{Binding Find}" />
     <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" BorderBrush="{StaticResource TcHairlineBrush}"
@@ -24,7 +26,11 @@
         <TextBlock Grid.Column="3" Text="{Binding ZoomText}" FontFamily="{StaticResource TcMonoFont}" VerticalAlignment="Center" MinWidth="44" TextAlignment="End" />
       </Grid>
     </Border>
-    <ScrollViewer Name="Scroller" Focusable="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Visible"
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" Padding="12,6" IsVisible="{Binding CopyNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <TextBlock Text="{Binding CopyNotice}" TextWrapping="Wrap" />
+    </Border>
+    <!-- Transparent, not bare: the pointer comes only where something is drawn, and a drag may start beside the sheet. -->
+    <ScrollViewer Name="Scroller" Background="Transparent" Focusable="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Visible"
                   AllowAutoHide="False">
       <ItemsControl Name="Sheet" ItemsSource="{Binding Items}" Background="White" FlowDirection="LeftToRight" Margin="12">
         <ItemsControl.ItemsPanel>
@@ -33,7 +39,7 @@
           </ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="viewing:DocumentItem">
+          <DataTemplate x:DataType="core:DocumentItem">
             <views:DocumentBlockView Item="{Binding}" />
           </DataTemplate>
         </ItemsControl.ItemTemplate>
