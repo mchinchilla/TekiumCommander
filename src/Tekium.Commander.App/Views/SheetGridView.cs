@@ -6,6 +6,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
+using Avalonia.Threading;
 using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.App.Viewing;
 using Tekium.Commander.Core.Sheets;
@@ -88,11 +89,24 @@ internal sealed class SheetGridView : Control
     private double _gutterWidth = 40;
     private double _fontFit;
 
+    /// <summary>Scrolls while a drag is held past an edge: the pointer says nothing more when it does not move.</summary>
+    private readonly DispatcherTimer _dragScroll;
+
+    /// <summary>The left button is down and moving extends the selection.</summary>
+    private bool _dragging;
+    private Point _dragAt;
+
     static SheetGridView()
     {
         AffectsRender<SheetGridView>(ZoomProperty, VerticalOffsetProperty, HorizontalOffsetProperty, FontFamilyProperty, SelectionBrushProperty);
         FocusableProperty.OverrideDefaultValue<SheetGridView>(true);
         ClipToBoundsProperty.OverrideDefaultValue<SheetGridView>(true);
+    }
+
+    public SheetGridView()
+    {
+        _dragScroll = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        _dragScroll.Tick += (_, _) => DragScroll();
     }
 
     public SheetViewerViewModel? Source
@@ -246,7 +260,7 @@ internal sealed class SheetGridView : Control
         Headers(context, source, firstRow, lastRow, firstColumn, lastColumn);
     }
 
-    /// <summary>Scrolls so the selected cell is in view, unless it is frozen.</summary>
+    /// <summary>Scrolls so the selected cell, or the end the selection was extended to, is in view, unless it is frozen.</summary>
     public void BringSelectionIntoView()
     {
         if (_source is not { } source)
@@ -256,8 +270,8 @@ internal sealed class SheetGridView : Control
 
         double scale = Scale;
         Worksheet sheet = source.Sheet;
-        CellRange cell = source.MergedAt(source.SelectedRow, source.SelectedColumn)
-            ?? new CellRange(source.SelectedRow, source.SelectedColumn, source.SelectedRow, source.SelectedColumn);
+        CellRange cell = source.MergedAt(source.ExtentRow, source.ExtentColumn)
+            ?? new CellRange(source.ExtentRow, source.ExtentColumn, source.ExtentRow, source.ExtentColumn);
         if (cell.FirstRow >= sheet.FrozenRows)
         {
             double top = (source.Rows.Start(cell.FirstRow) - source.Rows.Start(sheet.FrozenRows)) * scale;
@@ -291,6 +305,7 @@ internal sealed class SheetGridView : Control
                 _source.PropertyChanged += OnSourceChanged;
             }
 
+            EndDrag();
             Reset();
         }
         else if (change.Property == ZoomProperty || change.Property == FontFamilyProperty || change.Property == MonospaceFontFamilyProperty)
@@ -311,11 +326,114 @@ internal sealed class SheetGridView : Control
     {
         base.OnPointerPressed(e);
         Focus();
-        if (CellAt(e.GetPosition(this)) is { } cell && _source is { } source)
+        PointerPointProperties buttons = e.GetCurrentPoint(this).Properties;
+        if (CellAt(e.GetPosition(this)) is not { } cell || _source is not { } source)
+        {
+            return;
+        }
+
+        if (buttons.IsRightButtonPressed)
+        {
+            // For the menu: what is selected stays, unless the click is elsewhere.
+            CellRange range = source.Range;
+            if (cell.Row < range.FirstRow || cell.Row > range.LastRow || cell.Column < range.FirstColumn || cell.Column > range.LastColumn)
+            {
+                source.Select(cell.Row, cell.Column);
+            }
+
+            return;
+        }
+
+        if (!buttons.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+        {
+            source.ExtendTo(cell.Row, cell.Column);
+        }
+        else
         {
             source.Select(cell.Row, cell.Column);
-            e.Handled = true;
         }
+
+        _dragging = true;
+        _dragAt = e.GetPosition(this);
+        e.Pointer.Capture(this);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (!_dragging)
+        {
+            return;
+        }
+
+        _dragAt = e.GetPosition(this);
+        ExtendToDrag();
+        _dragScroll.IsEnabled = !Body().Contains(Logical(_dragAt));
+        e.Handled = true;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        EndDrag();
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        EndDrag();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        EndDrag();
+    }
+
+    private void EndDrag()
+    {
+        _dragging = false;
+        _dragScroll.Stop();
+    }
+
+    /// <summary>Where the cells are drawn, past the headers, laid out from the start side.</summary>
+    private Rect Body() => new(_gutterWidth, HeaderHeight, Math.Max(1, Bounds.Width - _gutterWidth), Math.Max(1, Bounds.Height - HeaderHeight));
+
+    /// <summary>A point on screen, laid out from the start side; its own inverse, as <see cref="Mirror(Point)"/>.</summary>
+    private Point Logical(Point point) => Mirror(point);
+
+    /// <summary>Takes the selection to the cell on screen nearest to where the drag is, when that is another one.</summary>
+    private void ExtendToDrag()
+    {
+        Rect body = Body();
+        Point at = Logical(_dragAt);
+        var held = new Point(Math.Clamp(at.X, body.Left, body.Right - 1), Math.Clamp(at.Y, body.Top, body.Bottom - 1));
+        if (_source is { } source && CellAt(Mirror(held)) is { } cell && (cell.Row != source.ExtentRow || cell.Column != source.ExtentColumn))
+        {
+            source.ExtendTo(cell.Row, cell.Column);
+        }
+    }
+
+    /// <summary>One step towards where the drag is held, faster the farther it is, and the selection follows.</summary>
+    private void DragScroll()
+    {
+        if (!_dragging)
+        {
+            EndDrag();
+            return;
+        }
+
+        Rect body = Body();
+        Point at = Logical(_dragAt);
+        VerticalOffset += Math.Min(0, at.Y - body.Top) + Math.Max(0, at.Y - body.Bottom);
+        HorizontalOffset += Math.Min(0, at.X - body.Left) + Math.Max(0, at.X - body.Right);
+        ExtendToDrag();
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
@@ -352,7 +470,7 @@ internal sealed class SheetGridView : Control
         {
             Reset();
         }
-        else if (e.PropertyName is nameof(SheetViewerViewModel.SelectedRow) or nameof(SheetViewerViewModel.SelectedColumn))
+        else if (e.PropertyName is nameof(SheetViewerViewModel.SelectedRow) or nameof(SheetViewerViewModel.SelectedColumn) or nameof(SheetViewerViewModel.Range))
         {
             UpdateExtent();   // the selection may go past the last cell with content, and must stay reachable
         }
@@ -384,8 +502,8 @@ internal sealed class SheetGridView : Control
         double frozenWidth = source.Columns.Start(sheet.FrozenColumns) * scale;
         ViewportHeight = Math.Max(0, Bounds.Height - HeaderHeight - frozenHeight);
         ViewportWidth = Math.Max(0, Bounds.Width - _gutterWidth - frozenWidth);
-        int lastRow = Math.Max(Math.Max(sheet.RowCount, sheet.FrozenRows), source.SelectedRow + 1);
-        int lastColumn = Math.Max(Math.Max(sheet.ColumnCount, sheet.FrozenColumns), source.SelectedColumn + 1);
+        int lastRow = Math.Max(Math.Max(sheet.RowCount, sheet.FrozenRows), source.Range.LastRow + 1);
+        int lastColumn = Math.Max(Math.Max(sheet.ColumnCount, sheet.FrozenColumns), source.Range.LastColumn + 1);
         double rows = (source.Rows.Start(lastRow + 2) - source.Rows.Start(sheet.FrozenRows)) * scale;
         double columns = (source.Columns.Start(lastColumn + 2) - source.Columns.Start(sheet.FrozenColumns)) * scale;
         MaxVerticalOffset = Math.Max(0, rows - ViewportHeight);
@@ -510,14 +628,53 @@ internal sealed class SheetGridView : Control
             }
         }
 
-        if (source.SelectedRow >= firstRow && source.SelectedRow <= lastRow && source.SelectedColumn >= firstColumn && source.SelectedColumn <= lastColumn
-            || source.MergedAt(source.SelectedRow, source.SelectedColumn) is not null)
+        Selection(context, source, firstRow, firstColumn, clip);
+    }
+
+    /// <summary>
+    /// The selection's part in one quarter. A range may go on from the frozen part into the one that scrolls: each quarter
+    /// draws only the cells it holds, and leaves open the side where the range goes on.
+    /// </summary>
+    private void Selection(DrawingContext context, SheetViewerViewModel source, int firstRow, int firstColumn, Rect clip)
+    {
+        Worksheet sheet = source.Sheet;
+        CellRange range = source.Range;
+        (int minRow, int maxRow) = firstRow < sheet.FrozenRows ? (0, sheet.FrozenRows - 1) : (sheet.FrozenRows, int.MaxValue);
+        (int minColumn, int maxColumn) = firstColumn < sheet.FrozenColumns ? (0, sheet.FrozenColumns - 1) : (sheet.FrozenColumns, int.MaxValue);
+        var part = new CellRange(
+            Math.Max(range.FirstRow, minRow), Math.Max(range.FirstColumn, minColumn), Math.Min(range.LastRow, maxRow), Math.Min(range.LastColumn, maxColumn));
+        if (part.FirstRow > part.LastRow || part.FirstColumn > part.LastColumn)
         {
-            CellRange selected = source.MergedAt(source.SelectedRow, source.SelectedColumn)
-                ?? new CellRange(source.SelectedRow, source.SelectedColumn, source.SelectedRow, source.SelectedColumn);
-            Rect rect = CellRect(source, selected.FirstRow, selected.FirstColumn, selected.LastRow, selected.LastColumn);
-            context.DrawRectangle(new Pen(SelectionBrush ?? Brushes.DodgerBlue, 2), Mirror(rect.Deflate(1)));
+            return;
         }
+
+        const double Beyond = 8;   // past the clip: an edge there does not show
+        IBrush brush = SelectionBrush ?? Brushes.DodgerBlue;
+        Rect cells = CellRect(source, part.FirstRow, part.FirstColumn, part.LastRow, part.LastColumn);
+        Rect edge = cells.Deflate(1);
+        double left = part.FirstColumn > range.FirstColumn ? clip.Left - Beyond : edge.Left;
+        double top = part.FirstRow > range.FirstRow ? clip.Top - Beyond : edge.Top;
+        double right = part.LastColumn < range.LastColumn ? clip.Right + Beyond : edge.Right;
+        double bottom = part.LastRow < range.LastRow ? clip.Bottom + Beyond : edge.Bottom;
+        Rect shown = new Rect(new Point(left, top), new Point(Math.Max(left, right), Math.Max(top, bottom))).Intersect(clip.Inflate(Beyond));
+        if (source.HasRange)
+        {
+            using (context.PushOpacity(0.16))
+            {
+                context.FillRectangle(brush, Mirror(shown));
+            }
+
+            // The cell the range was extended from: the one the footer shows and a search goes on from.
+            CellRange active = source.MergedAt(source.SelectedRow, source.SelectedColumn)
+                ?? new CellRange(source.SelectedRow, source.SelectedColumn, source.SelectedRow, source.SelectedColumn);
+            if (active.FirstRow >= part.FirstRow && active.FirstRow <= part.LastRow && active.FirstColumn >= part.FirstColumn && active.FirstColumn <= part.LastColumn)
+            {
+                Rect cell = CellRect(source, active.FirstRow, active.FirstColumn, active.LastRow, active.LastColumn);
+                context.DrawRectangle(new Pen(brush, 1), Mirror(cell.Deflate(2.5)));
+            }
+        }
+
+        context.DrawRectangle(new Pen(brush, 2), Mirror(shown));
     }
 
     private bool InMerged(int row, int column)
@@ -780,7 +937,7 @@ internal sealed class SheetGridView : Control
 
             Rect cell = CellRect(source, 0, column, 0, column);
             var rect = new Rect(cell.X, 0, cell.Width, HeaderHeight);
-            if (column == source.SelectedColumn)
+            if (column >= source.Range.FirstColumn && column <= source.Range.LastColumn)
             {
                 context.FillRectangle(HeaderSelected, Mirror(rect));
             }
@@ -810,7 +967,7 @@ internal sealed class SheetGridView : Control
 
             Rect cell = CellRect(source, row, 0, row, 0);
             var rect = new Rect(0, cell.Y, _gutterWidth, cell.Height);
-            if (row == source.SelectedRow)
+            if (row >= source.Range.FirstRow && row <= source.Range.LastRow)
             {
                 context.FillRectangle(HeaderSelected, Mirror(rect));
             }

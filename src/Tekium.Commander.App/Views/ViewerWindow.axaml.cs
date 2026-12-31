@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Tekium.Commander.App.Viewing;
 
 namespace Tekium.Commander.App.Views;
@@ -23,6 +24,17 @@ internal sealed partial class ViewerWindow : Window
         Opened += (_, _) => Lines.Focus();
         Bar.Dismissed += (_, _) => Lines.Focus();
         Closed += OnClosed;
+        Lines.ContextMenu = new ViewerMenu(viewModel.Strings, () => _ = CopyAsync(), () => viewModel.Selection is { IsEmpty: false }, viewModel.SelectAll);
+    }
+
+    /// <summary>Puts what is selected on the clipboard; with nothing selected, the clipboard stays as it was.</summary>
+    internal async Task CopyAsync()
+    {
+        if (_viewModel is not null && await _viewModel.CopyAsync() is { } text && Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(text);
+            await clipboard.FlushAsync();   // on Windows it is lost with the app otherwise
+        }
     }
 
     private void OnCloseRequested(object? sender, EventArgs e) => Close();
@@ -45,8 +57,15 @@ internal sealed partial class ViewerWindow : Window
         }
 
         bool control = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta or KeyModifiers.Alt;
+        bool command = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
         switch (e.Key)
         {
+            case Key.C when command:
+                _ = CopyAsync();
+                break;
+            case Key.A when command:
+                _viewModel?.SelectAll();
+                break;
             case Key.Escape or Key.F3 or Key.F10 when e.KeyModifiers == KeyModifiers.None:
                 Close();
                 break;

@@ -1097,6 +1097,28 @@ msgctxt "viewer.find.position.wrapped.end"
 msgid "{0} of {1}, continued from the end"
 msgstr "{0} de {1}, siguió desde el final"
 
+#. Viewers, context menu: copies what is selected, or the image, to the clipboard
+msgctxt "viewer.copy"
+msgid "Copy"
+msgstr "Copiar"
+
+#. Viewers, context menu: selects the whole file, or every cell of the sheet
+msgctxt "viewer.select_all"
+msgid "Select all"
+msgstr "Seleccionar todo"
+
+#. Viewers: while a large selection is being read to copy it
+msgctxt "viewer.copy.running"
+msgid "Copying the selection…"
+msgstr "Copiando la selección…"
+
+#. Viewers: more is selected than a copy takes, so the clipboard was left as it was. {0}: how many characters a copy takes (picks the plural form)
+msgctxt "viewer.copy.too_long"
+msgid "Nothing was copied: the selection has more than {0:N0} character."
+msgid_plural "Nothing was copied: the selection has more than {0:N0} characters."
+msgstr[0] "No se copió nada: la selección tiene más de {0:N0} carácter."
+msgstr[1] "No se copió nada: la selección tiene más de {0:N0} caracteres."
+
 #. Image viewer footer: the image's size in pixels, {0} wide by {1} high
 msgctxt "viewer.image.dimensions"
 msgid "{0} × {1}"

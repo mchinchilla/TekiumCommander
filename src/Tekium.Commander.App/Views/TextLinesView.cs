@@ -5,7 +5,10 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
+using Avalonia.Threading;
 using Tekium.Commander.App.Viewing;
+using Tekium.Commander.Core.Search;
 
 namespace Tekium.Commander.App.Views;
 
@@ -53,6 +56,13 @@ internal sealed class TextLinesView : Control
     public static readonly StyledProperty<IBrush?> MatchBrushProperty =
         AvaloniaProperty.Register<TextLinesView, IBrush?>(nameof(MatchBrush));
 
+    /// <summary>Behind what is selected (docs/adr/0068).</summary>
+    public static readonly StyledProperty<IBrush?> SelectionBrushProperty =
+        AvaloniaProperty.Register<TextLinesView, IBrush?>(nameof(SelectionBrush));
+
+    /// <summary>How often a drag held past an edge scrolls.</summary>
+    private static readonly TimeSpan DragScrollInterval = TimeSpan.FromMilliseconds(50);
+
     private const double Gap = 12;
     private const double LineSpacing = 1.35;
 
@@ -67,11 +77,24 @@ internal sealed class TextLinesView : Control
     /// <summary>A match was found and its columns are still to bring into view: its line may not be decoded yet.</summary>
     private bool _revealing;
 
+    /// <summary>Scrolls while a drag is held past an edge: the pointer says nothing more when it does not move.</summary>
+    private readonly DispatcherTimer _dragScroll;
+
+    /// <summary>The left button is down and moving selects.</summary>
+    private bool _dragging;
+    private Point _dragAt;
+
     static TextLinesView()
     {
-        AffectsRender<TextLinesView>(TopLineProperty, LeftOffsetProperty, FontFamilyProperty, FontSizeProperty, ForegroundProperty, GutterForegroundProperty, MatchBrushProperty);
+        AffectsRender<TextLinesView>(TopLineProperty, LeftOffsetProperty, FontFamilyProperty, FontSizeProperty, ForegroundProperty, GutterForegroundProperty, MatchBrushProperty, SelectionBrushProperty);
         FocusableProperty.OverrideDefaultValue<TextLinesView>(true);
         ClipToBoundsProperty.OverrideDefaultValue<TextLinesView>(true);
+    }
+
+    public TextLinesView()
+    {
+        _dragScroll = new DispatcherTimer { Interval = DragScrollInterval };
+        _dragScroll.Tick += (_, _) => DragScroll();
     }
 
     public TextViewerViewModel? Source
@@ -148,6 +171,12 @@ internal sealed class TextLinesView : Control
         set => SetValue(MatchBrushProperty, value);
     }
 
+    public IBrush? SelectionBrush
+    {
+        get => GetValue(SelectionBrushProperty);
+        set => SetValue(SelectionBrushProperty, value);
+    }
+
     /// <summary>The first line shown, as an index.</summary>
     public int FirstLine => (int)TopLine;
 
@@ -189,7 +218,7 @@ internal sealed class TextLinesView : Control
             context.DrawText(number, new Point(gutterWidth - Gap - number.Width, y));
 
             string? line = source.LineAt(index);
-            if (string.IsNullOrEmpty(line))
+            if (line is null)
             {
                 continue;
             }
@@ -197,7 +226,13 @@ internal sealed class TextLinesView : Control
             using (context.PushClip(new Rect(gutterWidth, y, Math.Max(0, Bounds.Width - gutterWidth), _lineHeight)))
             {
                 var origin = new Point(gutterWidth - LeftOffset, y);
-                FormattedText formatted = Format(line, text);
+                FormattedText? formatted = line.Length > 0 ? Format(line, text) : null;
+                DrawSelection(context, source.Selection, index, line.Length, formatted, origin);
+                if (formatted is null)
+                {
+                    continue;
+                }
+
                 if (matched && MatchBrush is { } brush && MatchGeometry(formatted, line.Length, origin, found!.Value) is { } behind)
                 {
                     context.DrawGeometry(brush, null, behind);
@@ -205,6 +240,33 @@ internal sealed class TextLinesView : Control
 
                 context.DrawText(formatted, origin);
             }
+        }
+    }
+
+    /// <summary>The selection's part on one line; past the line's end, a little more where its break is selected too.</summary>
+    private void DrawSelection(DrawingContext context, TextSelection? selection, int index, int length, FormattedText? line, Point origin)
+    {
+        if (selection is not { IsEmpty: false } selected || SelectionBrush is not { } brush || index < selected.Start.Line || index > selected.End.Line)
+        {
+            return;
+        }
+
+        int start = index == selected.Start.Line ? Math.Min(selected.Start.Column, length) : 0;
+        int end = index == selected.End.Line ? Math.Min(selected.End.Column, length) : length;
+        if (end > start && line?.BuildHighlightGeometry(origin, start, end - start) is { } behind)
+        {
+            // As high as the line, not as its letters: the lines selected then make one block.
+            Rect bounds = behind.Bounds;
+            double scale = _lineHeight / Math.Max(1, bounds.Height);
+            using (context.PushTransform(Matrix.CreateScale(1, scale) * Matrix.CreateTranslation(0, origin.Y - (bounds.Y * scale))))
+            {
+                context.DrawGeometry(brush, null, behind);
+            }
+        }
+
+        if (index < selected.End.Line)
+        {
+            context.FillRectangle(brush, new Rect(origin.X + (line?.WidthIncludingTrailingWhitespace ?? 0), origin.Y, _charWidth / 2, _lineHeight));
         }
     }
 
@@ -228,6 +290,7 @@ internal sealed class TextLinesView : Control
             }
 
             _revealing = false;
+            EndDrag();
             UpdateExtent();
         }
         else if (change.Property == TopLineProperty)
@@ -254,6 +317,77 @@ internal sealed class TextLinesView : Control
         UpdateExtent();
     }
 
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        EndDrag();
+    }
+
+    /// <summary>A click starts a selection, two take the word, three the line; Shift takes the one there is up to here.</summary>
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        Focus();
+        if (Source is not { LineCount: > 0 } source || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        Point point = e.GetPosition(this);
+        e.Handled = true;
+        if (e.ClickCount >= 3)
+        {
+            source.SelectLine(HitTest(source, point, out _).Line);
+        }
+        else if (e.ClickCount == 2)
+        {
+            TextPosition at = HitTest(source, point, out int character);
+            source.SelectWord(at with { Column = character });
+        }
+        else
+        {
+            TextPosition at = HitTest(source, point, out _);
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+            {
+                source.ExtendSelection(at);
+            }
+            else
+            {
+                source.Select(at, at);
+            }
+
+            _dragging = true;
+            _dragAt = point;
+            e.Pointer.Capture(this);
+        }
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (!_dragging || Source is not { } source)
+        {
+            return;
+        }
+
+        _dragAt = e.GetPosition(this);
+        source.ExtendSelection(HitTest(source, _dragAt, out _));
+        _dragScroll.IsEnabled = !TextArea(source).Contains(_dragAt);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        EndDrag();
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        EndDrag();
+    }
+
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
@@ -269,6 +403,76 @@ internal sealed class TextLinesView : Control
         }
 
         e.Handled = true;
+    }
+
+    private void EndDrag()
+    {
+        _dragging = false;
+        _dragScroll.Stop();
+    }
+
+    /// <summary>Where the text is drawn, beside the line numbers.</summary>
+    private Rect TextArea(TextViewerViewModel source)
+    {
+        double gutter = GutterWidth(source);
+        return new Rect(gutter, 0, Math.Max(0, Bounds.Width - gutter), Bounds.Height);
+    }
+
+    /// <summary>One step towards where the drag is held, faster the farther it is, and the selection follows.</summary>
+    private void DragScroll()
+    {
+        if (!_dragging || Source is not { } source)
+        {
+            EndDrag();
+            return;
+        }
+
+        Rect area = TextArea(source);
+        double down = _dragAt.Y < area.Top ? _dragAt.Y - area.Top : Math.Max(0, _dragAt.Y - area.Bottom);
+        double across = _dragAt.X < area.Left ? _dragAt.X - area.Left : Math.Max(0, _dragAt.X - area.Right);
+        if (down != 0)
+        {
+            TopLine += Math.Sign(down) * Math.Ceiling(Math.Abs(down) / _lineHeight);
+        }
+
+        LeftOffset += across;
+        source.ExtendSelection(HitTest(source, _dragAt, out _));
+    }
+
+    /// <summary>
+    /// The place between two characters nearest to a point, held within the lines on screen. It is measured on the line
+    /// as laid out, never by counting characters: wide and combining characters do not take one cell each.
+    /// </summary>
+    /// <param name="source">What is shown.</param>
+    /// <param name="point">In this control's coordinates; it may be outside it, while dragging.</param>
+    /// <param name="character">The character under the point.</param>
+    private TextPosition HitTest(TextViewerViewModel source, Point point, out int character)
+    {
+        double y = Math.Clamp(point.Y, 0, Math.Max(0, Bounds.Height - 1));
+        int line = Math.Clamp(FirstLine + (int)(y / _lineHeight), 0, Math.Max(0, source.LineCount - 1));
+        character = 0;
+        if (source.LineAt(line) is not { Length: > 0 } text)
+        {
+            return new TextPosition(line, 0);
+        }
+
+        double x = Math.Max(0, point.X - GutterWidth(source) + LeftOffset);
+        using var layout = new TextLayout(text, _typeface, FontSize, null);
+        CharacterHit hit = layout.TextLines[0].GetCharacterHitFromDistance(x);
+        character = Math.Min(hit.FirstCharacterIndex, text.Length - 1);
+        return new TextPosition(line, Math.Min(hit.FirstCharacterIndex + hit.TrailingLength, text.Length));
+    }
+
+    /// <summary>Where a place on screen is drawn, halfway down its line: what tests click on.</summary>
+    internal Point PointOf(TextPosition place)
+    {
+        double x = 0;
+        if (place.Column > 0 && Source?.LineAt(place.Line) is { Length: > 0 } line)
+        {
+            x = Format(line, Brushes.White).BuildHighlightGeometry(default, 0, Math.Min(place.Column, line.Length))?.Bounds.Right ?? 0;
+        }
+
+        return new Point((Source is { } source ? GutterWidth(source) : 0) - LeftOffset + x, (place.Line - FirstLine + 0.5) * _lineHeight);
     }
 
     private static double CoerceTopLine(AvaloniaObject target, double value) =>
@@ -362,7 +566,7 @@ internal sealed class TextLinesView : Control
             UpdateExtent();
             InvalidateVisual();
         }
-        else if (e.PropertyName is nameof(TextViewerViewModel.Found))
+        else if (e.PropertyName is nameof(TextViewerViewModel.Found) or nameof(TextViewerViewModel.Selection))
         {
             InvalidateVisual();
         }

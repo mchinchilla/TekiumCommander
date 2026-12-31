@@ -52,6 +52,8 @@
   <SolidColorBrush x:Key="TcMutedBrush" Color="#8A8D99" />
   <!-- Behind the text a viewer's search found (docs/adr/0061): the accent, thin enough for the text over it to read. -->
   <SolidColorBrush x:Key="TcFindBrush" Color="{StaticResource TcAccent}" Opacity="0.38" />
+  <!-- Behind the text selected in a viewer: neutral, so a match found inside it still shows (docs/adr/0068). -->
+  <SolidColorBrush x:Key="TcSelectionBrush" Color="#FFFFFF" Opacity="0.2" />
   <!-- Diff viewer (docs/adr/0064): tints thin enough for the text over them to read; the part of a line that changed
        is marked twice as strong. Amber for changed, red for only on the left, green for only on the right. -->
   <SolidColorBrush x:Key="TcDiffChangedBrush" Color="#F59E0B" Opacity="0.13" />

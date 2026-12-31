@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Tekium.Commander.App.Viewing;
 
 namespace Tekium.Commander.App.Views;
@@ -25,6 +26,20 @@ internal sealed partial class ImageViewerWindow : Window
         KeyDown += OnKeyDown;
         Opened += (_, _) => Surface.Focus();
         Closed += OnClosed;
+        Surface.ContextMenu = new ViewerMenu(viewModel.Strings, () => _ = CopyAsync(), () => viewModel.Image is not null, selectAll: null);
+    }
+
+    /// <summary>Puts the whole image on the clipboard, upright; with none shown, the clipboard stays as it was.</summary>
+    internal async Task CopyAsync()
+    {
+        // The clipboard's from here on, never disposed here: it may be asked for the pixels long after.
+#pragma warning disable CA2000
+        if (Clipboard is { } clipboard && Surface.UprightCopy() is { } image)
+#pragma warning restore CA2000
+        {
+            await clipboard.SetBitmapAsync(image);
+            await clipboard.FlushAsync();   // on Windows it is lost with the app otherwise
+        }
     }
 
     private void OnSurfaceChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
@@ -73,6 +88,9 @@ internal sealed partial class ImageViewerWindow : Window
         {
             case Key.Escape or Key.F3 or Key.F10 when e.KeyModifiers == KeyModifiers.None:
                 Close();
+                break;
+            case Key.C when e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
+                _ = CopyAsync();
                 break;
             case Key.OemPlus or Key.Add when zoomModifiers:
                 Surface.ZoomIn();

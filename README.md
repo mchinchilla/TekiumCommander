@@ -83,6 +83,7 @@ Step-by-step instructions for each system are in the wiki's
   workbooks (`.xlsx`) as sheets, each value formatted as the workbook says and in your language, and presentations
   (`.pptx`) slide by slide, with their theme, shapes, tables, pictures and notes.
   Large text files show their first screen without being read whole, on disk, inside an archive or over SFTP.
+  Copy selected text, a range of cells ready to paste into a spreadsheet, or a whole image with Ctrl/⌘+C.
 - **Plugins.** Archive and SFTP support and the viewers are plugins. They load after the first frame and can be
   unloaded cleanly.
 - **Made for every language.** Catalogs are plain gettext `.po` files. Plurals follow CLDR rules, the language

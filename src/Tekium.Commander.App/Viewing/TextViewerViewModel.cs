@@ -28,6 +28,9 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewe
     /// <summary>Spaces per tab stop.</summary>
     internal const int TabWidth = 4;
 
+    /// <summary>A copy that takes longer than this says it is running: most end before anyone could read it.</summary>
+    private static readonly TimeSpan CopyNoticeDelay = TimeSpan.FromMilliseconds(300);
+
     /// <summary>Lines indexed per step in the background; each step lets reads in.</summary>
     private const int IndexStep = 50_000;
 
@@ -45,6 +48,9 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewe
 
     /// <summary>The search that is running; a newer one, or Esc, cancels it.</summary>
     private CancellationTokenSource? _finding;
+
+    /// <summary>The copy that is running; a newer one cancels it.</summary>
+    private CancellationTokenSource? _copying;
 
     public TextViewerViewModel(ITextDocument document, string name, string location, IReadOnlyList<string> moduleIds, RowFormat format, Action<TextViewerViewModel> closed)
     {
@@ -78,6 +84,14 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewe
     /// <summary>The match shown; null when there is none.</summary>
     [ObservableProperty]
     public partial TextFound? Found { get; private set; }
+
+    /// <summary>What is selected, by columns as shown; null when nothing was (docs/adr/0068).</summary>
+    [ObservableProperty]
+    public partial TextSelection? Selection { get; private set; }
+
+    /// <summary>What a copy has to say: that it is still reading, or that it copied nothing; null otherwise.</summary>
+    [ObservableProperty]
+    public partial string? CopyNotice { get; private set; }
 
     /// <summary>The first line on screen, as the view says: a search starts there once its last match scrolled away.</summary>
     public int ViewTop { get; set; }
@@ -164,6 +178,134 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewe
         }
 
         return null;
+    }
+
+    /// <summary>Selects from <paramref name="anchor"/> to <paramref name="caret"/>; the same place twice selects nothing yet.</summary>
+    public void Select(TextPosition anchor, TextPosition caret)
+    {
+        CopyNotice = _copying is null ? null : CopyNotice;
+        Selection = new TextSelection(anchor, caret);
+    }
+
+    /// <summary>Moves the selection's end to <paramref name="caret"/>; where it began stays.</summary>
+    public void ExtendSelection(TextPosition caret) => Select(Selection?.Anchor ?? caret, caret);
+
+    /// <summary>Selects the word, the blank or the punctuation at a place; nothing while its line is still being read.</summary>
+    public void SelectWord(TextPosition at)
+    {
+        if (LineAt(at.Line) is { } line)
+        {
+            TextMatch word = TextWords.At(line, at.Column);
+            Select(new TextPosition(at.Line, word.Start), new TextPosition(at.Line, word.Start + word.Length));
+        }
+    }
+
+    /// <summary>Selects a line, without its break. Its end is wherever it ends, past what the viewer shows of it too.</summary>
+    public void SelectLine(int line) => Select(new TextPosition(line, 0), new TextPosition(line, int.MaxValue));
+
+    /// <summary>Selects the whole file, the part not indexed yet included.</summary>
+    public void SelectAll() => Select(default, TextDocumentCopier.EndOfFile);
+
+    /// <summary>
+    /// The text selected, as the file has it: its tabs, and its long lines whole. Null when there is nothing to put on
+    /// the clipboard; <see cref="CopyNotice"/> or <see cref="Problem"/> then says why, unless nothing was selected.
+    /// Closing the viewer waits for it, as for any other read.
+    /// </summary>
+    public Task<string?> CopyAsync() => CopyAsync(TextDocumentCopier.MaxChars);
+
+    internal Task<string?> CopyAsync(int maxChars)
+    {
+        Task<string?> copying = CopyCoreAsync(maxChars);
+        Track(copying);
+        return copying;
+    }
+
+    private async Task<string?> CopyCoreAsync(int maxChars)
+    {
+        if (_closing is not null || _document is not { } document || Selection is not { IsEmpty: false } selection)
+        {
+            return null;
+        }
+
+        StopCopying();
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        _copying = stop;
+        CancellationToken token = stop.Token;
+        CopyNotice = null;
+        Task<TextCopyResult> reading = Task.Run(() => ReadSelectionAsync(document, selection, maxChars, token));
+        if (await Task.WhenAny(reading, Task.Delay(CopyNoticeDelay, CancellationToken.None)) != reading && _copying == stop && _closing is null)
+        {
+            CopyNotice = Strings.ViewerCopyRunning;
+        }
+
+        TextCopyResult result = await reading;
+        bool latest = _copying == stop;
+        stop.Dispose();
+        if (!latest)
+        {
+            return null;   // a newer copy took over
+        }
+
+        _copying = null;
+        CopyNotice = null;
+        switch (result)
+        {
+            case TextCopied copied:
+                return copied.Text.Length > 0 ? copied.Text : null;
+            case TextTooLong tooLong:
+                CopyNotice = Strings.ViewerCopyTooLong(tooLong.MaxChars);
+                break;
+            case Unreadable unreadable:
+                Problem = ViewProblemText.Unreadable(Strings, unreadable.Reason);
+                break;
+            case Unavailable unavailable:
+                Problem = ViewProblemText.Unavailable(Strings, unavailable.Reason);
+                break;
+            case Failed failed:
+                Problem = Strings.ErrorFailed(failed.NativeErrorCode);
+                break;
+            case Cancelled:
+                break;
+        }
+
+        return null;
+    }
+
+    /// <summary>Stops the copy that is running: it reads in small steps, so it ends at once.</summary>
+    private void StopCopying() => _copying?.Cancel();
+
+    /// <summary>
+    /// The selection is by columns as shown, and a copy is by the file's characters: both ends are taken back through
+    /// the tabs of their own line, read again.
+    /// </summary>
+    private static async Task<TextCopyResult> ReadSelectionAsync(ITextDocument document, TextSelection selection, int maxChars, CancellationToken cancellationToken)
+    {
+        var ends = new TextPosition[] { selection.Start, selection.End };
+        for (int i = 0; i < ends.Length; i++)
+        {
+            if (ends[i].Column is 0 or int.MaxValue)
+            {
+                continue;
+            }
+
+            TextReadResult read = await document.ReadLinesAsync(ends[i].Line, 1, MaxChars, cancellationToken).ConfigureAwait(false);
+            switch (read)
+            {
+                case LinesRead lines:
+                    ends[i] = ends[i] with { Column = lines.Lines.Count > 0 ? FileColumn(lines.Lines[0], ends[i].Column) : 0 };
+                    break;
+                case Unreadable unreadable:
+                    return unreadable;
+                case Unavailable unavailable:
+                    return unavailable;
+                case Failed failed:
+                    return failed;
+                case Cancelled cancelled:
+                    return cancelled;
+            }
+        }
+
+        return await TextDocumentCopier.CopyAsync(document, ends[0], ends[1], Environment.NewLine, maxChars, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -281,6 +423,8 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewe
         _stop.Dispose();
         _finding?.Dispose();   // none is left: every search ended above and let go of its own
         _finding = null;
+        _copying?.Dispose();
+        _copying = null;
         _blocks.Clear();
         _closed(this);
         _closedSource.SetResult();
@@ -405,6 +549,28 @@ internal sealed partial class TextViewerViewModel : ObservableObject, IOpenViewe
         }
 
         return column;
+    }
+
+    /// <summary>
+    /// The character of <paramref name="line"/> that shows at <paramref name="column"/>: the way back from
+    /// <see cref="ShownColumn"/>. Within a tab, the nearer side of it. At the end of what is shown, the line's end,
+    /// wherever that is: the line may have been cut.
+    /// </summary>
+    internal static int FileColumn(string line, int column)
+    {
+        int shown = 0;
+        for (int i = 0; i < line.Length; i++)
+        {
+            int width = line[i] == '\t' ? TabWidth - (shown % TabWidth) : 1;
+            if (column < shown + width)
+            {
+                return (column - shown) * 2 >= width ? i + 1 : i;
+            }
+
+            shown += width;
+        }
+
+        return int.MaxValue;
     }
 
     /// <summary>Tabs to spaces at every <see cref="TabWidth"/> columns: the view measures text by character.</summary>

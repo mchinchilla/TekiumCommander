@@ -102,6 +102,29 @@ internal sealed class ImageSurface : Control
     internal static bool SwapsSides(ImageOrientation orientation) =>
         orientation is ImageOrientation.Transpose or ImageOrientation.Rotate90 or ImageOrientation.Transverse or ImageOrientation.Rotate270;
 
+    /// <summary>
+    /// A bitmap of its own with the whole image upright, at the size it was decoded, whatever the zoom; null with no
+    /// image. For the clipboard, which keeps it after the viewer let go of its pixels (docs/adr/0068).
+    /// </summary>
+    public Bitmap? UprightCopy()
+    {
+        if (Source is not { } bitmap)
+        {
+            return null;
+        }
+
+        PixelSize stored = bitmap.PixelSize;
+        PixelSize size = SwapsSides(Orientation) ? new PixelSize(stored.Height, stored.Width) : stored;
+        var copy = new RenderTargetBitmap(size);
+        using (DrawingContext context = copy.CreateDrawingContext())
+        using (context.PushTransform(Upright(Orientation) * Matrix.CreateTranslation(size.Width / 2.0, size.Height / 2.0)))
+        {
+            context.DrawImage(bitmap, new Rect(bitmap.Size), new Rect(-stored.Width / 2.0, -stored.Height / 2.0, stored.Width, stored.Height));
+        }
+
+        return copy;
+    }
+
     /// <summary>The next larger step.</summary>
     public void ZoomIn() => Choose(Next(Zoom, up: true));
 

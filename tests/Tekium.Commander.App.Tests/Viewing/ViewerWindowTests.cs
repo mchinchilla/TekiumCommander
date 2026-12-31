@@ -68,6 +68,20 @@ public sealed class ViewerWindowTests : IDisposable
     });
 
     [Fact]
+    public Task CopyingThroughThePluginKeepsTabsAndLeavesNoCarriageReturn() => UiThread.Run(async () =>
+    {
+        await File.WriteAllTextAsync(Path.Combine(_folder, "dos.txt"), "a\tb\r\n\r\nlast\r\n", TestContext.Current.CancellationToken);
+        using WindowHarness harness = await OpenAsync();
+        ViewerOpening opening = await harness.ViewModel.Viewers!.OpenAsync(VfsPath.Local(Path.Combine(_folder, "dos.txt")));
+        TextViewerViewModel viewer = Assert.IsType<TextViewerReady>(opening.Value).Viewer;
+
+        viewer.SelectAll();
+
+        Assert.Equal(string.Join(Environment.NewLine, "a\tb", "", "last"), await viewer.CopyAsync());
+        await viewer.CloseAsync();
+    });
+
+    [Fact]
     public Task F3OnAFolderDoesNothing() => UiThread.Run(async () =>
     {
         using WindowHarness harness = await OpenAsync();

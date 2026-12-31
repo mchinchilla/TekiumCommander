@@ -152,7 +152,7 @@ public readonly record struct CellRange(int FirstRow, int FirstColumn, int LastR
   - RePág/AvPág: una pantalla;
   - Ctrl+RePág/AvPág: hoja anterior y siguiente;
   - Ctrl+Inicio y Ctrl+Fin: primera celda y última con contenido;
-  - Ctrl+C: copia el valor de la celda como se ve;
+  - Ctrl+C: copia el valor de la celda como se ve, o el rango seleccionado (ADR 0068);
   - `+`, `−` y `0`: zoom;
   - Esc, F3 o F10: cerrar.
 - **Pie:** la dirección de la celda y su valor completo, el formato ("XLSX"), el tamaño del archivo y el zoom.
@@ -192,5 +192,4 @@ Se leyeron los 696 `.xlsx` distintos que Spotlight encuentra en este Mac fuera d
 - **No se abre:** el `.xls` binario anterior a 2007, el `.xlsb`, ni un libro con contraseña.
 - **Pendiente:**
   - buscar en el libro;
-  - seleccionar un rango y copiarlo como texto separado por tabuladores;
   - ODS y CSV, con el mismo modelo.

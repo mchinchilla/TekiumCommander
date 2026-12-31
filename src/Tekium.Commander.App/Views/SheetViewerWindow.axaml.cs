@@ -27,6 +27,17 @@ internal sealed partial class SheetViewerWindow : Window
         Bar.Dismissed += (_, _) => Grid.Focus();
         Opened += (_, _) => Grid.Focus();
         Closed += OnClosed;
+        Grid.ContextMenu = new ViewerMenu(viewModel.Strings, () => _ = CopyAsync(), () => viewModel.HasRange || viewModel.SelectedText.Length > 0, viewModel.SelectAll);
+    }
+
+    /// <summary>Puts the cells selected on the clipboard; when they are empty, the clipboard stays as it was.</summary>
+    internal async Task CopyAsync()
+    {
+        if (_viewModel is not null && await _viewModel.CopyAsync() is { } text && Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(text);
+            await clipboard.FlushAsync();   // on Windows it is lost with the app otherwise
+        }
     }
 
     /// <summary>The view's zoom: 1 is the sheet's own size.</summary>
@@ -72,6 +83,7 @@ internal sealed partial class SheetViewerWindow : Window
         }
 
         bool plain = e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift;
+        bool extending = e.KeyModifiers == KeyModifiers.Shift;
         bool command = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
         bool zoomModifiers = plain || command;
 
@@ -114,19 +126,24 @@ internal sealed partial class SheetViewerWindow : Window
                 SwitchSheet(viewer, -1);
                 break;
             case Key.C when command:
-                _ = Clipboard?.SetTextAsync(viewer.CopyText());
-                break;
+                _ = CopyAsync();
+                e.Handled = true;
+                return;   // the view stays where it is
+            case Key.A when command:
+                viewer.SelectAll();
+                e.Handled = true;
+                return;
             case Key.Down when plain:
-                viewer.Move(1, 0);
+                Move(1, 0);
                 break;
             case Key.Up when plain:
-                viewer.Move(-1, 0);
+                Move(-1, 0);
                 break;
             case Key.Right when plain:
-                viewer.Move(0, forward);
+                Move(0, forward);
                 break;
             case Key.Left when plain:
-                viewer.Move(0, -forward);
+                Move(0, -forward);
                 break;
             case Key.Tab when e.KeyModifiers == KeyModifiers.None:
                 viewer.Move(0, 1);
@@ -135,16 +152,19 @@ internal sealed partial class SheetViewerWindow : Window
                 viewer.Move(0, -1);
                 break;
             case Key.PageDown when plain:
-                viewer.Move(Grid.PageRows, 0);
+                Move(Grid.PageRows, 0);
                 break;
             case Key.PageUp when plain:
-                viewer.Move(-Grid.PageRows, 0);
+                Move(-Grid.PageRows, 0);
                 break;
             case Key.Home when command:
                 viewer.Select(0, 0);
                 break;
             case Key.End when command:
                 viewer.SelectLast();
+                break;
+            case Key.Home when extending:
+                viewer.ExtendTo(viewer.ExtentRow, 0);
                 break;
             case Key.Home when plain:
                 viewer.Select(viewer.SelectedRow, 0);
@@ -155,6 +175,19 @@ internal sealed partial class SheetViewerWindow : Window
 
         Grid.BringSelectionIntoView();
         e.Handled = true;
+
+        // With Shift the selected cell stays and the range grows from it.
+        void Move(int rows, int columns)
+        {
+            if (extending)
+            {
+                viewer.Extend(rows, columns);
+            }
+            else
+            {
+                viewer.Move(rows, columns);
+            }
+        }
     }
 
     private static void SwitchSheet(SheetViewerViewModel viewer, int by)

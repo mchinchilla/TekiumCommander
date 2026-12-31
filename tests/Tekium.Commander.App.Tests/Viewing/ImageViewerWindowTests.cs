@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -19,6 +20,7 @@ using Xunit;
 namespace Tekium.Commander.App.Tests.Viewing;
 
 /// <summary>F3 on an image, with the real image viewer loaded as a plugin and Skia decoding (docs/adr/0036).</summary>
+[Collection("Clipboard")]   // one for the whole process: these classes take turns
 public sealed class ImageViewerWindowTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("tekium-image-").FullName;
@@ -110,6 +112,26 @@ public sealed class ImageViewerWindowTests : IDisposable
         Assert.True(surface.IsFitted);
         Assert.Equal(harness.ViewModel.Strings.ViewerImageZoom(1.0), viewer.ZoomText);
         window.Close();
+    });
+
+    [Fact]
+    public Task CopyingPutsTheWholeImageUprightAndItOutlivesTheViewer() => UiThread.Run(async () =>
+    {
+        using WindowHarness harness = await OpenAsync();
+        (ImageViewerWindow window, ImageViewerViewModel viewer) = await ShowAsync(harness, "turned.jpg");
+        window.FindControl<ImageSurface>("Surface")!.ZoomIn();   // the zoom does not change what is copied
+
+        await window.CopyAsync();
+        window.Close();
+        await viewer.Closed;   // its own pixels are gone
+
+        using Bitmap copied = (await harness.Window.Clipboard!.TryGetBitmapAsync())!;
+        Assert.Equal(new PixelSize(200, 400), copied.PixelSize);
+        using var encoded = new MemoryStream();
+        copied.Save(encoded, new PngBitmapEncoderOptions());
+        using SKBitmap pixels = SKBitmap.Decode(encoded.ToArray());
+        Assert.True(pixels.GetPixel(100, 50) is { Blue: > 200, Red: < 50 });     // the stored left half is on top
+        Assert.True(pixels.GetPixel(100, 350) is { Red: > 200, Blue: < 50 });
     });
 
     [Fact]

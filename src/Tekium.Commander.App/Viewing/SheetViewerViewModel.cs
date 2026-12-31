@@ -1,5 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Tekium.Commander.Abstractions.Files;
+using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.App.Localization;
 using Tekium.Commander.App.Panels;
@@ -27,6 +29,9 @@ internal sealed partial class SheetViewerViewModel : ObservableObject, IOpenView
 
     /// <summary>The search that is running; a newer one, Esc or closing cancels it.</summary>
     private CancellationTokenSource? _finding;
+
+    /// <summary>The copy that is running; a newer one or closing cancels it.</summary>
+    private CancellationTokenSource? _copying;
 
     public SheetViewerViewModel(Workbook workbook, string name, string location, RowFormat format, Action<SheetViewerViewModel> closed)
     {
@@ -124,7 +129,24 @@ internal sealed partial class SheetViewerViewModel : ObservableObject, IOpenView
     [ObservableProperty]
     public partial int SelectedColumn { get; private set; }
 
-    /// <summary>The selected cell's address (<c>B12</c>): a coordinate, never translated.</summary>
+    /// <summary>The cells selected, whole merged ranges included: just the selected cell until it is extended (docs/adr/0068).</summary>
+    [ObservableProperty]
+    public partial CellRange Range { get; private set; }
+
+    /// <summary>The row the selection was extended to, opposite the selected cell; the selected cell's until then.</summary>
+    public int ExtentRow { get; private set; }
+
+    /// <summary>The column the selection was extended to.</summary>
+    public int ExtentColumn { get; private set; }
+
+    /// <summary>Whether more than one cell is selected; a merged range counts as one.</summary>
+    public bool HasRange => Range != Whole(SelectedRow, SelectedColumn);
+
+    /// <summary>What a copy has to say when it copied nothing; null otherwise.</summary>
+    [ObservableProperty]
+    public partial string? CopyNotice { get; private set; }
+
+    /// <summary>The selected cell's address (<c>B12</c>), or the range's (<c>B12:D20</c>): a coordinate, never translated.</summary>
     [ObservableProperty]
     public partial string Address { get; private set; } = string.Empty;
 
@@ -297,9 +319,11 @@ internal sealed partial class SheetViewerViewModel : ObservableObject, IOpenView
     }
 
     /// <summary>The index in the sheet's cells of the first at or after (<paramref name="row"/>, <paramref name="column"/>).</summary>
-    public int FirstCellAtOrAfter(int row, int column)
+    public int FirstCellAtOrAfter(int row, int column) => FirstCellAtOrAfter(Sheet, row, column);
+
+    private static int FirstCellAtOrAfter(Worksheet sheet, int row, int column)
     {
-        ReadOnlySpan<SheetCell> cells = Sheet.Cells.Span;
+        ReadOnlySpan<SheetCell> cells = sheet.Cells.Span;
         int low = 0;
         int high = cells.Length;
         while (low < high)
@@ -360,24 +384,88 @@ internal sealed partial class SheetViewerViewModel : ObservableObject, IOpenView
 
         SelectedRow = row;
         SelectedColumn = column;
-        Address = ColumnName(column) + (row + 1).ToString(CultureInfo.InvariantCulture);
+        (ExtentRow, ExtentColumn) = (row, column);
+        Address = AddressOf(row, column);
         SelectedText = TryGetCell(row, column, out SheetCell cell) ? Display(cell).Text : string.Empty;
+        CopyNotice = null;
+        Range = Whole(row, column);
     }
+
+    /// <summary>Selects every cell between the selected one, which stays, and this one.</summary>
+    public void ExtendTo(int row, int column)
+    {
+        ExtentRow = Math.Clamp(row, 0, SheetLimits.MaxRow);
+        ExtentColumn = Math.Clamp(column, 0, SheetLimits.MaxColumn);
+        CellRange range = Grow(new CellRange(
+            Math.Min(SelectedRow, ExtentRow), Math.Min(SelectedColumn, ExtentColumn), Math.Max(SelectedRow, ExtentRow), Math.Max(SelectedColumn, ExtentColumn)));
+        CopyNotice = null;
+        Range = range;
+        Address = HasRange ? AddressOf(range.FirstRow, range.FirstColumn) + ":" + AddressOf(range.LastRow, range.LastColumn) : AddressOf(SelectedRow, SelectedColumn);
+    }
+
+    /// <summary>Moves the selection's far end by whole cells, stepping over hidden rows and columns and out of merged ranges.</summary>
+    public void Extend(int rows, int columns)
+    {
+        (int row, int column) = Stepped(ExtentRow, ExtentColumn, rows, columns);
+        ExtendTo(row, column);
+    }
+
+    /// <summary>Selects from the first cell to the last that holds a value or formatting.</summary>
+    public void SelectAll()
+    {
+        Select(0, 0);
+        ExtendTo(Math.Max(Sheet.RowCount - 1, 0), Math.Max(Sheet.ColumnCount - 1, 0));
+    }
+
+    /// <summary>One cell, or the merged range that holds it.</summary>
+    private CellRange Whole(int row, int column) => MergedAt(row, column) ?? new CellRange(row, column, row, column);
+
+    /// <summary><paramref name="range"/> made to hold whole every merged range it touches; one taken in may touch another.</summary>
+    private CellRange Grow(CellRange range)
+    {
+        while (true)
+        {
+            CellRange grown = range;
+            foreach (CellRange merged in Sheet.Merged)
+            {
+                if (Touch(merged, grown))
+                {
+                    grown = new CellRange(
+                        Math.Min(grown.FirstRow, merged.FirstRow), Math.Min(grown.FirstColumn, merged.FirstColumn),
+                        Math.Max(grown.LastRow, merged.LastRow), Math.Max(grown.LastColumn, merged.LastColumn));
+                }
+            }
+
+            if (grown == range)
+            {
+                return range;
+            }
+
+            range = grown;
+        }
+    }
+
+    private static bool Touch(CellRange one, CellRange other) =>
+        one.FirstRow <= other.LastRow && one.LastRow >= other.FirstRow && one.FirstColumn <= other.LastColumn && one.LastColumn >= other.FirstColumn;
+
+    private static string AddressOf(int row, int column) => ColumnName(column) + (row + 1).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Moves the selection by whole cells, stepping over hidden rows and columns and out of merged ranges.</summary>
     public void Move(int rows, int columns)
     {
-        int row = SelectedRow;
-        int column = SelectedColumn;
+        (int row, int column) = Stepped(SelectedRow, SelectedColumn, rows, columns);
+        Select(row, column);
+    }
+
+    private (int Row, int Column) Stepped(int row, int column, int rows, int columns)
+    {
         if (MergedAt(row, column) is { } merged)
         {
-            row = rows > 0 ? merged.LastRow : row;
-            column = columns > 0 ? merged.LastColumn : column;
+            row = rows > 0 ? merged.LastRow : rows < 0 ? merged.FirstRow : row;
+            column = columns > 0 ? merged.LastColumn : columns < 0 ? merged.FirstColumn : column;
         }
 
-        row = Step(Rows, row, rows, SheetLimits.MaxRow);
-        column = Step(Columns, column, columns, SheetLimits.MaxColumn);
-        Select(row, column);
+        return (Step(Rows, row, rows, SheetLimits.MaxRow), Step(Columns, column, columns, SheetLimits.MaxColumn));
     }
 
     /// <summary>The last cell that holds a value or formatting: where Ctrl+End goes.</summary>
@@ -399,8 +487,133 @@ internal sealed partial class SheetViewerViewModel : ObservableObject, IOpenView
         return new string(letters[at..]);
     }
 
-    /// <summary>The selected cell's value as text to copy: what it shows.</summary>
-    public string CopyText() => SelectedText;
+    /// <summary>
+    /// The cells selected as text to copy, each as it is shown: one cell's as it is, a range's separated by tabs so a
+    /// spreadsheet pastes them back into cells. Null when there is nothing to put on the clipboard;
+    /// <see cref="CopyNotice"/> then says why when it was too much.
+    /// </summary>
+    public Task<string?> CopyAsync() => CopyAsync(TextDocumentCopier.MaxChars);
+
+    internal async Task<string?> CopyAsync(int maxChars)
+    {
+        if (_isClosed)
+        {
+            return null;
+        }
+
+        StopCopying();
+        _copying = null;
+        CopyNotice = null;
+        if (!HasRange)
+        {
+            return SelectedText.Length > 0 ? SelectedText : null;
+        }
+
+        using var stop = new CancellationTokenSource();
+        _copying = stop;
+        CancellationToken token = stop.Token;
+        (Worksheet sheet, SheetAxis rows, SheetAxis columns, CellRange range) = (Sheet, Rows, Columns, Range);
+        TextCopyResult result = await Task.Run(() => RangeText(sheet, rows, columns, range, maxChars, token));
+        if (_copying != stop)
+        {
+            return null;   // a newer copy took over, or the viewer closed
+        }
+
+        _copying = null;
+        (string? text, CopyNotice) = result switch
+        {
+            TextCopied copied => (copied.Text, default(string)),
+            TextTooLong tooLong => (null, Strings.ViewerCopyTooLong(tooLong.MaxChars)),
+            Cancelled => (null, null),
+            Unreadable or Unavailable or Failed => throw new InvalidOperationException("The workbook is in memory: copying reads nothing."),
+        };
+        return string.IsNullOrEmpty(text) ? null : text;
+    }
+
+    /// <summary>
+    /// The cells of a range that show, up to the last row and column that hold something. Hidden rows and columns are
+    /// left out, and a merged range gives its first cell's value and blanks: what the grid shows is what is pasted.
+    /// Off the UI thread, so it formats with a cache of its own.
+    /// </summary>
+    private TextCopyResult RangeText(Worksheet sheet, SheetAxis rows, SheetAxis columns, CellRange range, int maxChars, CancellationToken cancellationToken)
+    {
+        var formats = new CellFormat?[_formats.Length];
+        var merged = new List<CellRange>();
+        foreach (CellRange one in sheet.Merged)
+        {
+            if (Touch(one, range))
+            {
+                merged.Add(one);
+            }
+        }
+
+        var text = new TabbedText(Environment.NewLine, maxChars);
+        var mergedHere = new List<CellRange>();
+        int lastRow = Math.Min(range.LastRow, sheet.RowCount - 1);
+        int lastColumn = Math.Min(range.LastColumn, sheet.ColumnCount - 1);
+        for (int row = range.FirstRow; row <= lastRow; row++)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return new Cancelled();
+            }
+
+            if (rows.Size(row) <= 0)
+            {
+                continue;
+            }
+
+            mergedHere.Clear();
+            foreach (CellRange one in merged)
+            {
+                if (row >= one.FirstRow && row <= one.LastRow)
+                {
+                    mergedHere.Add(one);
+                }
+            }
+
+            text.StartRow();
+            int at = FirstCellAtOrAfter(sheet, row, range.FirstColumn);
+            for (int column = range.FirstColumn; column <= lastColumn; column++)
+            {
+                ReadOnlySpan<SheetCell> cells = sheet.Cells.Span;
+                while (at < cells.Length && cells[at].Row == row && cells[at].Column < column)
+                {
+                    at++;
+                }
+
+                if (columns.Size(column) <= 0)
+                {
+                    continue;
+                }
+
+                bool holds = at < cells.Length && cells[at].Row == row && cells[at].Column == column && !IsCovered(mergedHere, row, column);
+                if (!text.Add(holds ? Display(cells[at], formats).Text : string.Empty))
+                {
+                    return new TextTooLong(maxChars);
+                }
+            }
+        }
+
+        return new TextCopied(text.ToString());
+    }
+
+    /// <summary>Whether a merged range hides the cell: it is in one, and not its first.</summary>
+    private static bool IsCovered(List<CellRange> merged, int row, int column)
+    {
+        foreach (CellRange range in merged)
+        {
+            if (row >= range.FirstRow && row <= range.LastRow && column >= range.FirstColumn && column <= range.LastColumn)
+            {
+                return row != range.FirstRow || column != range.FirstColumn;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Stops the copy that is running: it looks at the token at every row.</summary>
+    private void StopCopying() => _copying?.Cancel();
 
     public void RequestClose() => CloseRequested?.Invoke(this, EventArgs.Empty);
 
@@ -412,6 +625,9 @@ internal sealed partial class SheetViewerViewModel : ObservableObject, IOpenView
             StopFinding();
             _finding?.Dispose();   // the search ends on its own token: it finds itself no longer the latest and stops
             _finding = null;
+            StopCopying();
+            _copying?.Dispose();   // as the search: it finds itself no longer the latest
+            _copying = null;
             _closed(this);
             _closedSource.SetResult();
         }
