@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Tekium.Commander.App.Viewing;
 
 namespace Tekium.Commander.App.Views;
@@ -27,6 +28,20 @@ internal sealed partial class PageViewerWindow : Window
         Bar.Dismissed += (_, _) => Pages.Focus();
         Opened += (_, _) => Pages.Focus();
         Closed += OnClosed;
+        if (viewModel.CanFind)
+        {
+            Pages.ContextMenu = new ViewerMenu(viewModel.Strings, () => _ = CopyAsync(), () => viewModel.Selection is { IsEmpty: false }, viewModel.SelectAll);
+        }
+    }
+
+    /// <summary>Puts the text selected on the clipboard; with none, the clipboard stays as it was.</summary>
+    internal async Task CopyAsync()
+    {
+        if (_viewModel is not null && await _viewModel.CopyAsync() is { } text && Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(text);
+            await clipboard.FlushAsync();   // on Windows it is lost with the app otherwise
+        }
     }
 
     private void OnPagesChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
@@ -100,8 +115,15 @@ internal sealed partial class PageViewerWindow : Window
             return;
         }
 
+        bool command = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
         switch (e.Key)
         {
+            case Key.C when command:
+                _ = CopyAsync();
+                break;
+            case Key.A when command:
+                _viewModel?.SelectAll();
+                break;
             case Key.Escape or Key.F3 or Key.F10 when e.KeyModifiers == KeyModifiers.None:
                 Close();
                 break;

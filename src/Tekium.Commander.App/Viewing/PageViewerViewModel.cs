@@ -22,6 +22,9 @@ internal sealed partial class PageViewerViewModel : ObservableObject, IOpenViewe
     /// <summary>Pages kept drawn: a few screens' worth.</summary>
     internal const int MaxKept = 12;
 
+    /// <summary>How long a copy may take before the viewer says it is running.</summary>
+    private static readonly TimeSpan CopyNoticeDelay = TimeSpan.FromMilliseconds(300);
+
     /// <summary>Pixels per page drawn, at most: 64 MB of bitmap. Past it the page is drawn smaller and scaled up.</summary>
     internal const long MaxPixels = 16_000_000;
 
@@ -47,8 +50,22 @@ internal sealed partial class PageViewerViewModel : ObservableObject, IOpenViewe
     /// <summary>The search that is running; a newer one, Esc or closing cancels it.</summary>
     private CancellationTokenSource? _finding;
 
-    /// <summary>Searches not ended yet: closing waits for them before it lets the document go.</summary>
-    private readonly List<Task> _searches = [];
+    /// <summary>The copy that is running; a newer one or closing cancels it.</summary>
+    private CancellationTokenSource? _copying;
+
+    /// <summary>Searches and copies not ended yet: closing waits for them before it lets the document go.</summary>
+    private readonly List<Task> _running = [];
+
+    /// <summary>The text of the pages last pointed at or marked, by where it is drawn, and the marks on them.</summary>
+    private readonly Dictionary<int, PageTextMap> _maps = [];
+    private readonly LinkedList<int> _recentMaps = new();
+    private readonly Dictionary<int, PageTextBox[]> _marks = [];
+
+    /// <summary>Pages whose text is wanted; the last asked for is read first.</summary>
+    private readonly List<int> _mapsWanted = [];
+    private int _mapInFlight = -1;
+    private Task _readingText = Task.CompletedTask;
+    private bool _readingTextRunning;
 
     public PageViewerViewModel(IPageDocument document, string name, string location, IReadOnlyList<string> moduleIds, RowFormat format, Action<PageViewerViewModel> closed)
     {
@@ -97,23 +114,29 @@ internal sealed partial class PageViewerViewModel : ObservableObject, IOpenViewe
     internal Task FindAsync(bool forward)
     {
         Task finding = FindCoreAsync(forward);
-        lock (_searches)
+        Track(finding);
+        return finding;
+    }
+
+    /// <summary>Keeps <paramref name="task"/> until it ends, so closing waits for it. It may end on any thread.</summary>
+    private void Track(Task task)
+    {
+        lock (_running)
         {
-            _searches.Add(finding);
+            _running.Add(task);
         }
 
-        _ = finding.ContinueWith(
+        _ = task.ContinueWith(
             done =>
             {
-                lock (_searches)
+                lock (_running)
                 {
-                    _searches.Remove(done);
+                    _running.Remove(done);
                 }
             },
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
-        return finding;
     }
 
     private async Task FindCoreAsync(bool forward)
@@ -199,6 +222,241 @@ internal sealed partial class PageViewerViewModel : ObservableObject, IOpenViewe
 
     /// <summary>Stops the search that is running: it looks at the token between pages.</summary>
     private void StopFinding() => _finding?.Cancel();
+
+    /// <summary>What is selected; null until something is (docs/adr/0068).</summary>
+    [ObservableProperty]
+    public partial PageSelection? Selection { get; private set; }
+
+    /// <summary>That a copy is running, or why nothing was copied; null otherwise.</summary>
+    [ObservableProperty]
+    public partial string? CopyNotice { get; private set; }
+
+    /// <summary>The text of a page was read: a click waiting for it can be answered.</summary>
+    public event EventHandler? TextArrived;
+
+    /// <summary>Done when no page's text is being read to select in it.</summary>
+    internal Task ReadingText => _readingText;
+
+    public void Select(PagePlace anchor, PagePlace caret)
+    {
+        if (_text is null)
+        {
+            return;
+        }
+
+        CopyNotice = _copying is null ? null : CopyNotice;
+        Selection = new PageSelection(anchor, caret);
+    }
+
+    /// <summary>Moves the selection's end to <paramref name="caret"/>; where it began stays.</summary>
+    public void ExtendSelection(PagePlace caret) => Select(Selection?.Anchor ?? caret, caret);
+
+    /// <summary>Selects every page's text, read or not.</summary>
+    public void SelectAll() => Select(default, new PagePlace(Pages.Count - 1, int.MaxValue));
+
+    /// <summary>
+    /// The text of a page by where it is drawn, if it was read; otherwise null, and it is asked for:
+    /// <see cref="TextArrived"/> follows. Never read here: PDFium may be busy with a page for a while.
+    /// </summary>
+    public PageTextMap? MapAt(int page)
+    {
+        if (_closing is not null || _text is null || page < 0 || page >= Pages.Count)
+        {
+            return null;
+        }
+
+        if (_maps.TryGetValue(page, out PageTextMap? map))
+        {
+            _recentMaps.Remove(page);
+            _recentMaps.AddFirst(page);
+            return map;
+        }
+
+        if (_mapInFlight != page)
+        {
+            _mapsWanted.Remove(page);
+            _mapsWanted.Add(page);
+            if (_mapsWanted.Count > MaxKept)
+            {
+                _mapsWanted.RemoveAt(0);   // scrolled past long ago: whoever still needs it asks again
+            }
+
+            if (!_readingTextRunning)
+            {
+                _readingTextRunning = true;
+                _readingText = ReadMapsAsync();
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The place in the text nearest to a point: above its page, the page's start, and below it, its end. False while
+    /// the page's text is not read yet; it is then asked for.
+    /// </summary>
+    public bool TryPlaceAt(PagePoint point, out PagePlace place)
+    {
+        place = new PagePlace(point.Page, 0);
+        if (point.Y < 0)
+        {
+            return true;
+        }
+
+        if (point.Y > Pages[point.Page].Height)
+        {
+            place = place with { Index = int.MaxValue };
+            return true;
+        }
+
+        if (MapAt(point.Page) is not { } map)
+        {
+            return false;
+        }
+
+        place = place with { Index = map.CaretAt(point.X, point.Y) };
+        return true;
+    }
+
+    /// <summary>What marks the selection on a page; empty while its text is not read yet.</summary>
+    public PageTextBox[] MarksOn(int page)
+    {
+        if (Selection is not { IsEmpty: false } selection || page < selection.Start.Page || page > selection.End.Page)
+        {
+            return [];
+        }
+
+        if (_marks.TryGetValue(page, out PageTextBox[]? marks))
+        {
+            return marks;
+        }
+
+        if (MapAt(page) is not { } map)
+        {
+            return [];
+        }
+
+        marks = map.BoxesOf(
+            page == selection.Start.Page ? selection.Start.Index : 0,
+            page == selection.End.Page ? selection.End.Index : int.MaxValue);
+        _marks[page] = marks;
+        return marks;
+    }
+
+    partial void OnSelectionChanged(PageSelection? value) => _marks.Clear();
+
+    /// <summary>Reads the text of the pages wanted, one at a time, until none is.</summary>
+    private async Task ReadMapsAsync()
+    {
+        // Never on the caller's stack: marks are asked for during the view's render, as pages are.
+        await Task.Yield();
+        while (_mapsWanted.Count > 0 && _closing is null && _text is { } text)
+        {
+            int page = _mapsWanted[^1];
+            _mapsWanted.RemoveAt(_mapsWanted.Count - 1);
+            _mapInFlight = page;
+            CancellationToken token = _stop.Token;
+            PageTextMap? map = await Task.Run(() => ReadMapAsync(text, page, token));
+            _mapInFlight = -1;
+            if (map is null || _closing is not null)
+            {
+                break;
+            }
+
+            _maps[page] = map;
+            _recentMaps.AddFirst(page);
+            if (_recentMaps.Count > MaxKept)
+            {
+                int oldest = _recentMaps.Last!.Value;
+                _recentMaps.RemoveLast();
+                _maps.Remove(oldest);
+                _marks.Remove(oldest);
+            }
+
+            TextArrived?.Invoke(this, EventArgs.Empty);
+        }
+
+        _readingTextRunning = false;
+    }
+
+    /// <summary>Null when cancelled. A page whose text cannot be read has none to select; copying it says why.</summary>
+    private static async Task<PageTextMap?> ReadMapAsync(IPageText text, int page, CancellationToken cancellationToken)
+    {
+        PageTextResult read = await text.ReadTextAsync(page, cancellationToken);
+        return read switch
+        {
+            PageText found => new PageTextMap(found),
+            Unreadable or Failed => new PageTextMap(new PageText(string.Empty, ReadOnlyMemory<PageTextBox>.Empty)),
+            Cancelled => null,
+        };
+    }
+
+    /// <summary>
+    /// The text selected. Null when there is nothing to put on the clipboard; <see cref="CopyNotice"/> or
+    /// <see cref="Problem"/> then says why, unless there was no text. Closing the viewer waits for it.
+    /// </summary>
+    public Task<string?> CopyAsync() => CopyAsync(TextDocumentCopier.MaxChars);
+
+    internal Task<string?> CopyAsync(int maxChars)
+    {
+        Task<string?> copying = CopyCoreAsync(maxChars);
+        Track(copying);
+        return copying;
+    }
+
+    /// <summary>Stops the copy that is running: it looks at the token between pages.</summary>
+    private void StopCopying() => _copying?.Cancel();
+
+    private async Task<string?> CopyCoreAsync(int maxChars)
+    {
+        if (_closing is not null || _text is not { } text || Selection is not { IsEmpty: false } selection)
+        {
+            return null;
+        }
+
+        StopCopying();
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        _copying = stop;
+        CancellationToken token = stop.Token;
+        CopyNotice = null;
+        Task<TextCopyResult> reading = Task.Run(() => PageTextCopier.CopyAsync(text, selection.Start, selection.End, Environment.NewLine, maxChars, token).AsTask());
+        if (await Task.WhenAny(reading, Task.Delay(CopyNoticeDelay, CancellationToken.None)) != reading && _copying == stop && _closing is null)
+        {
+            CopyNotice = Strings.ViewerCopyRunning;
+        }
+
+        TextCopyResult result = await reading;
+        bool latest = _copying == stop;
+        stop.Dispose();
+        if (!latest)
+        {
+            return null;   // a newer copy took over
+        }
+
+        _copying = null;
+        CopyNotice = null;
+        switch (result)
+        {
+            case TextCopied copied:
+                return copied.Text.Length > 0 ? copied.Text : null;
+            case TextTooLong tooLong:
+                CopyNotice = Strings.ViewerCopyTooLong(tooLong.MaxChars);
+                break;
+            case Unreadable unreadable:
+                Problem = ViewProblemText.Unreadable(Strings, unreadable.Reason);
+                break;
+            case Unavailable unavailable:
+                Problem = ViewProblemText.Unavailable(Strings, unavailable.Reason);
+                break;
+            case Failed failed:
+                Problem = Strings.ErrorFailed(failed.NativeErrorCode);
+                break;
+            case Cancelled:
+                break;
+        }
+
+        return null;
+    }
 
     /// <summary>A page was drawn: the view draws again.</summary>
     public event EventHandler? PageArrived;
@@ -323,16 +581,20 @@ internal sealed partial class PageViewerViewModel : ObservableObject, IOpenViewe
     {
         await _stop.CancelAsync();
         _wanted.Clear();
+        _mapsWanted.Clear();
         await _drawing;
-        Task[] searches;
-        lock (_searches)
+        await _readingText;
+        Task[] running;
+        lock (_running)
         {
-            searches = [.. _searches];
+            running = [.. _running];
         }
 
-        await Task.WhenAll(searches);   // a search reads the document: it ends, cancelled, before the document goes
+        await Task.WhenAll(running);   // a search or a copy reads the document: it ends, cancelled, before the document goes
         _finding?.Dispose();             // none is left running: each search disposed its own already, a second time is harmless
         _finding = null;
+        _copying?.Dispose();
+        _copying = null;
         _text = null;
         if (_document is { } document)
         {
@@ -348,6 +610,8 @@ internal sealed partial class PageViewerViewModel : ObservableObject, IOpenViewe
 
         _kept.Clear();
         _recent.Clear();
+        _maps.Clear();
+        _marks.Clear();
         _stop.Dispose();
         _closed(this);
         _closedSource.SetResult();

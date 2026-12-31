@@ -6,13 +6,13 @@
 
 Los visores muestran y buscan (ADR 0061), pero casi no dejaban llevarse nada: solo Excel copiaba una celda, y Word y
 Markdown un trozo de un párrafo. El usuario pidió seleccionar texto u otros objetos y copiarlos al portapapeles. Se hace
-por etapas; esta es la primera: **texto, rango de Excel e imagen completa**.
+por etapas. La primera: **texto, rango de Excel e imagen completa**. La segunda: **el texto de un PDF** (§5).
 
 ## Decisión
 
 ### 1. Lo común
 
-- Ctrl+C (⌘C) copia y Ctrl+A (⌘A) selecciona todo. Un clic derecho abre el mismo menú en los tres visores
+- Ctrl+C (⌘C) copia y Ctrl+A (⌘A) selecciona todo. Un clic derecho abre el mismo menú en los visores que copian
   (`ViewerMenu`): «Copiar» y, donde aplica, «Seleccionar todo».
 - Con el teclado en el cuadro de búsqueda, esas teclas son del cuadro, como las demás (ADR 0061 §3).
 - **Sin nada que copiar, el portapapeles queda como estaba.**
@@ -53,6 +53,23 @@ por etapas; esta es la primera: **texto, rango de Excel e imagen completa**.
 - Se copia la imagen completa y derecha (con su orientación EXIF), a cualquier zoom.
 - Es un mapa de bits propio: el visor libera el suyo al cerrar, y el portapapeles puede pedir los píxeles después.
 
+### 5. PDF
+
+- El ratón y las teclas hacen lo mismo que en el visor de texto (§2), sobre las páginas dibujadas. El texto y la caja de
+  cada carácter salen de `IPageText` (ADR 0061): un plugin que no lo implementa sigue sin selección ni menú.
+- `PageTextMap` (en `Core`) arma las líneas de una página una sola vez y lleva un punto a un lugar del texto: primero la
+  línea más cercana, luego el carácter. Los renglones se marcan enteros de alto, no letra por letra.
+- **El texto nunca se lee en el hilo de la interfaz**: PDFium atiende de a uno y puede estar dibujando una página. Se pide
+  al pasar el puntero, y se guarda el de 12 páginas como máximo. Un clic o un arrastre sobre una página sin leer queda
+  anotado, en puntos de la página, y se resuelve cuando llega su texto, aunque ya se haya soltado el botón.
+- El espacio entre dos páginas es el final de la de arriba.
+- Se copia en el orden en que el documento guarda el texto, leyendo página por página sin guardar ninguna. Una página que
+  no se puede leer detiene la copia y el visor lo dice: un hueco no se notaría.
+- El guion que parte una palabra al final de un renglón se copia como guion; PDFium lo da como U+0002.
+- Si solo hay saltos de línea, como en un PDF escaneado, no se copia nada.
+- La selección se marca en violeta: el blanco translúcido de los otros visores no se ve sobre papel, y el celeste es el de
+  lo encontrado.
+
 ## Verificación
 
 - En `Core`: `TextDocumentCopierTests`, `TextWordsTests` y `TabbedTextTests`, escritas antes que el código.
@@ -62,6 +79,9 @@ por etapas; esta es la primera: **texto, rango de Excel e imagen completa**.
 - Con el plugin de texto real, un archivo CRLF con tabulaciones (`ViewerWindowTests`).
 - Preparar la copia de una imagen de 48 megapíxeles ocupa el hilo de la interfaz 18 ms (52 la primera vez), en Release y
   headless en Apple Silicon. Lo que tarde después el portapapeles del sistema no se midió.
+- PDF: `PageTextMapTests` y `PageTextCopierTests` en `Core`; `PageCopyTests` con la ventana, el plugin y PDFium reales
+  (de una página a otra, desde el margen y entre páginas, antes de que se lea el texto, y un PDF sin texto). Captura
+  `viewer-pdf-selection`.
 - **Sin verificar:** el portapapeles real de macOS, Windows y Linux, sobre todo con imágenes. El de las pruebas es el de
   Avalonia headless, en memoria. Tampoco se midió el tiempo de copiar una selección grande.
 
@@ -75,7 +95,10 @@ por etapas; esta es la primera: **texto, rango de Excel e imagen completa**.
 - Se copia texto plano, sin formato.
 - Si el sistema rechaza la copia (el portapapeles ocupado por otra app, en Windows), el visor no lo dice.
 
+- En un PDF, el orden de lo copiado es el del documento: en columnas o tablas puede no ser el que se ve. Un texto vertical
+  se marca carácter por carácter.
+- Un PDF escaneado deja seleccionar todo, pero no copia nada ni explica por qué.
+
 ## Pendiente
 
-1. PDF: seleccionar sobre la página con las cajas de `IPageText` (ADR 0061 §8).
-2. Word y Markdown, seleccionando a través de párrafos y tablas; el visor de diferencias, un lado a la vez; PowerPoint.
+Word y Markdown, seleccionando a través de párrafos y tablas; el visor de diferencias, un lado a la vez; PowerPoint.

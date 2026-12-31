@@ -3,8 +3,10 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.App.Viewing;
+using Tekium.Commander.Core.Search;
 
 namespace Tekium.Commander.App.Views;
 
@@ -78,11 +80,50 @@ internal sealed class PagesView : Control
     public static readonly StyledProperty<IBrush?> MarkBrushProperty =
         AvaloniaProperty.Register<PagesView, IBrush?>(nameof(MarkBrush));
 
+    /// <summary>What is selected (docs/adr/0068): marked over its pages.</summary>
+    public static readonly StyledProperty<PageSelection?> SelectionProperty =
+        AvaloniaProperty.Register<PagesView, PageSelection?>(nameof(Selection));
+
+    /// <summary>What marks the selection: drawn over the page's text, so translucent.</summary>
+    public static readonly StyledProperty<IBrush?> SelectionBrushProperty =
+        AvaloniaProperty.Register<PagesView, IBrush?>(nameof(SelectionBrush));
+
+    /// <summary>How often the view scrolls while a drag is held past its edge.</summary>
+    private static readonly TimeSpan DragScrollInterval = TimeSpan.FromMilliseconds(50);
+
+    private static readonly Cursor OverText = new(StandardCursorType.Ibeam);
+
+    private readonly DispatcherTimer _dragScroll;
+    private bool _dragging;
+    private Point _dragAt;
+
+    /// <summary>A press, and where the drag went after it, not answered yet: the text of their page is being read.</summary>
+    private PagePress? _press;
+    private PagePoint? _draggedTo;
+
     static PagesView()
     {
-        AffectsRender<PagesView>(SourceProperty, FoundProperty, MarkBrushProperty);
+        AffectsRender<PagesView>(SourceProperty, FoundProperty, MarkBrushProperty, SelectionProperty, SelectionBrushProperty);
         FocusableProperty.OverrideDefaultValue<PagesView>(true);
         ClipToBoundsProperty.OverrideDefaultValue<PagesView>(true);
+    }
+
+    public PagesView()
+    {
+        _dragScroll = new DispatcherTimer { Interval = DragScrollInterval };
+        _dragScroll.Tick += (_, _) => DragScroll();
+    }
+
+    public PageSelection? Selection
+    {
+        get => GetValue(SelectionProperty);
+        set => SetValue(SelectionProperty, value);
+    }
+
+    public IBrush? SelectionBrush
+    {
+        get => GetValue(SelectionBrushProperty);
+        set => SetValue(SelectionBrushProperty, value);
     }
 
     public PageFound? Found
@@ -207,6 +248,8 @@ internal sealed class PagesView : Control
 
     public override void Render(DrawingContext context)
     {
+        // Avalonia gives the pointer only where something is drawn: beside and between the pages too (docs/adr/0068).
+        context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
         if (Source is not { } source || _tops.Length < 2)
         {
             return;
@@ -223,6 +266,14 @@ internal sealed class PagesView : Control
                 if (source.PageAt(i, (int)Math.Ceiling(page.Width * scaling)) is { } drawn)
                 {
                     context.DrawImage(drawn.Bitmap, new Rect(drawn.Bitmap.Size), page);
+                }
+
+                if (SelectionBrush is { } selected)
+                {
+                    foreach (PageTextBox box in source.MarksOn(i))
+                    {
+                        context.FillRectangle(selected, OnPage(page, box));
+                    }
                 }
 
                 if (Found is { } found && found.Page == i && MarkBrush is { } mark)
@@ -248,11 +299,16 @@ internal sealed class PagesView : Control
             if (change.OldValue is PageViewerViewModel old)
             {
                 old.PageArrived -= OnPageArrived;
+                old.TextArrived -= OnTextArrived;
+                EndDrag();
+                _press = null;
+                _draggedTo = null;
             }
 
             if (change.NewValue is PageViewerViewModel source)
             {
                 source.PageArrived += OnPageArrived;
+                source.TextArrived += OnTextArrived;
             }
 
             Relayout(Bounds.Size);
@@ -264,6 +320,66 @@ internal sealed class PagesView : Control
         Size arranged = base.ArrangeOverride(finalSize);
         Relayout(finalSize);
         return arranged;
+    }
+
+    /// <summary>A click starts a selection, two take the word, three the line; Shift takes the one there is up to here.</summary>
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        Focus();
+        if (Source is not { CanFind: true } source || _tops.Length < 2 || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        Point point = e.GetPosition(this);
+        e.Handled = true;
+        _press = new PagePress(PointAt(source, point), e.ClickCount, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        _draggedTo = null;
+        if (e.ClickCount == 1)
+        {
+            _dragging = true;
+            _dragAt = point;
+            e.Pointer.Capture(this);
+        }
+
+        Answer();
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (Source is not { CanFind: true } source || _tops.Length < 2)
+        {
+            return;
+        }
+
+        Point point = e.GetPosition(this);
+        if (!_dragging)
+        {
+            // The page's text is asked for here, before the first click needs it.
+            PagePoint over = PointAt(source, point);
+            Cursor = source.MapAt(over.Page) is { } map && map.IsOverText(over.X, over.Y) ? OverText : null;
+            return;
+        }
+
+        _dragAt = point;
+        _draggedTo = PointAt(source, point);
+        _dragScroll.IsEnabled = !new Rect(Bounds.Size).Contains(point);
+        e.Handled = true;
+        Answer();
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        EndDrag();
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        EndDrag();
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
@@ -290,6 +406,95 @@ internal sealed class PagesView : Control
     }
 
     private void OnPageArrived(object? sender, EventArgs e) => InvalidateVisual();
+
+    private void OnTextArrived(object? sender, EventArgs e)
+    {
+        Answer();
+        InvalidateVisual();
+    }
+
+    private void EndDrag()
+    {
+        _dragging = false;
+        _dragScroll.Stop();
+    }
+
+    /// <summary>
+    /// Takes the press and the drag to the selection, as far as the text of their pages is read; what is left waits for
+    /// it, even once the button is up.
+    /// </summary>
+    private void Answer()
+    {
+        if (Source is not { } source)
+        {
+            return;
+        }
+
+        if (_press is { } press)
+        {
+            if (!source.TryPlaceAt(press.At, out PagePlace place))
+            {
+                return;
+            }
+
+            _press = null;
+            if (press.Clicks > 1 && source.MapAt(press.At.Page) is { } map)
+            {
+                TextMatch taken = press.Clicks == 2 ? map.WordAt(press.At.X, press.At.Y) : map.LineAt(press.At.X, press.At.Y);
+                source.Select(place with { Index = taken.Start }, place with { Index = taken.Start + taken.Length });
+            }
+            else if (press.Extends)
+            {
+                source.ExtendSelection(place);
+            }
+            else
+            {
+                source.Select(place, place);
+            }
+        }
+
+        if (_draggedTo is { } point && source.TryPlaceAt(point, out PagePlace end))
+        {
+            _draggedTo = null;
+            source.ExtendSelection(end);
+        }
+    }
+
+    /// <summary>One step towards where the drag is held, faster the farther it is, and the selection follows.</summary>
+    private void DragScroll()
+    {
+        if (!_dragging || Source is not { } source)
+        {
+            EndDrag();
+            return;
+        }
+
+        Top += _dragAt.Y < 0 ? _dragAt.Y : Math.Max(0, _dragAt.Y - Bounds.Height);
+        Left += _dragAt.X < 0 ? _dragAt.X : Math.Max(0, _dragAt.X - Bounds.Width);
+        _draggedTo = PointAt(source, _dragAt);
+        Answer();
+    }
+
+    /// <summary>
+    /// A point of the view on its page, held within the view's height: a drag past it goes by what is on screen. Between
+    /// two pages it is below the one above.
+    /// </summary>
+    private PagePoint PointAt(PageViewerViewModel source, Point point)
+    {
+        double y = Math.Clamp(point.Y, 0, Math.Max(0, Bounds.Height - 1));
+        int index = PageAtOffset(Top + y);
+        Rect page = PageRect(source.Pages[index], index);
+        double scale = Zoom * PixelsPerPoint;
+        return new PagePoint(index, (float)((point.X - page.X) / scale), (float)((y - page.Y) / scale));
+    }
+
+    /// <summary>Where a character is drawn, just inside its left edge and halfway down: what tests click on. Its page's text must be read.</summary>
+    internal Point PointOf(PagePlace place)
+    {
+        PageTextBox box = Source!.MapAt(place.Page)!.BoxesOf(place.Index, place.Index + 1)[0];
+        Rect drawn = OnPage(PageRect(Source.Pages[place.Page], place.Page), box);
+        return new Point(drawn.X + (drawn.Width / 8), drawn.Center.Y);
+    }
 
     private void Choose(double zoom)
     {

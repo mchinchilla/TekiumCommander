@@ -21,7 +21,7 @@ internal static class TextLineBoxes
 
             if (open is { } line && SameLine(line, box))
             {
-                open = new PageTextBox(Math.Min(line.Left, box.Left), Math.Min(line.Top, box.Top), Math.Max(line.Right, box.Right), Math.Max(line.Bottom, box.Bottom));
+                open = Union(line, box);
                 continue;
             }
 
@@ -41,11 +41,15 @@ internal static class TextLineBoxes
         return [.. merged];
     }
 
+    /// <summary>What both cover together.</summary>
+    internal static PageTextBox Union(PageTextBox one, PageTextBox other) =>
+        new(Math.Min(one.Left, other.Left), Math.Min(one.Top, other.Top), Math.Max(one.Right, other.Right), Math.Max(one.Bottom, other.Bottom));
+
     /// <summary>
     /// Whether <paramref name="box"/> carries on <paramref name="line"/>: their heights overlap by half the smaller one, and
     /// it starts no further than a few characters' width past the line's end.
     /// </summary>
-    private static bool SameLine(PageTextBox line, PageTextBox box)
+    internal static bool SameLine(PageTextBox line, PageTextBox box)
     {
         float overlap = Math.Min(line.Bottom, box.Bottom) - Math.Max(line.Top, box.Top);
         float height = Math.Min(line.Bottom - line.Top, box.Bottom - box.Top);
