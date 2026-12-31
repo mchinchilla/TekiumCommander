@@ -202,6 +202,10 @@ internal sealed class TextLinesView : Control
             return;
         }
 
+        // The pointer finds a control only where it draws something: without this, a click past a line's end, or on an
+        // empty one, would go to what is behind.
+        context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
+
         IBrush text = Foreground ?? Brushes.White;
         IBrush gutter = GutterForeground ?? text;
         double gutterWidth = GutterWidth(source);

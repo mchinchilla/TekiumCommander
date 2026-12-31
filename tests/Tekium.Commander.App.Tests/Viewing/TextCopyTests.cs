@@ -32,6 +32,20 @@ public sealed class TextCopyTests
     });
 
     [Fact]
+    public Task ADragMayStartWhereNothingIsDrawn() => UiThread.Run(async () =>
+    {
+        (ViewerWindow window, TextViewerViewModel viewer) = await ShowAsync("one", "", "three");
+        Point empty = At(window, viewer, 1, 0);
+
+        // Well past the end of the first line, and then on the empty one and below the last.
+        Drag(window, new Point(empty.X + 400, At(window, viewer, 0, 0).Y), At(window, viewer, 2, 2));
+        Assert.Equal(Break + Break + "th", await CopiedAsync(window));
+        Drag(window, new Point(empty.X + 400, empty.Y), new Point(empty.X + 400, empty.Y + 300));
+        Assert.Equal(Break + "three", await CopiedAsync(window));
+        await CloseAsync(window, viewer);
+    });
+
+    [Fact]
     public Task DraggingBackwardsSelectsTheSame() => UiThread.Run(async () =>
     {
         (ViewerWindow window, TextViewerViewModel viewer) = await ShowAsync("hello", "world");

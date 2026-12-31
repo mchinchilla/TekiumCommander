@@ -153,6 +153,9 @@ internal sealed class ImageSurface : Control
             return;
         }
 
+        // The pointer finds a control only where it draws something: the menu and the wheel work beside the image too.
+        context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
+
         Size shown = upright * Zoom;
         ClampCentre(shown);
         Point middle = new(

@@ -30,6 +30,8 @@ por etapas; esta es la primera: **texto, rango de Excel e imagen completa**.
   `TextDocumentCopier` (en `Core`) vuelve a leer las líneas por `ReadLinesAsync`, con sus tabulaciones.
 - El final de lo que se muestra de una línea es el final de la línea: una línea cortada se copia entera.
 - «Seleccionar todo» llega al final del archivo aunque todavía se esté contando sus líneas.
+- La vista pinta un fondo transparente: Avalonia solo entrega el puntero donde hay algo dibujado, y sin él un arrastre que
+  empezara tras el final de una línea o en una vacía no seleccionaba nada. Lo descubrió el CI, en Linux y Windows.
 - La posición del puntero se mide sobre la línea dibujada, no contando caracteres: sirve para CJK y combinantes.
 - Las líneas se unen con el salto del sistema. El contrato no dice cuál tenía cada una.
 - La copia lee fuera del hilo de la interfaz. Si tarda más de 300 ms, el visor lo dice. Una copia nueva cancela la
