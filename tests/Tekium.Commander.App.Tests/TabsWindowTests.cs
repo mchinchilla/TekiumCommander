@@ -13,6 +13,7 @@ using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.App.Views;
 using Tekium.Commander.FileSystem;
 using Tekium.Commander.Plugins;
+using Tekium.Commander.Testing;
 using Xunit;
 
 namespace Tekium.Commander.App.Tests;
@@ -254,13 +255,7 @@ public sealed class TabsWindowTests : IDisposable
         WeakReference context = Assert.IsType<PluginUnloading>(result.Value).Context;
         await WindowHarness.Until(() => inside.Path == Folder);
         scheme = null;
-        for (int i = 0; context.IsAlive && i < 20; i++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
-
+        UnloadedContext.WaitCollected(context, () => Dispatcher.UIThread.RunJobs());
         Assert.False(context.IsAlive, "a tab not on screen kept the archives plugin's context");
         Assert.Same(first, vm.Left);
     });

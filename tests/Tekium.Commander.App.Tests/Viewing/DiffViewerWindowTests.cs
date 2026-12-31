@@ -11,6 +11,7 @@ using Tekium.Commander.App.Views;
 using Tekium.Commander.Core.Diffing;
 using Tekium.Commander.FileSystem;
 using Tekium.Commander.Plugins;
+using Tekium.Commander.Testing;
 using Xunit;
 
 namespace Tekium.Commander.App.Tests.Viewing;
@@ -155,13 +156,7 @@ public sealed class DiffViewerWindowTests : IDisposable
         Assert.Empty(harness.ViewModel.Viewers.Open);
         window = null!;
         diff = null!;
-        for (int i = 0; context.IsAlive && i < 20; i++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
-
+        UnloadedContext.WaitCollected(context, () => Dispatcher.UIThread.RunJobs());
         Assert.False(context.IsAlive, "the text viewer's context is still referenced after the diff closed and it unloaded");
     });
 

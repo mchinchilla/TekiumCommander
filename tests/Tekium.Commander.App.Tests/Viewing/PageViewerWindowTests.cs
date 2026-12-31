@@ -179,12 +179,7 @@ public sealed class PageViewerWindowTests : IDisposable
 
     private static void Collect(WeakReference context)
     {
-        for (int i = 0; context.IsAlive && i < 20; i++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
+        UnloadedContext.WaitCollected(context, () => Dispatcher.UIThread.RunJobs());
     }
 
     /// <summary>Where a fraction of a page's height is, as a fraction of the view's height.</summary>

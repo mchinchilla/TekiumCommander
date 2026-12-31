@@ -35,12 +35,7 @@ public sealed class SftpPluginTests
         var host = new PluginHost(catalog);
 
         WeakReference context = await LoadInspectAndUnloadAsync(host, catalog);
-        for (int i = 0; context.IsAlive && i < 20; i++)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
-
+        UnloadedContext.WaitCollected(context);
         Assert.False(context.IsAlive, "the SFTP plugin's load context is still referenced after unloading");
         Assert.False(catalog.TryGetDefaultPort("sftp", out _));
     }
@@ -60,12 +55,7 @@ public sealed class SftpPluginTests
             var host = new PluginHost(catalog);
 
             (WeakReference context, List<(string Name, VfsPath Location)> kept) = ListAndUnload(host, catalog);
-            for (int i = 0; context.IsAlive && i < 20; i++)
-            {
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-            }
-
+            UnloadedContext.WaitCollected(context);
             Assert.False(context.IsAlive, "the SFTP plugin's context is still referenced by the servers it listed");
             Assert.Empty(catalog.ConnectionSources);
             (string name, VfsPath location) = Assert.Single(kept);
@@ -125,12 +115,7 @@ public sealed class SftpPluginTests
             var host = new PluginHost(catalog);
 
             WeakReference context = ConnectListAndUnload(host, catalog, server.Port);
-            for (int i = 0; context.IsAlive && i < 20; i++)
-            {
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-            }
-
+            UnloadedContext.WaitCollected(context);
             Assert.False(context.IsAlive, "the SFTP plugin's context is still referenced after a real connection and unloading");
             // Once to connect, once more after disconnecting: the password was forgotten (docs/adr/0055).
             Assert.Equal(2, prompts.Passwords);

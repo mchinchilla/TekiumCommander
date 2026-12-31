@@ -8,6 +8,7 @@ using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Abstractions.Packing;
 using Tekium.Commander.Core.Modules;
 using Tekium.Commander.FileSystem;
+using Tekium.Commander.Testing;
 using Xunit;
 
 namespace Tekium.Commander.Plugins.Tests;
@@ -32,12 +33,7 @@ public sealed class ArchivesPluginTests : IDisposable
         var host = new PluginHost(catalog);
 
         WeakReference context = LoadReadAndUnload(host, catalog, archive);
-        for (int i = 0; context.IsAlive && i < 20; i++)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
-
+        UnloadedContext.WaitCollected(context);
         Assert.False(context.IsAlive, "the archives plugin's load context is still referenced after unloading");
         Assert.False(catalog.TryGetFileSystem("zip", out _));
         Assert.False(catalog.TryGetArchiveScheme("a.zip", out _));
@@ -56,12 +52,7 @@ public sealed class ArchivesPluginTests : IDisposable
         var host = new PluginHost(catalog);
 
         WeakReference context = LoadPackReadAndUnload(host, catalog, source, archive);
-        for (int i = 0; context.IsAlive && i < 20; i++)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
-
+        UnloadedContext.WaitCollected(context);
         Assert.False(context.IsAlive, "the archives plugin's load context is still referenced after packing and unloading");
         Assert.Empty(catalog.Packers);
         Assert.False(catalog.TryGetArchiveScheme(name, out _));
@@ -79,12 +70,7 @@ public sealed class ArchivesPluginTests : IDisposable
         var host = new PluginHost(catalog);
 
         WeakReference context = LoadReadLibraryArchivesAndUnload(host, catalog);
-        for (int i = 0; context.IsAlive && i < 20; i++)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
-
+        UnloadedContext.WaitCollected(context);
         Assert.False(context.IsAlive, "the archives plugin's load context is still referenced after reading 7z and RAR and unloading");
         Assert.False(catalog.TryGetFileSystem("7z", out _));
         Assert.False(catalog.TryGetFileSystem("rar", out _));

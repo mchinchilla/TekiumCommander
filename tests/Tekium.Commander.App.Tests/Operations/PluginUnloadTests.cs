@@ -7,6 +7,7 @@ using Tekium.Commander.App.ViewModels;
 using Tekium.Commander.Core.Transfers;
 using Tekium.Commander.FileSystem;
 using Tekium.Commander.Plugins;
+using Tekium.Commander.Testing;
 using Xunit;
 
 namespace Tekium.Commander.App.Tests.Operations;
@@ -80,13 +81,7 @@ public sealed class PluginUnloadTests : IDisposable
         Assert.Equal("a.zip", left.Rows[left.SelectedIndex].Name);
         Assert.False(harness.Catalog.TryGetArchiveScheme("a.zip", out _));
 
-        for (int i = 0; context.IsAlive && i < 20; i++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
-
+        UnloadedContext.WaitCollected(context, () => Dispatcher.UIThread.RunJobs());
         Assert.False(context.IsAlive, "the archives plugin's context is still referenced after real use and unloading");
     });
 

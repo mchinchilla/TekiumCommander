@@ -3,6 +3,7 @@ using Tekium.Commander.Abstractions;
 using Tekium.Commander.Abstractions.FileSystem;
 using Tekium.Commander.Abstractions.Listing;
 using Tekium.Commander.Core.Modules;
+using Tekium.Commander.Testing;
 using Xunit;
 
 namespace Tekium.Commander.Plugins.Tests;
@@ -40,12 +41,7 @@ public sealed class PluginHostTests : IDisposable
         var host = new PluginHost(catalog);
 
         WeakReference context = LoadUseAndUnload(host, catalog);
-        for (int i = 0; context.IsAlive && i < 20; i++)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
-
+        UnloadedContext.WaitCollected(context);
         Assert.False(context.IsAlive, "the plugin's load context is still referenced after unloading");
         Assert.False(catalog.TryGetFileSystem("probe", out _));
         Assert.Empty(host.LoadedIds);

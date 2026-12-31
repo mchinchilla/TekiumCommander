@@ -15,6 +15,7 @@ using Tekium.Commander.App.Viewing;
 using Tekium.Commander.App.Views;
 using Tekium.Commander.FileSystem;
 using Tekium.Commander.Plugins;
+using Tekium.Commander.Testing;
 using Xunit;
 
 namespace Tekium.Commander.App.Tests.Viewing;
@@ -181,13 +182,7 @@ public sealed class ImageViewerWindowTests : IDisposable
         Assert.Contains(viewer, harness.ViewModel.Viewers.Open);
         Assert.Equal(new PixelSize(400, 200), viewer.Image!.PixelSize);
         opening = default;
-        for (int i = 0; context.IsAlive && i < 20; i++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
-
+        UnloadedContext.WaitCollected(context, () => Dispatcher.UIThread.RunJobs());
         Assert.False(context.IsAlive, "the archives plugin's context is still referenced by a decoded image");
         await viewer.CloseAsync();
     });

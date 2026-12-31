@@ -11,6 +11,7 @@ using Tekium.Commander.App.Viewing;
 using Tekium.Commander.App.Views;
 using Tekium.Commander.FileSystem;
 using Tekium.Commander.Plugins;
+using Tekium.Commander.Testing;
 using Xunit;
 
 namespace Tekium.Commander.App.Tests.Viewing;
@@ -162,12 +163,7 @@ public sealed class MarkdownViewerWindowTests : IDisposable
 
     private static void Collect(WeakReference context)
     {
-        for (int i = 0; context.IsAlive && i < 20; i++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
+        UnloadedContext.WaitCollected(context, () => Dispatcher.UIThread.RunJobs());
     }
 
     private static void Select(PanelViewModel panel, string name)

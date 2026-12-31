@@ -339,12 +339,7 @@ public sealed class SheetViewerWindowTests : IDisposable
 
     private static void Collect(WeakReference context)
     {
-        for (int i = 0; context.IsAlive && i < 20; i++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
+        UnloadedContext.WaitCollected(context, () => Dispatcher.UIThread.RunJobs());
     }
 
     private static void Select(PanelViewModel panel, string name)

@@ -9,6 +9,7 @@ using Tekium.Commander.App.Viewing;
 using Tekium.Commander.App.Views;
 using Tekium.Commander.FileSystem;
 using Tekium.Commander.Plugins;
+using Tekium.Commander.Testing;
 using Xunit;
 
 namespace Tekium.Commander.App.Tests.Viewing;
@@ -52,7 +53,8 @@ public sealed class ViewerWindowTests : IDisposable
         TextViewerViewModel viewer = Assert.IsType<TextViewerViewModel>(window.DataContext);
         Assert.Equal("notes.cs", viewer.Name);
         Assert.Equal("UTF-8", viewer.EncodingName);
-        await WindowHarness.Until(() => viewer.IsComplete && viewer.LineAt(4999) is not null);
+        // Each block of lines is read on its own: the last one may arrive before the first.
+        await WindowHarness.Until(() => viewer.IsComplete && viewer.LineAt(4999) is not null && viewer.LineAt(0) is not null);
         Assert.Equal(5000, viewer.LineCount);
         Assert.Equal("línea 1 fin", viewer.LineAt(0));       // the tab goes to the next stop of 4: column 8
         Assert.Equal("línea 10    fin", viewer.LineAt(9));   // 8 columns: the next stop is 12
@@ -124,13 +126,7 @@ public sealed class ViewerWindowTests : IDisposable
         window = null!;
         viewer = null!;
         opening = default;
-        for (int i = 0; context.IsAlive && i < 20; i++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
-
+        UnloadedContext.WaitCollected(context, () => Dispatcher.UIThread.RunJobs());
         Assert.False(context.IsAlive, "the text viewer's context is still referenced after its viewer closed and it unloaded");
     });
 
@@ -175,13 +171,7 @@ public sealed class ViewerWindowTests : IDisposable
         Assert.Empty(harness.ViewModel.Viewers.Open);
         viewer = null!;
         opening = default;
-        for (int i = 0; context.IsAlive && i < 20; i++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
-
+        UnloadedContext.WaitCollected(context, () => Dispatcher.UIThread.RunJobs());
         Assert.False(context.IsAlive, "the archives plugin's context is still referenced after the viewer of a file inside a zip closed");
     });
 

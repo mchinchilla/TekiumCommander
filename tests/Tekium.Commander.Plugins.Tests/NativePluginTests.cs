@@ -29,12 +29,7 @@ public sealed class NativePluginTests : IDisposable
         Assert.Equal(new PluginLoaded("tekium.viewer.pdf"), host.Load(Pdf).Value);
         Assert.Equal((0, 0, 255), await DrawLeftAsync(catalog, file));
         WeakReference context = Assert.IsType<PluginUnloading>((await host.UnloadAsync("tekium.viewer.pdf")).Value).Context;
-        for (int i = 0; context.IsAlive && i < 20; i++)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
-
+        UnloadedContext.WaitCollected(context);
         Assert.False(context.IsAlive, "the PDF plugin's load context is still referenced after unloading");
 
         Assert.Equal(new PluginLoaded("tekium.viewer.pdf"), host.Load(Pdf).Value);
