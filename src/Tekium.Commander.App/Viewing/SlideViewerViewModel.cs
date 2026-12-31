@@ -59,6 +59,17 @@ internal sealed partial class SlideViewerViewModel : ObservableObject, IOpenView
     [ObservableProperty]
     public partial SlideFound? Found { get; private set; }
 
+    /// <summary>What is selected in the slides; null until something is (docs/adr/0068). The notes have their own.</summary>
+    [ObservableProperty]
+    public partial DocumentSelection? Selection { get; private set; }
+
+    /// <summary>Why nothing was copied; null otherwise.</summary>
+    [ObservableProperty]
+    public partial string? CopyNotice { get; private set; }
+
+    /// <summary>The slides' text as a selection counts it; put together the first time it is asked for.</summary>
+    public SlideTexts Texts => field ??= new SlideTexts(Presentation.Slides);
+
     public Strings Strings => _format.Strings;
 
     /// <summary>The file's name: the window's title. Data, never translated.</summary>
@@ -278,6 +289,42 @@ internal sealed partial class SlideViewerViewModel : ObservableObject, IOpenView
 
     /// <summary>Stops the search that is running: it looks at the token between slides, so it ends at once.</summary>
     private void StopFinding() => _finding?.Cancel();
+
+    public void Select(DocumentPlace anchor, DocumentPlace caret)
+    {
+        CopyNotice = null;
+        Selection = new DocumentSelection(anchor, caret);
+    }
+
+    /// <summary>Moves the selection's end to <paramref name="caret"/>; where it began stays.</summary>
+    public void ExtendSelection(DocumentPlace caret) => Select(Selection?.Anchor ?? caret, caret);
+
+    /// <summary>Selects the text of every slide, without the notes.</summary>
+    public void SelectAll() => Select(default, DocumentPlace.End);
+
+    /// <summary>
+    /// The text selected. Null when there is nothing to put on the clipboard; <see cref="CopyNotice"/> then says why,
+    /// unless nothing was selected. Put together off the UI thread; nothing is read, the presentation is in memory.
+    /// </summary>
+    public Task<string?> CopyAsync() => CopyAsync(TextDocumentCopier.MaxChars);
+
+    internal async Task<string?> CopyAsync(int maxChars)
+    {
+        if (_isClosed || Selection is not { IsEmpty: false } selection)
+        {
+            return null;
+        }
+
+        CopyNotice = null;
+        IReadOnlyList<DocumentItem> items = Texts.Items;
+        string? text = await Task.Run(() => DocumentTextCopier.Copy(items, selection, Environment.NewLine, maxChars));
+        if (text is null)
+        {
+            CopyNotice = Strings.ViewerCopyTooLong(maxChars);
+        }
+
+        return text is { Length: > 0 } ? text : null;
+    }
 
     public void RequestClose() => CloseRequested?.Invoke(this, EventArgs.Empty);
 

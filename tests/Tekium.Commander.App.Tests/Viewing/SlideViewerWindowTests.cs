@@ -60,6 +60,10 @@ public sealed class SlideViewerWindowTests : IDisposable
         Assert.Equal(Red, Sample(window, slides, 0, new Point(125, 200)));
         Assert.Equal(Colors.White, Sample(window, slides, 0, new Point(200, 200)));
         Snapshots.Save(window, "viewer-pptx");
+        viewer.SelectAll();   // docs/adr/0068: every slide's text, without the notes
+        Assert.Equal(
+            string.Join(Environment.NewLine, "Quarterly plan", "In the theme's style", "Hidden", "Item\tValue", "North\t12"),
+            await viewer.CopyAsync());
 
         window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
         Dispatcher.UIThread.RunJobs();

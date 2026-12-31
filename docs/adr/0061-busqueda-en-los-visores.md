@@ -101,10 +101,9 @@ Tres hechos del código deciden el diseño:
 - Se busca en los cuadros de texto y en las celdas de las tablas de cada lámina, en el orden en que se pintan, y
   después en sus notas. Como en Word, todas las coincidencias se encuentran de una vez y la barra dice «3 de 12».
   La primera búsqueda empieza en la lámina que se está viendo.
-- **La marca se dibuja sobre la lámina.** `SlideDrawing.Mark` recorre los elementos con el mismo código que dibuja la
-  lámina, pero solo pinta, translúcido, el rectángulo de la coincidencia en el texto que la contiene. Así queda en su
-  sitio aunque el cuadro esté girado, anclado abajo o dentro de una tabla. Se guarda la última marca, para no
-  recalcularla en cada cuadro.
+- **La marca se dibuja sobre la lámina.** `SlideDrawing` anota dónde dibujó cada texto, y `DrawMark` pinta encima, translúcido, el
+  rectángulo de la coincidencia. Así queda en su sitio aunque el cuadro esté girado, anclado abajo o dentro de una tabla
+  (desde el ADR 0068 §8 también en un texto de derecha a izquierda, donde salía en espejo).
 - Una coincidencia en las notas se selecciona en el panel de notas, con el color de la búsqueda.
 - Ir a una coincidencia lleva a su lámina. Con mucho zoom, la palabra puede quedar fuera de la parte visible.
 

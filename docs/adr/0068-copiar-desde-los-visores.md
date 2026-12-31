@@ -8,6 +8,7 @@ Los visores muestran y buscan (ADR 0061), pero casi no dejaban llevarse nada: so
 Markdown un trozo de un párrafo. El usuario pidió seleccionar texto u otros objetos y copiarlos al portapapeles. Se hace
 por etapas. La primera: **texto, rango de Excel e imagen completa**. La segunda: **el texto de un PDF** (§5).
 La tercera: **Word y Markdown** (§6), que comparten visor. La cuarta: **las diferencias** (§7).
+La quinta y última: **PowerPoint** (§8).
 
 ## Decisión
 
@@ -97,6 +98,21 @@ La tercera: **Word y Markdown** (§6), que comparten visor. La cuarta: **las dif
 - Copiar un lado detiene la copia del otro que siga en curso: al terminar después, reemplazaría a la más nueva.
 - Ctrl+A (⌘A) selecciona todo el lado del último clic, también el del botón derecho; antes de un clic, el izquierdo.
 
+### 8. PowerPoint
+
+- El texto de las diapositivas se selecciona con el ratón y las teclas del §2, de un cuadro a otro, por las tablas y de
+  una diapositiva a la siguiente; el triple clic toma el párrafo. Un texto girado se toma donde se dibuja.
+- `SlideTexts` (en `Core`) pasa cada cuadro y cada tabla con texto a una fila como las de un documento, en el orden del
+  archivo. Los lugares, la selección y la copia son entonces los de Word (§6): viñetas, tabuladores y celdas combinadas
+  incluidos. Un cuadro sin texto no cuenta. Entre cuadros y entre diapositivas va un solo salto de línea.
+- `SlideDrawing` anota dónde dibujó cada texto, con su giro. Un punto busca el cuadro más cercano; si varios se solapan, el
+  texto más cercano, y al final el de encima. Entre dos diapositivas, y en una sin texto, es el final del texto anterior.
+- Quien dibuja es `FormattedText`, que no dice qué carácter hay en un punto; para medir se usa un `TextLayout` igual. Las
+  marcas de la búsqueda (ADR 0061) pasan también por él: con `FormattedText`, en un texto de derecha a izquierda salían en
+  espejo, sobre otra palabra.
+- Ctrl+A (⌘A) selecciona el texto de todas las diapositivas, ocultas incluidas, **sin las notas**. Las notas conservan su
+  propia selección: con el teclado en ellas, las teclas son suyas.
+
 ## Verificación
 
 - En `Core`: `TextDocumentCopierTests`, `TextWordsTests` y `TabbedTextTests`, escritas antes que el código.
@@ -114,6 +130,11 @@ La tercera: **Word y Markdown** (§6), que comparten visor. La cuarta: **las dif
   entero (`RichTextViewerWindowTests`). Captura `viewer-rich-selection`.
 - Diferencias: `DiffRowsTests` en `Core` y `DiffCopyTests` con la ventana real (también con desplazamiento lateral, los
   clics en filas vacías y dos copias a la vez). Captura `viewer-diff-selection`.
+- PowerPoint: `SlideTextsTests` en `Core`; `SlideCopyTests` con la ventana real (texto girado, tablas, zoom y
+  desplazamiento, varias diapositivas, notas) y el plugin real en `SlideViewerWindowTests`. `SlideTextLayoutTests` pinta un
+  carácter de rojo y comprueba, por los píxeles, que se encuentra y se marca donde se dibuja, en cada alineación y también
+  de derecha a izquierda. Con seis presentaciones reales (76 diapositivas) se copió cada párrafo dibujado, y marcar todo el
+  texto de la diapositiva más cargada tarda 0,13 ms en Apple Silicon. Capturas `viewer-pptx-selection` y `viewer-pptx-selection-dark`.
 - **Sin verificar:** el portapapeles real de macOS, Windows y Linux, sobre todo con imágenes. El de las pruebas es el de
   Avalonia headless, en memoria. Tampoco se midió el tiempo de copiar una selección grande.
 
@@ -130,7 +151,5 @@ La tercera: **Word y Markdown** (§6), que comparten visor. La cuarta: **las dif
 - En un PDF, el orden de lo copiado es el del documento: en columnas o tablas puede no ser el que se ve. Un texto vertical
   se marca carácter por carácter.
 - Un PDF escaneado deja seleccionar todo, pero no copia nada ni explica por qué.
-
-## Pendiente
-
-PowerPoint: el texto de las diapositivas. Las notas ya se pueden seleccionar.
+- En una presentación, el orden de lo copiado es el del archivo, que es el de pintado: puede no ser el de lectura. Lo que
+  un gráfico o un objeto incrustado dice no se selecciona: solo se dibuja su recuadro.

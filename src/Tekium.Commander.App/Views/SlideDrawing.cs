@@ -34,6 +34,9 @@ internal sealed class SlideDrawing : IDisposable
     private readonly List<DocumentImage> _held = [];
     private bool _disposed;
 
+    /// <summary>The texts of the drawing being built.</summary>
+    private List<PlacedText> _texts = [];
+
     /// <param name="slide">The slide.</param>
     /// <param name="width">The presentation's slide width, in points.</param>
     /// <param name="height">Its slide height.</param>
@@ -54,43 +57,28 @@ internal sealed class SlideDrawing : IDisposable
         AcquirePictures();
     }
 
-    /// <summary>The match whose mark is being recorded; null while the slide itself is.</summary>
-    private SlideFound? _mark;
-
-    private IBrush? _markBrush;
-
-    /// <summary>The last mark recorded, and for which match: drawn again on every frame.</summary>
-    private (SlideFound Found, DrawingGroup Drawing)? _marked;
-
     /// <summary>The slide, in points from its top left corner.</summary>
     public DrawingGroup Drawing { get; private set; } = new();
 
-    /// <summary>
-    /// The mark over <paramref name="found"/>, a match on this slide, to draw over <see cref="Drawing"/> (docs/adr/0061):
-    /// recorded by the same walk over the elements, so it is placed, turned and laid out as the text it marks.
-    /// </summary>
-    public DrawingGroup Mark(SlideFound found, IBrush brush)
-    {
-        if (_marked is { } marked && marked.Found == found)
-        {
-            return marked.Drawing;
-        }
+    /// <summary>Every text on the slide where it was drawn, back to front.</summary>
+    public IReadOnlyList<PlacedText> Texts { get; private set; } = [];
 
-        var drawing = new DrawingGroup();
-        _mark = found;
-        _markBrush = brush;
-        using (DrawingContext context = drawing.Open())
+    /// <summary>
+    /// Marks characters of a text over <see cref="Drawing"/>, in the slide's points: a match (docs/adr/0061) or what is
+    /// selected (docs/adr/0068). It goes by the layout that was drawn, so it is placed and turned as the text it marks.
+    /// </summary>
+    public void DrawMark(DrawingContext context, SlideText text, int paragraph, int start, int length, IBrush brush)
+    {
+        foreach (PlacedText placed in Texts)
         {
-            foreach (SlideElement element in _slide.Elements)
+            if (ReferenceEquals(placed.Text, text))
             {
-                Element(context, element);
+                using (context.PushTransform(placed.ToSlide))
+                {
+                    placed.Layout.DrawMark(context, paragraph, start, length, brush);
+                }
             }
         }
-
-        _mark = null;
-        _markBrush = null;
-        _marked = (found, drawing);
-        return drawing;
     }
 
     public void Dispose()
@@ -107,6 +95,16 @@ internal sealed class SlideDrawing : IDisposable
         }
 
         _held.Clear();
+        LetGo(Texts);
+        Texts = [];
+    }
+
+    private static void LetGo(IReadOnlyList<PlacedText> texts)
+    {
+        foreach (PlacedText placed in texts)
+        {
+            placed.Layout.Dispose();
+        }
     }
 
     private void AcquirePictures()
@@ -155,6 +153,7 @@ internal sealed class SlideDrawing : IDisposable
     private void Build()
     {
         var drawing = new DrawingGroup();
+        _texts = [];
         using (DrawingContext context = drawing.Open())
         {
             var slide = new Rect(0, 0, _width, _height);
@@ -174,6 +173,8 @@ internal sealed class SlideDrawing : IDisposable
         }
 
         Drawing = drawing;
+        LetGo(Texts);
+        Texts = _texts;
     }
 
     private void Element(DrawingContext context, SlideElement element)
@@ -185,25 +186,6 @@ internal sealed class SlideDrawing : IDisposable
             * Matrix.CreateTranslation(element.X + (w / 2), element.Y + (h / 2));
         using (context.PushTransform(place))
         {
-            if (_mark is not null)
-            {
-                // Recording a mark: only the text that holds it, where it is drawn.
-                switch (element.Content?.Value)
-                {
-                    case SlideText text:
-                        Text(context, text, w, h);
-                        break;
-                    case SlideTable table:
-                        Table(context, table);
-                        break;
-                    case SlideObject:
-                    case null:
-                        break;
-                }
-
-                return;
-            }
-
             if (element.Geometry is { } geometry)
             {
                 // Flips turn the outline, never the text.
@@ -219,10 +201,10 @@ internal sealed class SlideDrawing : IDisposable
             switch (element.Content?.Value)
             {
                 case SlideText text:
-                    Text(context, text, w, h);
+                    Text(context, text, w, h, place);
                     break;
                 case SlideTable table:
-                    Table(context, table);
+                    Table(context, table, place);
                     break;
                 case SlideObject item:
                     Stand(context, new Rect(0, 0, w, h), item.Kind switch
@@ -330,7 +312,7 @@ internal sealed class SlideDrawing : IDisposable
         context.DrawGeometry(brush, null, area);
     }
 
-    private void Text(DrawingContext context, SlideText text, double w, double h)
+    private void Text(DrawingContext context, SlideText text, double w, double h, Matrix toSlide)
     {
         if (text.Rotation is 90 or 270)
         {
@@ -340,30 +322,27 @@ internal sealed class SlideDrawing : IDisposable
                 * Matrix.CreateTranslation(w / 2, h / 2);
             using (context.PushTransform(turn))
             {
-                Lay(context, text, new SlideTextLayout(text, h, w, _mono));
+                Lay(context, text, h, w, turn * toSlide);
             }
 
             return;
         }
 
-        Lay(context, text, new SlideTextLayout(text, w, h, _mono));
+        Lay(context, text, w, h, toSlide);
     }
 
-    /// <summary>Draws <paramref name="layout"/>, or only the mark over it while a mark is recorded.</summary>
-    private void Lay(DrawingContext context, SlideText text, SlideTextLayout layout)
+    /// <summary>Draws a text in a box of this size and keeps where it went, until the slide is drawn again or let go.</summary>
+    private void Lay(DrawingContext context, SlideText text, double width, double height, Matrix toSlide)
     {
-        if (_mark is not { } mark)
-        {
-            layout.Draw(context);
-        }
-        else if (ReferenceEquals(mark.Text, text) && _markBrush is { } brush)
-        {
-            layout.DrawMark(context, mark.Paragraph, mark.Start, mark.Length, brush);
-        }
+#pragma warning disable CA2000 // kept in _texts, and disposed by LetGo: the analyzer does not follow it into the struct
+        var placed = new PlacedText(text, new SlideTextLayout(text, width, height, _mono), toSlide);
+#pragma warning restore CA2000
+        _texts.Add(placed);
+        placed.Layout.Draw(context);
     }
 
     /// <summary>A table: rows as high as the file says, or as their text needs (docs/adr/0040 §4).</summary>
-    private void Table(DrawingContext context, SlideTable table)
+    private void Table(DrawingContext context, SlideTable table, Matrix toSlide)
     {
         int columns = table.ColumnWidths.Count;
         var lefts = new double[columns + 1];
@@ -383,7 +362,7 @@ internal sealed class SlideDrawing : IDisposable
                 (_, double width) = Span(lefts, cell.Column, cell.ColumnSpan);
                 if (width > 0 && cell.RowSpan <= 1)
                 {
-                    var layout = new SlideTextLayout(cell.Text, width, row.Height, _mono);
+                    using var layout = new SlideTextLayout(cell.Text, width, row.Height, _mono);
                     height = Math.Max(height, layout.Height + cell.Text.Insets.Top + cell.Text.Insets.Bottom);
                 }
             }
@@ -405,21 +384,22 @@ internal sealed class SlideDrawing : IDisposable
                 }
 
                 var box = new Rect(x, tops[r], width, height);
-                if (cell.Fill is uint fill && _mark is null)
+                if (cell.Fill is uint fill)
                 {
                     context.FillRectangle(new SolidColorBrush(Color.FromUInt32(fill)), box);
                 }
 
-                using (context.PushTransform(Matrix.CreateTranslation(box.X, box.Y)))
+                Matrix toTable = Matrix.CreateTranslation(box.X, box.Y);
+                using (context.PushTransform(toTable))
                 {
                     // Laid out again at the row's final height, for its anchor.
-                    Lay(context, cell.Text, new SlideTextLayout(cell.Text, width, height, _mono));
+                    Lay(context, cell.Text, width, height, toTable * toSlide);
                 }
             }
         }
 
-        // Borders over every fill, so a neighbour's fill does not cover them. A mark has none: the slide drew them.
-        for (int r = 0; _mark is null && r < rows; r++)
+        // Borders over every fill, so a neighbour's fill does not cover them.
+        for (int r = 0; r < rows; r++)
         {
             foreach (SlideTableCell cell in table.Rows[r].Cells)
             {

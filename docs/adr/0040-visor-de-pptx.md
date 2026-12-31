@@ -130,7 +130,7 @@ public readonly record struct SlideObject(SlideObjectKind Kind);   // Chart, Dia
   Por omisión cada una cabe entera en la ventana; 100 % es una pulgada de la diapositiva en 96 píxeles.
 - **Cada diapositiva se graba una vez** en un `DrawingGroup`, en puntos, al acercarse a la vista, y se descarta al
   alejarse (se guardan las visibles y una a cada lado). `Render` solo reproduce la grabación escalada: nunca decodifica
-  ni mide texto.
+  imágenes. Encima pinta lo encontrado y lo seleccionado, medido sobre el texto que se grabó (ADR 0068 §8).
 - **Las imágenes llegan después.** Se piden al grabar; cuando una termina de decodificarse, la diapositiva se graba de
   nuevo. Se pintan con un `ImageBrush` sobre la geometría, no con `DrawImage`: una grabación no conserva lo que se
   dibuja con `DrawImage`. Una imagen que no se puede decodificar se ve como el recuadro "no se muestra" del visor de
@@ -139,6 +139,8 @@ public readonly record struct SlideObject(SlideObjectKind Kind);   // Chart, Dia
   app, como en el visor de Word: el modelo no lleva el nombre de la fuente, solo si un run es monoespaciado (se ve en
   la monoespaciada de la app). Un texto que no cabe en su cuadro se ve entero, sin recortar, como en PowerPoint: con
   otra fuente, recortar escondería texto que en el original sí cabe.
+- **Copiar** (ADR 0068 §8): el texto se selecciona con el ratón; Ctrl+C (⌘C) copia y Ctrl+A (⌘A) selecciona el de todas las
+  diapositivas.
 - **Tablas:** una fila crece si su texto no cabe, como en PowerPoint.
 - **Dirección:** la diapositiva no se refleja en una interfaz de derecha a izquierda: es el dibujo del archivo. El
   texto de derecha a izquierda de un párrafo sí va en su dirección.

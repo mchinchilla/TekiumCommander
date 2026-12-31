@@ -2,8 +2,11 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Tekium.Commander.Abstractions.Viewing;
 using Tekium.Commander.App.Viewing;
+using Tekium.Commander.Core.Search;
+using Tekium.Commander.Core.Viewing;
 
 namespace Tekium.Commander.App.Views;
 
@@ -79,11 +82,46 @@ internal sealed class SlidesView : Control
     public static readonly StyledProperty<IBrush?> MarkBrushProperty =
         AvaloniaProperty.Register<SlidesView, IBrush?>(nameof(MarkBrush));
 
+    /// <summary>What is selected (docs/adr/0068).</summary>
+    public static readonly StyledProperty<DocumentSelection?> SelectionProperty =
+        AvaloniaProperty.Register<SlidesView, DocumentSelection?>(nameof(Selection));
+
+    /// <summary>What marks the text selected: drawn over it, so translucent.</summary>
+    public static readonly StyledProperty<IBrush?> SelectionBrushProperty =
+        AvaloniaProperty.Register<SlidesView, IBrush?>(nameof(SelectionBrush));
+
+    /// <summary>How often the view scrolls while a drag is held past its edge.</summary>
+    private static readonly TimeSpan DragScrollInterval = TimeSpan.FromMilliseconds(50);
+
+    private static readonly Cursor OverText = new(StandardCursorType.Ibeam);
+
+    private readonly DispatcherTimer _dragScroll;
+    private bool _dragging;
+    private Point _dragAt;
+
     static SlidesView()
     {
-        AffectsRender<SlidesView>(FoundProperty, MarkBrushProperty);
+        AffectsRender<SlidesView>(FoundProperty, MarkBrushProperty, SelectionProperty, SelectionBrushProperty);
         FocusableProperty.OverrideDefaultValue<SlidesView>(true);
         ClipToBoundsProperty.OverrideDefaultValue<SlidesView>(true);
+    }
+
+    public SlidesView()
+    {
+        _dragScroll = new DispatcherTimer { Interval = DragScrollInterval };
+        _dragScroll.Tick += (_, _) => DragScroll();
+    }
+
+    public DocumentSelection? Selection
+    {
+        get => GetValue(SelectionProperty);
+        set => SetValue(SelectionProperty, value);
+    }
+
+    public IBrush? SelectionBrush
+    {
+        get => GetValue(SelectionBrushProperty);
+        set => SetValue(SelectionBrushProperty, value);
     }
 
     public SlideFound? Found
@@ -213,6 +251,8 @@ internal sealed class SlidesView : Control
 
     public override void Render(DrawingContext context)
     {
+        // Avalonia gives the pointer only where something is drawn: beside and between the slides too (docs/adr/0068).
+        context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
         if (Source is not { } source || source.Presentation.Slides.Count == 0)
         {
             return;
@@ -232,9 +272,10 @@ internal sealed class SlidesView : Control
                     using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(slide.X, slide.Y)))
                     {
                         drawing.Drawing.Draw(context);
-                        if (Found is { Text: not null } found && found.Slide == i && MarkBrush is { } mark)
+                        DrawSelection(context, source, i, drawing);
+                        if (Found is { Text: { } matched } found && found.Slide == i && MarkBrush is { } mark)
                         {
-                            drawing.Mark(found, mark).Draw(context);
+                            drawing.DrawMark(context, matched, found.Paragraph, found.Start, found.Length, mark);
                         }
                     }
                 }
@@ -249,6 +290,7 @@ internal sealed class SlidesView : Control
         base.OnPropertyChanged(change);
         if (change.Property == SourceProperty)
         {
+            EndDrag();
             DropDrawings(keepFrom: 0, keepTo: -1);
             Relayout(Bounds.Size);
         }
@@ -257,6 +299,7 @@ internal sealed class SlidesView : Control
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        EndDrag();
         DropDrawings(keepFrom: 0, keepTo: -1);
     }
 
@@ -265,6 +308,83 @@ internal sealed class SlidesView : Control
         Size arranged = base.ArrangeOverride(finalSize);
         Relayout(finalSize);
         return arranged;
+    }
+
+    /// <summary>A click starts a selection, two take the word, three the paragraph; Shift takes the one there is up to here.</summary>
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        Focus();
+        if (Source is not { } source || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        Point point = e.GetPosition(this);
+        if (PlaceAt(source, point, out TextMatch word, out int length, out _) is not { } place)
+        {
+            return;   // no text in the whole presentation
+        }
+
+        e.Handled = true;
+        if (e.ClickCount == 2 && length > 0)
+        {
+            source.Select(place with { Index = word.Start }, place with { Index = word.Start + word.Length });
+            return;
+        }
+
+        if (e.ClickCount > 2 && length > 0)
+        {
+            source.Select(place with { Index = 0 }, place with { Index = length });
+            return;
+        }
+
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+        {
+            source.ExtendSelection(place);
+        }
+        else
+        {
+            source.Select(place, place);
+        }
+
+        _dragging = true;
+        _dragAt = point;
+        e.Pointer.Capture(this);
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (Source is not { } source)
+        {
+            return;
+        }
+
+        Point point = e.GetPosition(this);
+        if (!_dragging)
+        {
+            PlaceAt(source, point, out _, out _, out bool over);
+            Cursor = over ? OverText : null;
+            return;
+        }
+
+        _dragAt = point;
+        _dragScroll.IsEnabled = !new Rect(Bounds.Size).Contains(point);
+        e.Handled = true;
+        ExtendToDrag(source);
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        EndDrag();
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        EndDrag();
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
@@ -288,6 +408,149 @@ internal sealed class SlidesView : Control
 
         e.Handled = true;
         base.OnPointerWheelChanged(e);
+    }
+
+    /// <summary>Where a character is drawn, just inside the side it starts on and halfway down: what tests click on.</summary>
+    internal Point PointOf(int slide, SlideText text, int paragraph, int index)
+    {
+        PlacedText placed = _drawings[slide].Texts.Single(one => ReferenceEquals(one.Text, text));
+        Rect box = placed.Layout.BoundsOf(paragraph, index);
+        Point inSlide = new Point(box.X + 0.5, box.Center.Y) * placed.ToSlide;
+        return SlideRect(slide).Position + (inSlide * (Zoom * PixelsPerPoint));
+    }
+
+    /// <summary>The selection's part on one slide, in its points.</summary>
+    private void DrawSelection(DrawingContext context, SlideViewerViewModel source, int slide, SlideDrawing drawing)
+    {
+        if (Selection is not { IsEmpty: false } selection || SelectionBrush is not { } brush)
+        {
+            return;
+        }
+
+        foreach (PlacedText placed in drawing.Texts)
+        {
+            if (!source.Texts.TryFind(slide, placed.Text, out int item, out int first))
+            {
+                continue;
+            }
+
+            using (context.PushTransform(placed.ToSlide))
+            {
+                for (int p = 0; p < placed.Text.Paragraphs.Count; p++)
+                {
+                    int length = DocumentItem.TextOf(placed.Text.Paragraphs[p]).Length;
+                    if (selection.TryRange(item, first + p, length, out int start, out int end) && end > start)
+                    {
+                        placed.Layout.DrawMark(context, p, start, end - start, brush);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The place in the slides' text nearest to a point, held within the view's height: a drag past it goes by what is
+    /// on screen. Between two slides, and on one without text, it is the end of the text above.
+    /// </summary>
+    /// <param name="source">The presentation.</param>
+    /// <param name="point">In this view; it may be outside it, while dragging.</param>
+    /// <param name="word">The word there; nothing at the end of the text above.</param>
+    /// <param name="length">How long its paragraph is; 0 at the end of the text above.</param>
+    /// <param name="over">Whether the point is on a text, not just near it.</param>
+    /// <returns>Null when no slide has text.</returns>
+    private DocumentPlace? PlaceAt(SlideViewerViewModel source, Point point, out TextMatch word, out int length, out bool over)
+    {
+        word = default;
+        length = 0;
+        over = false;
+        if (source.Texts.Items.Count == 0 || _slot <= 0)
+        {
+            return null;
+        }
+
+        point = point.WithY(Math.Clamp(point.Y, 0, Math.Max(0, Bounds.Height - 1)));
+        (int first, int last) = VisibleRange();
+        int slide = Math.Clamp((int)Math.Floor((point.Y + Top - Gap) / _slot), first, last);
+        Rect bounds = SlideRect(slide);
+        if (point.Y >= bounds.Bottom || !_drawings.TryGetValue(slide, out SlideDrawing? drawing))
+        {
+            return source.Texts.EndOf(slide);
+        }
+
+        Point inSlide = (point - bounds.Position) / (Zoom * PixelsPerPoint);
+        (double Box, double Text) nearest = (double.MaxValue, double.MaxValue);
+        PlacedText chosen = default;
+        Point inside = default;
+        int item = -1;
+        int number = 0;
+        foreach (PlacedText placed in drawing.Texts)
+        {
+            if (!source.Texts.TryFind(slide, placed.Text, out int row, out int paragraphs) || !placed.ToSlide.TryInvert(out Matrix toBox))
+            {
+                continue;
+            }
+
+            // The closest box; where several overlap, the closest text; and at last the one painted on top.
+            Point local = inSlide * toBox;
+            double toText = Away(placed.Layout.Area, local);
+            (double Box, double Text) away = (Math.Min(Away(placed.Layout.Box, local), toText), toText);
+            if (away.CompareTo(nearest) <= 0)
+            {
+                nearest = away;
+                chosen = placed;
+                inside = local;
+                item = row;
+                number = paragraphs;
+            }
+        }
+
+        if (item < 0)
+        {
+            return source.Texts.EndOf(slide);
+        }
+
+        over = nearest.Text == 0;
+        int index = chosen.Layout.CaretAt(inside, out int paragraph, out int character);
+        string text = DocumentItem.TextOf(chosen.Text.Paragraphs[paragraph]);
+        length = text.Length;
+        word = length > 0 ? TextWords.At(text, character) : default;
+        return new DocumentPlace(item, number + paragraph, index);
+    }
+
+    /// <summary>How far a point is from a rectangle; 0 inside it.</summary>
+    private static double Away(Rect area, Point point)
+    {
+        double across = DocumentBlockView.Away(area.Left, area.Right, point.X);
+        double down = DocumentBlockView.Away(area.Top, area.Bottom, point.Y);
+        return Math.Sqrt((across * across) + (down * down));
+    }
+
+    private void ExtendToDrag(SlideViewerViewModel source)
+    {
+        if (PlaceAt(source, _dragAt, out _, out _, out _) is { } place)
+        {
+            source.ExtendSelection(place);
+        }
+    }
+
+    /// <summary>One step towards where the drag is held, faster the farther it is, and the selection follows.</summary>
+    private void DragScroll()
+    {
+        if (!_dragging || Source is not { } source)
+        {
+            EndDrag();
+            return;
+        }
+
+        Top += _dragAt.Y < 0 ? _dragAt.Y : Math.Max(0, _dragAt.Y - Bounds.Height);
+        Left += _dragAt.X < 0 ? _dragAt.X : Math.Max(0, _dragAt.X - Bounds.Width);
+        ExtendToDrag(source);
+    }
+
+    private void EndDrag()
+    {
+        _dragging = false;
+        _dragScroll.Stop();
     }
 
     private void Choose(double zoom)

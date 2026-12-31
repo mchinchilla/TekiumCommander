@@ -53,7 +53,13 @@ public sealed class SlideFindTests : IDisposable
         SlideFound found = viewer.Found!.Value;
         using (var drawing = new SlideDrawing(viewer.Presentation.Slides[1], viewer.Presentation.Width, viewer.Presentation.Height, viewer.Pictures, viewer.Strings, FontFamily.Default, () => { }))
         {
-            Rect mark = drawing.Mark(found, Brushes.Cyan).GetBounds();
+            var marked = new DrawingGroup();
+            using (DrawingContext context = marked.Open())
+            {
+                drawing.DrawMark(context, found.Text!, found.Paragraph, found.Start, found.Length, Brushes.Cyan);
+            }
+
+            Rect mark = marked.GetBounds();
             Assert.True(new Rect(100, 200, 400, 60).Contains(mark), $"the mark is at {mark}");
             Assert.InRange(mark.Width, 10, 200);
         }

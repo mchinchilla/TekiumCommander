@@ -10,7 +10,8 @@
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource TcInkBrush}">
   <!-- Slides of a presentation (docs/adr/0040 §4). Not modal: several can be open. Esc, F3 or F10 close it; F7 or
-       Ctrl+F finds text in the slides, their tables and their notes (docs/adr/0061), and F3 is then Find next. The slides
+       Ctrl+F finds text in the slides, their tables and their notes (docs/adr/0061), and F3 is then Find next. Ctrl+C
+       copies the slides' text selected with the mouse, and Ctrl+A selects all of it (docs/adr/0068). The slides
        are never mirrored: they are the file's content; the notes and the footer around them follow the interface's
        direction. -->
   <DockPanel>
@@ -33,6 +34,9 @@
         <TextBlock Text="{Binding Notice}" Foreground="{StaticResource TcWarningBrush}" TextWrapping="Wrap" />
       </StackPanel>
     </Border>
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource TcPanelBrush}" Padding="12,6" IsVisible="{Binding CopyNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <TextBlock Text="{Binding CopyNotice}" TextWrapping="Wrap" />
+    </Border>
     <Border DockPanel.Dock="Bottom" Name="NotesPanel" Background="{StaticResource TcPanelBrush}" BorderBrush="{StaticResource TcHairlineBrush}"
             BorderThickness="0,1,0,0" Padding="12,8" MaxHeight="180"
             IsVisible="{Binding NotesText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
@@ -45,7 +49,8 @@
     </Border>
     <Grid ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
       <views:SlidesView Name="Slides" Source="{Binding}" FlowDirection="LeftToRight"
-                        Found="{Binding Found}" MarkBrush="{StaticResource TcFindBrush}" />
+                        Found="{Binding Found}" MarkBrush="{StaticResource TcFindBrush}"
+                        Selection="{Binding Selection}" SelectionBrush="{StaticResource TcPageSelectionBrush}" />
       <ScrollBar Grid.Column="1" Orientation="Vertical" AllowAutoHide="False"
                  Maximum="{Binding #Slides.MaxTop}" ViewportSize="{Binding #Slides.ViewportHeight}"
                  SmallChange="48" LargeChange="{Binding #Slides.ViewportHeight}"
