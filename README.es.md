@@ -44,12 +44,11 @@ Las versiones las arma GitHub Actions cada vez que se sube una etiqueta de versi
 actualizan solas desde las Releases de GitHub: buscan como mucho una vez al día, descargan en segundo plano e instalan
 al reiniciar o al salir. La búsqueda se puede apagar en Configuración.
 
-**Primera apertura en macOS.** Los paquetes están firmados ad hoc, sin notarizar, así que macOS bloquea la aplicación
-la primera vez. Ábrela, cierra el aviso y ve a **Ajustes del Sistema › Privacidad y seguridad** y pulsa **Abrir
-igualmente**. O, en la Terminal: `xattr -dr com.apple.quarantine /Applications/TekiumCommander.app`.
+**En macOS** los paquetes están firmados con Developer ID y notarizados por Apple, así que la aplicación se abre sin
+pasos adicionales.
 
-**En Windows** los paquetes todavía no tienen firma de código: si SmartScreen detiene el instalador, elige **Más
-información › Ejecutar de todas formas**.
+**En Windows** los paquetes no tienen firma de código: si SmartScreen detiene el instalador, elige **Más información ›
+Ejecutar de todas formas**.
 
 Las instrucciones paso a paso para cada sistema están en la página
 [Instalación](https://github.com/mchinchilla/TekiumCommander/wiki/Instalacion) de la wiki.

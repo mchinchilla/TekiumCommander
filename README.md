@@ -44,11 +44,9 @@ Releases are built by GitHub Actions whenever a version tag (`v*`) is pushed. In
 GitHub Releases: they check at most once a day, download in the background and install when you restart or quit. The
 check can be turned off in Settings.
 
-**First launch on macOS.** The builds are signed ad hoc, not notarized, so macOS blocks the app the first time. Open
-it, dismiss the warning, then go to **System Settings › Privacy & Security** and click **Open Anyway**. Or, in the
-Terminal: `xattr -dr com.apple.quarantine /Applications/TekiumCommander.app`.
+**macOS** packages are signed with a Developer ID and notarized by Apple, so the app opens without extra steps.
 
-**Windows** builds are not code-signed yet: if SmartScreen stops the installer, choose **More info › Run anyway**.
+**Windows** builds are not code-signed: if SmartScreen stops the installer, choose **More info › Run anyway**.
 
 Step-by-step instructions for each system are in the wiki's
 [Installation](https://github.com/mchinchilla/TekiumCommander/wiki/Installation) page.
